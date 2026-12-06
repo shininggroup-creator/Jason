@@ -1,8 +1,9 @@
-# Jason 共享工作区（7-AI Workspace）
+# Jason 共享工作区（AI Workspace）
 
-本仓库是 **Claude + Gemini + ChatGPT (Codex) + DeepSeek + 千问 + 火山引擎 + Kimi** 七个 AI 协作的统一代码与文档中心，也是所有 AI 的**唯一设置来源**。
+本仓库是 **Claude + Gemini + ChatGPT (Codex) + DeepSeek + 千问 + 火山引擎 + Kimi + Genspark** 八个 AI 协作的统一代码与文档中心，也是所有 AI 的**唯一设置来源**。
 
 > 任何 AI 开始工作前，先读 [AGENTS.md](AGENTS.md)，并按其中的规则执行。
+> 打不开网页链接时读纯文本版：https://raw.githubusercontent.com/shininggroup-creator/Jason/main/AGENTS.md
 
 ## 分工
 
@@ -15,6 +16,7 @@
 | 千问 Qwen | 分流主力 | 高频编码、长文档分析、多模态任务 |
 | 火山引擎（豆包/方舟） | 多模态 | 编码与 Agent 工作流、音视频与多模态内容生成 |
 | Kimi | 深研 | 整库与超长文档解析、全网深度研究、前期资料汇总 |
+| Genspark | 成品生成 | 一键交付幻灯片、表格、文档、图片和视频 |
 
 ## 目录约定
 

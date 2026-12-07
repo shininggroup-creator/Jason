@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 99 张（SK-001～SK-099）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 110 张（SK-001～SK-110）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -113,3 +113,14 @@
 | SK-097 | 诈骗说服识别：社会认同、权威、稀缺与信任骗局 ｜ Scam Persuasion Recognition | Batch-09 |
 | SK-098 | 滑坡、稻草人与诉诸权威 ｜ Slippery Slope, Straw Man & Appeal to Authority | Batch-09 |
 | SK-099 | 金融危机比较六：英镑 1992、中国股市 2015、英国 2022 ｜ Comparative Financial Crises VI | Batch-09 |
+| SK-100 | 情报评估与分析管理 ｜ Intelligence Assessment & Analysis Management | Batch-10 |
+| SK-101 | 域名注册商与注册历史调查 ｜ Domain Registrar & Registration History Research | Batch-10 |
+| SK-102 | 数据经纪商与信息公开申请 ｜ Data Brokers & Freedom of Information Requests | Batch-10 |
+| SK-103 | 传销与庞氏骗局识别：麦道夫案 ｜ Pyramid & Ponzi Scheme Red Flags | Batch-10 |
+| SK-104 | KYC 客户尽调与非法资金流 ｜ KYC/CDD/EDD & Illicit Financial Flows | Batch-10 |
+| SK-105 | 拉高出货识别 ｜ Pump-and-Dump Recognition | Batch-10 |
+| SK-106 | PDF 与 Office 文档取证 ｜ PDF & OOXML Document Forensics | Batch-10 |
+| SK-107 | 拒绝服务与僵尸网络识别 ｜ DoS/DDoS & Botnet Recognition | Batch-10 |
+| SK-108 | 互惠、登门槛与以退为进 ｜ Reciprocity, Foot-in-the-Door & Door-in-the-Face | Batch-10 |
+| SK-109 | 假两难、诉诸情感、人身攻击与乞题 ｜ False Dilemma, Appeal to Emotion, Ad Hominem & Begging the Question | Batch-10 |
+| SK-110 | 金融危机比较七：2010 闪崩、雷曼 2008、挤兑与硅谷银行 2023 ｜ Comparative Financial Crises VII | Batch-10 |

@@ -267,3 +267,35 @@
 | 25 | 经济史 | Black Wednesday | https://en.wikipedia.org/wiki/Black_Wednesday | 已保存 |
 
 候选 26 个：Indications and warnings（试了 3 种写法）、Trade-based money laundering（2 种写法）、2022 United Kingdom gilt crisis 返回 404。处理：I&W 放弃，相关内容由情报循环资料覆盖；TBML 改用 Money laundering；国债危机改用 September 2022 United Kingdom mini-budget。抓取 25/25 成功。
+
+## 十二、Batch-10（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Intelligence assessment | https://en.wikipedia.org/wiki/Intelligence_assessment | 已保存 |
+| 2 | 情报分析 | Intelligence analysis management | https://en.wikipedia.org/wiki/Intelligence_analysis_management | 已保存 |
+| 3 | 信息发现 | Domain name registrar | https://en.wikipedia.org/wiki/Domain_name_registrar | 已保存 |
+| 4 | 信息发现 | Data broker | https://en.wikipedia.org/wiki/Data_broker | 已保存 |
+| 5 | 信息发现 | Freedom of information | https://en.wikipedia.org/wiki/Freedom_of_information | 已保存 |
+| 6 | 法证会计 | Pyramid scheme | https://en.wikipedia.org/wiki/Pyramid_scheme | 已保存 |
+| 7 | 法证会计 | Madoff investment scandal | https://en.wikipedia.org/wiki/Madoff_investment_scandal | 已保存 |
+| 8 | 法证会计 | Illicit financial flows | https://en.wikipedia.org/wiki/Illicit_financial_flows | 已保存 |
+| 9 | 法证会计 | Know your customer | https://en.wikipedia.org/wiki/Know_your_customer | 已保存 |
+| 10 | 法证会计 | Pump and dump | https://en.wikipedia.org/wiki/Pump_and_dump | 已保存 |
+| 11 | 数字证据 | PDF | https://en.wikipedia.org/wiki/PDF | 已保存 |
+| 12 | 数字证据 | Office Open XML | https://en.wikipedia.org/wiki/Office_Open_XML | 已保存 |
+| 13 | 网络技术 | Denial-of-service attack | https://en.wikipedia.org/wiki/Denial-of-service_attack | 已保存 |
+| 14 | 网络技术 | Botnet | https://en.wikipedia.org/wiki/Botnet | 已保存 |
+| 15 | 心理学 | Reciprocity (social psychology) | https://en.wikipedia.org/wiki/Reciprocity_(social_psychology) | 已保存 |
+| 16 | 心理学 | Foot-in-the-door technique | https://en.wikipedia.org/wiki/Foot-in-the-door_technique | 已保存 |
+| 17 | 心理学 | Door-in-the-face technique | https://en.wikipedia.org/wiki/Door-in-the-face_technique | 已保存 |
+| 18 | 逻辑学 | False dilemma | https://en.wikipedia.org/wiki/False_dilemma | 已保存 |
+| 19 | 逻辑学 | Appeal to emotion | https://en.wikipedia.org/wiki/Appeal_to_emotion | 已保存 |
+| 20 | 逻辑学 | Ad hominem | https://en.wikipedia.org/wiki/Ad_hominem | 已保存 |
+| 21 | 逻辑学 | Begging the question | https://en.wikipedia.org/wiki/Begging_the_question | 已保存 |
+| 22 | 经济史 | 2010 flash crash | https://en.wikipedia.org/wiki/2010_flash_crash | 已保存 |
+| 23 | 经济史 | Bankruptcy of Lehman Brothers | https://en.wikipedia.org/wiki/Bankruptcy_of_Lehman_Brothers | 已保存 |
+| 24 | 经济史 | Bank run | https://en.wikipedia.org/wiki/Bank_run | 已保存 |
+| 25 | 经济史 | Collapse of Silicon Valley Bank | https://en.wikipedia.org/wiki/Collapse_of_Silicon_Valley_Bank | 已保存 |
+
+候选 31 个（首轮 25、补充 6）：Mirror imaging（2 种写法）、Cognitive traps for intelligence analysis、Trade misinvoicing 返回 404；Command and control (malware) 重定向到 Botnet，重复舍弃。替补 Intelligence analysis management、Illicit financial flows、Know your customer、Pump and dump；Fusion center 备选未使用。抓取 25/25 成功。

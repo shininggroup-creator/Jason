@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 334 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 374 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -188,6 +188,21 @@
 | SK-172 | 敌意媒体效应、第三人称效应与宜家效应 ｜ Hostile Media Effect, Third-person Effect & IKEA Effect | Batch-16 |
 | SK-173 | 诉诸传统、诉诸新颖、诉诸中庸与拆分谬误 ｜ Appeal to Tradition, Appeal to Novelty, Argument to Moderation & Fallacy of Division | Batch-16 |
 | SK-174 | 金融危机比较十三：1819 恐慌、澳大利亚 1893、奥地利信贷银行 1931 ｜ Financial Crises XIII: 1819, Australia 1893, Creditanstalt 1931 | Batch-16 |
+| SK-175 | 信息不对称总论 ｜ Information Asymmetry Overview | P2-Batch-09（A级） |
+| SK-176 | 柠檬市场 ｜ The Market for Lemons | P2-Batch-09（A级） |
+| SK-177 | 逆向选择与保费死亡螺旋 ｜ Adverse Selection and Death Spiral | P2-Batch-09（A级） |
+| SK-178 | 信贷配给（Stiglitz-Weiss） ｜ Credit Rationing | P2-Batch-09（A级） |
+| SK-179 | 道德风险 ｜ Moral Hazard | P2-Batch-09（A级） |
+| SK-180 | 信号传递（Spence） ｜ Job Market Signaling | P2-Batch-09（A级） |
+| SK-181 | 信息筛选（Rothschild-Stiglitz） ｜ Screening | P2-Batch-09（A级） |
+| SK-182 | 代理成本（Jensen-Meckling） ｜ Agency Costs | P2-Batch-09（A级） |
+| SK-183 | Holmström 激励合同 ｜ Informativeness Principle and Multitasking | P2-Batch-09（A级） |
+| SK-184 | Stigler 搜索成本与价格离散 ｜ Search Costs and Price Dispersion | P2-Batch-09（A级） |
+| SK-185 | 信息租金 ｜ Information Rent | P2-Batch-09（B级） |
+| SK-186 | 信息商业化（SK-005 补充） ｜ Grossman-Stiglitz Paradox and Selling Information | P2-Batch-09（B级） |
+| SK-187 | 信息级联 ｜ Information Cascades | P2-Batch-09（A级） |
+| SK-188 | 贝叶斯博弈 ｜ Bayesian Games | P2-Batch-09（B级） |
+| SK-189 | 从信息差到商业模式：七步判断法 ｜ Seven-Step Test from Information Gap to Business Model | P2-Batch-09（B级） |
 | SK-190 | 声誉机制：重复博弈与卖家声誉动态 ｜ Reputation Mechanisms in Repeated Trade | P2-Batch-02（A级） |
 | SK-191 | 在线评价的价值测量与评分呈现设计 ｜ Measuring the Value of Online Ratings and Rating Display Design | P2-Batch-02（A级） |
 | SK-192 | 保修与退款保证作为质量信号 ｜ Warranties and Money-back Guarantees as Quality Signals | P2-Batch-02（B级） |
@@ -263,6 +278,31 @@
 | SK-282 | AI 降低交易成本的机制与边界 ｜ How AI Lowers Transaction Costs and Where It Stops | P2-Batch-05（B级） |
 | SK-283 | 交易环节重组分析五步法 ｜ Transaction Process Restructuring Analysis | P2-Batch-05（B级） |
 | SK-284 | 升级补充卡：搜索成本下降对中介收入的冲击测算 ｜ Supplement: Quantifying Search-Cost Shocks to Intermediary Revenue | P2-Batch-05（B级） |
+| SK-305 | 双边/多边市场判别：价格结构非中性 ｜ Two-Sided Market Test: Non-Neutral Price Structure | P2-Batch-10（A级） |
+| SK-306 | 双边平台最优定价：Rochet-Tirole 公式 ｜ Optimal Two-Sided Pricing: Rochet-Tirole Formula | P2-Batch-10（A级） |
+| SK-307 | 直接与间接网络效应：同边/跨边、正/负 ｜ Direct vs Indirect Network Effects (Same-side / Cross-side) | P2-Batch-10（B级） |
+| SK-308 | 网络效应强度测量与高估陷阱 ｜ Measuring Network Effect Strength and the Overestimation Trap | P2-Batch-10（B级） |
+| SK-309 | 平台冷启动与临界规模：先鸡还是先蛋 ｜ Platform Cold Start and Critical Mass (Chicken-and-Egg) | P2-Batch-10（B级） |
+| SK-310 | 工具先行：为工具而来，为网络而留 ｜ Come for the Tool, Stay for the Network | P2-Batch-10（B级） |
+| SK-311 | 平台补贴：补哪一边、何时停止 ｜ Platform Subsidies: Which Side and When to Stop | P2-Batch-10（B级） |
+| SK-312 | 市场流动性与交易密度指标 ｜ Marketplace Liquidity Metrics: Match Rate, Time-to-Fill, Utilization | P2-Batch-10（B级） |
+| SK-313 | Roth 市场设计三条件：厚度、抗拥堵、安全简单 ｜ Market Design Conditions: Thickness, Congestion, Safety (Roth) | P2-Batch-10（A级） |
+| SK-314 | 稳定匹配与延迟接受算法 ｜ Stable Matching and the Gale-Shapley Deferred Acceptance Algorithm | P2-Batch-10（A级） |
+| SK-315 | 平台抽佣率 take rate：定义与 10-K 实算 ｜ Platform Take Rate: Definition and 10-K Calculation | P2-Batch-10（A级） |
+| SK-316 | 抽佣率的决定因素与调价决策 ｜ Take Rate Determinants and Pricing Decisions | P2-Batch-10（B级） |
+| SK-317 | 平台治理与信任机制：评价、担保、纠纷、准入 ｜ Platform Governance and Trust: Reviews, Guarantees, Disputes, Vetting | P2-Batch-10（B级） |
+| SK-318 | 去中介化与平台漏损（跳单） ｜ Disintermediation and Platform Leakage | P2-Batch-10（A级） |
+| SK-319 | 多归属与平台锁定 ｜ Multi-homing and Platform Lock-in | P2-Batch-10（A级） |
+| SK-320 | 平台规模与盈利：赢家通吃的条件与反例 ｜ Platform Scale vs Profitability: When Winner-Take-All Holds | P2-Batch-10（B级） |
+| SK-321 | 拍卖格式与收益等价：英式/荷式/一价/二价 ｜ Auction Formats and Revenue Equivalence | P2-Batch-10（A级） |
+| SK-322 | 共同价值、赢家诅咒与同时多轮拍卖 ｜ Common Values, Winner's Curse and the SMRA | P2-Batch-10（A级） |
+| SK-323 | 广义第二价格拍卖 GSP 与广告位竞价 ｜ Generalized Second-Price Auction (GSP) for Ad Slots | P2-Batch-10（A级） |
+| SK-324 | 反向拍卖与 B2B 采购竞价 ｜ Reverse Auctions in B2B Procurement | P2-Batch-10（B级） |
+| SK-325 | 动态定价与峰时定价：Uber 案例 ｜ Dynamic and Surge Pricing (Uber Evidence) | P2-Batch-10（A级） |
+| SK-326 | 用需求弹性测算平台创造的消费者剩余 ｜ Estimating Platform Consumer Surplus from Demand Elasticity | P2-Batch-10（A级） |
+| SK-327 | B2B 交易平台与 B2C 平台的差异及 B2B 交易所教训 ｜ B2B vs B2C Marketplaces and Lessons from B2B Exchanges | P2-Batch-10（B级） |
+| SK-328 | 平台失败原因综合诊断 ｜ Why Platforms Fail: A Synthesis | P2-Batch-10（B级） |
+| SK-329 | 平台机会诊断综合卡 ｜ Platform Opportunity Diagnosis (Synthesis Scorecard) | P2-Batch-10（B级） |
 | SK-330 | 单位经济学：LTV/CAC 计算与判读 ｜ Unit Economics: LTV/CAC Calculation | P2-Batch-06（A级） |
 | SK-331 | LTV 被高估的常见错误与校正 ｜ Common Errors That Inflate LTV | P2-Batch-06（A级） |
 | SK-332 | CAC 回本周期：简单公式与按存活加权 ｜ CAC Payback Period | P2-Batch-06（A级） |

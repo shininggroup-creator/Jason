@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 152 张（SK-001～SK-152）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 163 张（SK-001～SK-163）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -166,3 +166,14 @@
 | SK-150 | 现状偏差与禀赋效应 ｜ Status Quo Bias & Endowment Effect | Batch-14 |
 | SK-151 | 德州神枪手、Whataboutism、偷换概念与莫特-贝利 ｜ Texas Sharpshooter, Whataboutism, Equivocation & Motte-and-Bailey | Batch-14 |
 | SK-152 | 金融危机比较十一：1907 恐慌、魏玛恶性通胀、克鲁格崩溃、日本失去的三十年 ｜ Financial Crises XI | Batch-14 |
+| SK-153 | 德尔菲法与名义群体法 ｜ Delphi Method & Nominal Group Technique | Batch-15 |
+| SK-154 | 地平线扫描：弱信号早期识别 ｜ Horizon Scanning | Batch-15 |
+| SK-155 | 土地登记与开放数据 ｜ Land Registration & Open Data | Batch-15 |
+| SK-156 | 藏亏、虚高收购与高管侵占：奥林巴斯、HealthSouth、泰科 ｜ Hidden Losses, Inflated Acquisitions & Executive Looting | Batch-15 |
+| SK-157 | 往返交易与回扣 ｜ Round-tripping & Kickbacks | Batch-15 |
+| SK-158 | 文件雕复与写保护 ｜ File Carving & Write Blockers | Batch-15 |
+| SK-159 | 域名前置、任播与 NAT ｜ Domain Fronting, Anycast & NAT | Batch-15 |
+| SK-160 | 规划谬误、乐观偏差与控制错觉 ｜ Planning Fallacy, Optimism Bias & Illusion of Control | Batch-15 |
+| SK-161 | 知识的诅咒、曝光效应与基本归因错误 ｜ Curse of Knowledge, Mere-Exposure & Fundamental Attribution Error | Batch-15 |
+| SK-162 | 遗传谬误、挪动门柱、预设性提问与诉诸自然 ｜ Genetic Fallacy, Goalposts, Loaded Question & Appeal to Nature | Batch-15 |
+| SK-163 | 金融危机比较十二：1857、Encilhamento、Souk Al-Manakh、恒大、瑞信 ｜ Financial Crises XII | Batch-15 |

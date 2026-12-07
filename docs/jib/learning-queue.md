@@ -429,3 +429,40 @@
 | 27 | 经济史 | Ivar Kreuger | https://en.wikipedia.org/wiki/Ivar_Kreuger | 已保存 |
 
 候选 29 个，先对照本队列排除已学主题：Cognitive traps for intelligence analysis 返回 404；Chain of custody 已在队列中。替补 Compartmentalization (information security)、Need to know。3 个链接首次返回 429，重试通过。抓取 27/27 成功。Panic of 1907 事后发现与早期资料重复（早期资料未登记在本队列），今后选题加查学习库与技能卡索引。
+
+## 十七、Batch-15（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Delphi method | https://en.wikipedia.org/wiki/Delphi_method | 已保存 |
+| 2 | 情报分析 | Nominal group technique | https://en.wikipedia.org/wiki/Nominal_group_technique | 已保存 |
+| 3 | 情报分析 | Horizon scanning | https://en.wikipedia.org/wiki/Horizon_scanning | 已保存 |
+| 4 | 信息发现 | Land registration | https://en.wikipedia.org/wiki/Land_registration | 已保存 |
+| 5 | 信息发现 | Open data | https://en.wikipedia.org/wiki/Open_data | 已保存 |
+| 6 | 法证会计 | Olympus scandal | https://en.wikipedia.org/wiki/Olympus_scandal | 已保存 |
+| 7 | 法证会计 | HealthSouth（重定向到 Encompass Health） | https://en.wikipedia.org/wiki/HealthSouth | 已保存 |
+| 8 | 法证会计 | Tyco International | https://en.wikipedia.org/wiki/Tyco_International | 已保存 |
+| 9 | 法证会计 | Round-tripping (finance) | https://en.wikipedia.org/wiki/Round-tripping_(finance) | 已保存 |
+| 10 | 法证会计 | Kickback（重定向到 Kickback (finance)） | https://en.wikipedia.org/wiki/Kickback_(bribery) | 已保存 |
+| 11 | 数字证据 | File carving | https://en.wikipedia.org/wiki/File_carving | 已保存 |
+| 12 | 数字证据 | Write blocker（重定向到 Forensic disk controller） | https://en.wikipedia.org/wiki/Write_blocker | 已保存 |
+| 13 | 网络技术 | Domain fronting | https://en.wikipedia.org/wiki/Domain_fronting | 已保存 |
+| 14 | 网络技术 | Anycast | https://en.wikipedia.org/wiki/Anycast | 已保存 |
+| 15 | 网络技术 | Network address translation | https://en.wikipedia.org/wiki/Network_address_translation | 已保存 |
+| 16 | 心理学 | Planning fallacy | https://en.wikipedia.org/wiki/Planning_fallacy | 已保存 |
+| 17 | 心理学 | Curse of knowledge | https://en.wikipedia.org/wiki/Curse_of_knowledge | 已保存 |
+| 18 | 心理学 | Mere-exposure effect | https://en.wikipedia.org/wiki/Mere-exposure_effect | 已保存 |
+| 19 | 心理学 | Illusion of control | https://en.wikipedia.org/wiki/Illusion_of_control | 已保存 |
+| 20 | 心理学 | Optimism bias | https://en.wikipedia.org/wiki/Optimism_bias | 已保存 |
+| 21 | 心理学 | Fundamental attribution error | https://en.wikipedia.org/wiki/Fundamental_attribution_error | 已保存 |
+| 22 | 逻辑学 | Genetic fallacy | https://en.wikipedia.org/wiki/Genetic_fallacy | 已保存 |
+| 23 | 逻辑学 | Moving the goalposts | https://en.wikipedia.org/wiki/Moving_the_goalposts | 已保存 |
+| 24 | 逻辑学 | Loaded question | https://en.wikipedia.org/wiki/Loaded_question | 已保存 |
+| 25 | 逻辑学 | Appeal to nature | https://en.wikipedia.org/wiki/Appeal_to_nature | 已保存 |
+| 26 | 经济史 | Panic of 1857 | https://en.wikipedia.org/wiki/Panic_of_1857 | 已保存 |
+| 27 | 经济史 | Encilhamento | https://en.wikipedia.org/wiki/Encilhamento | 已保存 |
+| 28 | 经济史 | Souk Al-Manakh stock market crash | https://en.wikipedia.org/wiki/Souk_Al-Manakh_stock_market_crash | 已保存 |
+| 29 | 经济史 | Evergrande Group | https://en.wikipedia.org/wiki/China_Evergrande_Group | 已保存 |
+| 30 | 经济史 | Credit Suisse | https://en.wikipedia.org/wiki/Credit_Suisse | 已保存 |
+
+候选 31 个，先查本队列和技能卡索引，再在学习库内搜索主题词查重。Toshiba accounting scandal 返回 404 淘汰；4 个重定向指向库中没有的页面，保留。抓取 30/30 成功。

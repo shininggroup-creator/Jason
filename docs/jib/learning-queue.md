@@ -107,3 +107,36 @@
 | 23 | 法证会计 | Panama Papers | https://en.wikipedia.org/wiki/Panama_Papers | 已保存 |
 
 验证未通过（暂缓）：openownership.org（403）。
+
+## 七、Batch-05（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 数字证据 | VH1 第 4 章 Verifying Images | https://datajournalism.com/read/handbook/verification-1/verifying-images/4-verifying-images | 已保存 |
+| 2 | 数字证据 | VH1 第 5 章 Verifying Video | https://datajournalism.com/read/handbook/verification-1/verifying-video/5-verifying-video | 已保存 |
+| 3 | 情报分析 | Iraq Intelligence Commission | https://en.wikipedia.org/wiki/Iraq_Intelligence_Commission | 已保存 |
+| 4 | 情报分析 | Yom Kippur War（替代 Agranat） | https://en.wikipedia.org/wiki/Yom_Kippur_War | 已保存 |
+| 5 | 数字取证 | ExifTool 官网（替代 Exif 词条） | https://exiftool.org/ | 已保存 |
+| 6 | 数字取证 | Cryptographic hash function | https://en.wikipedia.org/wiki/Cryptographic_hash_function | 已保存 |
+| 7 | 数字取证 | Chain of custody | https://en.wikipedia.org/wiki/Chain_of_custody | 已保存 |
+| 8 | 数字取证 | NIST SP 800-101r1（PDF） | https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-101r1.pdf | 已保存 |
+| 9 | 经济史 | Wall Street crash of 1929 | https://en.wikipedia.org/wiki/Wall_Street_crash_of_1929 | 已保存 |
+| 10 | 经济史 | Stagflation | https://en.wikipedia.org/wiki/Stagflation | 已保存 |
+| 11 | 经济史 | Latin American debt crisis | https://en.wikipedia.org/wiki/Latin_American_debt_crisis | 已保存 |
+| 12 | 经济史 | Japanese asset price bubble | https://en.wikipedia.org/wiki/Japanese_asset_price_bubble | 已保存 |
+| 13 | 经济史 | Long-Term Capital Management | https://en.wikipedia.org/wiki/Long-Term_Capital_Management | 已保存 |
+| 14 | 逻辑学 | SEP: The Problem of Induction | https://plato.stanford.edu/entries/induction-problem/ | 已保存 |
+| 15 | 心理学 | Base rate fallacy | https://en.wikipedia.org/wiki/Base_rate_fallacy | 已保存 |
+| 16 | 心理学 | Anchoring effect | https://en.wikipedia.org/wiki/Anchoring_effect | 已保存 |
+| 17 | 心理学 | Availability heuristic | https://en.wikipedia.org/wiki/Availability_heuristic | 已保存 |
+| 18 | 心理学 | Groupthink | https://en.wikipedia.org/wiki/Groupthink | 已保存 |
+| 19 | 情报分析 | Operation Fortitude | https://en.wikipedia.org/wiki/Operation_Fortitude | 已保存 |
+| 20 | 情报分析 | Denial and deception | https://en.wikipedia.org/wiki/Denial_and_deception | 已保存 |
+| 21 | 网络技术 | Internet geolocation | https://en.wikipedia.org/wiki/Internet_geolocation | 已保存 |
+| 22 | 网络技术 | Autonomous system (Internet) | https://en.wikipedia.org/wiki/Autonomous_system_(Internet) | 已保存 |
+| 23 | 法证会计 | Enron scandal | https://en.wikipedia.org/wiki/Enron_scandal | 已保存 |
+| 24 | 法证会计 | Wirecard scandal | https://en.wikipedia.org/wiki/Wirecard_scandal | 已保存 |
+| 25 | 预测 | The Good Judgment Project | https://en.wikipedia.org/wiki/The_Good_Judgment_Project | 已保存 |
+| 26 | 信息发现 | Bellingcat: A Beginner's Guide to Geolocating Videos（2014） | https://www.bellingcat.com/resources/how-tos/2014/07/09/a-beginners-guide-to-geolocation/ | 已保存 |
+
+26 个链接提交前全部并行验证（均返回 200），抓取 26/26 成功。

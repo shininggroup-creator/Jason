@@ -1,0 +1,73 @@
+# JIB 技能卡编号索引
+
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 57 张（SK-001～SK-057）
+来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
+
+## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
+
+1. 【相关技能卡】和正文中出现的每个 SK 编号，都必须在下表中存在。
+2. 引用时写"编号 + 卡名关键词"（例如"SK-045 贝叶斯更新"），并核对卡名和引用的用途一致。
+3. 每张卡都要有英文检索词和中文检索词两行，中文要写口语化的问法。
+4. 新卡写完后先更新本表，再做引用检查。
+
+## 索引
+
+| 编号 | 名称 | 批次 |
+|---|---|---|
+| SK-001 | 竞争性假设分析 ACH：八步操作法 ｜ Analysis of Competing Hypotheses | Batch-01 |
+| SK-002 | 关键假设核查 KAC：四步把隐藏前提摆上台面 ｜ Key Assumptions Check | Batch-01 |
+| SK-003 | 概率与信心表达规范 ｜ Estimative Probability & Confidence Language (ICD 203, Kent WEP) | Batch-01 |
+| SK-004 | 调查报告质量自检：ICD 203 九条技艺标准清单 ｜ Analytic Tradecraft Standards Checklist | Batch-01 |
+| SK-005 | 证据诊断性与信息价值：什么信息真正能改变判断 ｜ Evidence Diagnosticity & Value of Information | Batch-01 |
+| SK-006 | 结构化分析技术选用路线图：按调查阶段选 SAT（含实证边界）｜ Structured Analytic Techniques Roadmap | Batch-01 |
+| SK-007 | 研究结论可信度快速评估：Ioannidis 六条推论 + PPV ｜ Research Credibility Assessment | Batch-01 |
+| SK-008 | 最佳解释推理（溯因）：操作步骤与“坏批次”陷阱 ｜ Abduction / Inference to the Best Explanation | Batch-01 |
+| SK-009 | 认知偏差自检规则 v1：调查中可自动调用的 8 条 ｜ Cognitive Bias Self-Check | Batch-01 |
+| SK-010 | 论证审查：高频谬误识别清单（调查与商业材料版）｜ Logical Fallacy Checklist | Batch-01 |
+| SK-011 | 数字内容核查：默认不信任 + 四要素追踪 + 归因纪律 ｜ Digital Content Verification | Batch-01 |
+| SK-012 | 共享记忆安全：提示注入与记忆污染防御规则 ｜ Prompt Injection & Memory Poisoning Defense | Batch-01 |
+| SK-013 | 概率预测与复盘：超级预测十诫操作版 ｜ Probabilistic Forecasting & Review | Batch-01 |
+| SK-014 | 高级搜索与实体调查：运算符组合、五向查人查企、多语言拼写 ｜ Advanced Search & Entity Investigation | Batch-02 |
+| SK-015 | 图像视频地理定位与时间核查：地标、路网、影子、路线拼图 ｜ Geolocation & Chronolocation | Batch-02 |
+| SK-016 | 网页存档与历史版本取证：Wayback、Memento、CDX、Common Crawl ｜ Web Archive & Historical Snapshot Retrieval | Batch-02 |
+| SK-017 | 学术检索与引用追溯：OpenAlex、Crossref、DOI 核查 ｜ Scholarly Search & Citation Tracing | Batch-02 |
+| SK-018 | 说服与操纵识别：中心/边缘路径、可信度伪装、七种套路与接种防御 ｜ Persuasion & Manipulation Detection | Batch-02 |
+| SK-019 | 反向图片搜索：多引擎组合、裁切、打码背景与专用识别工具 ｜ Reverse Image Search | Batch-02 |
+| SK-020 | 因果推断：因果图、干预与反事实、混杂与后门准则 ｜ Causal Inference with Causal Models | Batch-02 |
+| SK-021 | 经济金融史数据与"这次不一样"检查：JST、Maddison、Reinhart-Rogoff ｜ Macro-Financial History Data & "This Time Is Different" Check | Batch-02 |
+| SK-022 | 论证评估：标准化、ARS 标准、论证图式与谬误识别 ｜ Argument Evaluation (Informal Logic) | Batch-02 |
+| SK-023 | 网站与域名基础调查：HTTP 请求响应、代理与缓存、RDAP 注册信息 ｜ Website & Domain Basics: HTTP and RDAP | Batch-02 |
+| SK-024 | 数字取证流程与证据保全：收集-检验-分析-报告、易失数据顺序、哈希与监管链 ｜ Digital Forensics Process & Evidence Preservation | Batch-02 |
+| SK-025 | 科学方法与证据评估：假设演绎、证伪、统计检验与可重复性 ｜ Scientific Method & Evidence Appraisal | Batch-02 |
+| SK-026 | 来源与信息可信度双维评级：海军部代码 A–F/1–6 与证言可靠性判断 ｜ Source Reliability & Information Credibility (Admiralty Code) | Batch-03 |
+| SK-027 | 证据权重与确证：总体证据、击败者、似然比、高阶证据与乌鸦悖论 ｜ Evidence Weighing & Confirmation | Batch-03 |
+| SK-028 | DNS 与证书透明度调查：记录类型、解析链、CT 日志发现子域与仿冒证书 ｜ DNS & Certificate Transparency Investigation | Batch-03 |
+| SK-029 | 财务造假与投资欺诈识别：本福特法则、Beneish M-score、庞氏骗局七信号 ｜ Financial Fraud Red Flags | Batch-03 |
+| SK-030 | 证人证言与群体影响：错误信息效应、共同目击者污染、指认偏差、从众与服从 ｜ Eyewitness Reliability & Social Influence | Batch-03 |
+| SK-031 | 复制危机下的研究可信度核查：p-hacking、低功效、发表偏倚与预注册 ｜ Replication Crisis Checklist | Batch-03 |
+| SK-032 | 美国金融危机与政策教训：1907 恐慌、大萧条、布雷顿森林、大通胀、大衰退 ｜ US Financial Crises & Policy Lessons | Batch-03 |
+| SK-033 | 开源调查（OSINT）入门与能力训练：社群、资源、练习与心理安全 ｜ Getting Started in Open Source Investigation | Batch-03 |
+| SK-034 | 突发事件核查流程与准备 ｜ Breaking News Verification Process | Batch-04 |
+| SK-035 | 网络假信息七类识别 ｜ Types of Online Fakes | Batch-04 |
+| SK-036 | 情报失败复盘：9·11 与 Curveball ｜ Intelligence Failure Post-Mortem | Batch-04 |
+| SK-037 | 金融危机比较：1825—2000 ｜ Comparative Financial Crises 1825–2000 | Batch-04 |
+| SK-038 | 卫星与历史影像判读入门 ｜ Satellite & Historical Imagery Analysis | Batch-04 |
+| SK-039 | 确认偏差与反确认检验 ｜ Confirmation Bias Countermeasures | Batch-04 |
+| SK-040 | 有限理性与满意化决策 ｜ Bounded Rationality & Satisficing | Batch-04 |
+| SK-041 | 类比推理与参照类预测 ｜ Analogical Reasoning & Reference Class Forecasting | Batch-04 |
+| SK-042 | 船舶与航班公开追踪：AIS 与 ADS-B ｜ Vessel & Flight Tracking | Batch-04 |
+| SK-043 | 离岸壳公司与泄露文件调查 ｜ Offshore Shell Company Investigation | Batch-04 |
+| SK-044 | 数据集核查五步与实地验证 ｜ Dataset Verification | Batch-04 |
+| SK-045 | 贝叶斯更新与条件化 ｜ Bayesian Updating | Batch-04 |
+| SK-046 | 评估报告的制度与分析员定位（Sherman Kent） ｜ Estimative Analysis Institutions | Batch-04 |
+| SK-047 | 图片视频核查与地理定位实操 ｜ Image & Video Verification and Geolocation | Batch-05 |
+| SK-048 | 元数据、哈希与证据保全 ｜ Metadata, Hashing & Evidence Preservation | Batch-05 |
+| SK-049 | 战略预警与突然袭击：赎罪日战争与伊拉克 WMD 评估 ｜ Strategic Warning & Surprise | Batch-05 |
+| SK-050 | 拒止与欺骗识别 ｜ Denial & Deception (D&D) Detection | Batch-05 |
+| SK-051 | 基率、锚定与可得性偏差 ｜ Base Rate Neglect, Anchoring & Availability | Batch-05 |
+| SK-052 | 群体思维防范 ｜ Groupthink Prevention | Batch-05 |
+| SK-053 | 归纳问题与推理边界 ｜ The Problem of Induction | Batch-05 |
+| SK-054 | IP 地理定位与 ASN 调查 ｜ IP Geolocation & ASN Investigation | Batch-05 |
+| SK-055 | 金融危机比较续：1929、滞胀、拉美债务、日本泡沫、LTCM ｜ Comparative Financial Crises II | Batch-05 |
+| SK-056 | 公司财务造假案例：安然与 Wirecard ｜ Corporate Fraud Cases: Enron & Wirecard | Batch-05 |
+| SK-057 | 超级预测与预测记分 ｜ Superforecasting & Forecast Scoring | Batch-05 |

@@ -234,3 +234,36 @@
 | 24 | 网络技术 | Typosquatting | https://en.wikipedia.org/wiki/Typosquatting | 已保存 |
 
 候选 27 个：Dot-com bubble 与库中已有资料重复，未提交；Swedish banking crisis 两种写法都返回 404，改用 Early 1990s depression in Finland；Panic of 1873 已在库中，未重复提交。抓取 24/24 成功。
+
+
+## 十一、Batch-09（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Intelligence cycle | https://en.wikipedia.org/wiki/Intelligence_cycle | 已保存 |
+| 2 | 情报分析 | Competitive intelligence | https://en.wikipedia.org/wiki/Competitive_intelligence | 已保存 |
+| 3 | 信息发现 | International sanctions | https://en.wikipedia.org/wiki/International_sanctions | 已保存 |
+| 4 | 信息发现 | Office of Foreign Assets Control | https://en.wikipedia.org/wiki/Office_of_Foreign_Assets_Control | 已保存 |
+| 5 | 信息发现 | Export control | https://en.wikipedia.org/wiki/Export_control | 已保存 |
+| 6 | 信息发现 | Bill of lading | https://en.wikipedia.org/wiki/Bill_of_lading | 已保存 |
+| 7 | 信息发现 | Harmonized System | https://en.wikipedia.org/wiki/Harmonized_System | 已保存 |
+| 8 | 法证会计 | Money laundering | https://en.wikipedia.org/wiki/Money_laundering | 已保存 |
+| 9 | 数字证据 | Metadata | https://en.wikipedia.org/wiki/Metadata | 已保存 |
+| 10 | 数字证据 | Steganography | https://en.wikipedia.org/wiki/Steganography | 已保存 |
+| 11 | 数字证据 | Steganalysis | https://en.wikipedia.org/wiki/Steganalysis | 已保存 |
+| 12 | 网络技术 | Virtual private network | https://en.wikipedia.org/wiki/Virtual_private_network | 已保存 |
+| 13 | 网络技术 | Proxy server | https://en.wikipedia.org/wiki/Proxy_server | 已保存 |
+| 14 | 网络技术 | Malware | https://en.wikipedia.org/wiki/Malware | 已保存 |
+| 15 | 网络技术 | Indicator of compromise | https://en.wikipedia.org/wiki/Indicator_of_compromise | 已保存 |
+| 16 | 心理学 | Social proof | https://en.wikipedia.org/wiki/Social_proof | 已保存 |
+| 17 | 心理学 | Authority bias | https://en.wikipedia.org/wiki/Authority_bias | 已保存 |
+| 18 | 心理学 | Scarcity (social psychology) | https://en.wikipedia.org/wiki/Scarcity_(social_psychology) | 已保存 |
+| 19 | 心理学 | Confidence trick（重定向到 Scam） | https://en.wikipedia.org/wiki/Confidence_trick | 已保存 |
+| 20 | 逻辑学 | Slippery slope | https://en.wikipedia.org/wiki/Slippery_slope | 已保存 |
+| 21 | 逻辑学 | Straw man | https://en.wikipedia.org/wiki/Straw_man | 已保存 |
+| 22 | 逻辑学 | Argument from authority | https://en.wikipedia.org/wiki/Argument_from_authority | 已保存 |
+| 23 | 经济史 | 2015–2016 Chinese stock market turbulence | https://en.wikipedia.org/wiki/2015%E2%80%932016_Chinese_stock_market_turbulence | 已保存 |
+| 24 | 经济史 | September 2022 United Kingdom mini-budget | https://en.wikipedia.org/wiki/September_2022_United_Kingdom_mini-budget | 已保存 |
+| 25 | 经济史 | Black Wednesday | https://en.wikipedia.org/wiki/Black_Wednesday | 已保存 |
+
+候选 26 个：Indications and warnings（试了 3 种写法）、Trade-based money laundering（2 种写法）、2022 United Kingdom gilt crisis 返回 404。处理：I&W 放弃，相关内容由情报循环资料覆盖；TBML 改用 Money laundering；国债危机改用 September 2022 United Kingdom mini-budget。抓取 25/25 成功。

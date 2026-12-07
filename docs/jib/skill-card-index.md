@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 89 张（SK-001～SK-089）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 99 张（SK-001～SK-099）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -103,3 +103,13 @@
 | SK-087 | 情感启发式、损失厌恶与前景理论 ｜ Affect Heuristic, Loss Aversion & Prospect Theory | Batch-08 |
 | SK-088 | 数据论证四陷阱：相关非因果、生态谬误、樱桃挑选、古德哈特定律 ｜ Correlation, Ecological Fallacy, Cherry Picking & Goodhart's Law | Batch-08 |
 | SK-089 | 金融危机比较五：长期萧条、芬兰 1991、冰岛 2008 ｜ Comparative Financial Crises V | Batch-08 |
+| SK-090 | 情报循环与竞争情报 ｜ Intelligence Cycle & Competitive Intelligence | Batch-09 |
+| SK-091 | 制裁与出口管制合规筛查 ｜ Sanctions & Export Control Screening | Batch-09 |
+| SK-092 | 提单与 HS 编码：贸易单据调查 ｜ Bill of Lading & HS Code Trade Investigation | Batch-09 |
+| SK-093 | 洗钱识别：三阶段与红旗信号 ｜ Money Laundering Red Flags | Batch-09 |
+| SK-094 | 元数据、隐写与隐写分析 ｜ Metadata, Steganography & Steganalysis | Batch-09 |
+| SK-095 | VPN 与代理识别 ｜ VPN & Proxy Identification | Batch-09 |
+| SK-096 | 恶意软件与入侵指标 IoC ｜ Malware Basics & Indicators of Compromise | Batch-09 |
+| SK-097 | 诈骗说服识别：社会认同、权威、稀缺与信任骗局 ｜ Scam Persuasion Recognition | Batch-09 |
+| SK-098 | 滑坡、稻草人与诉诸权威 ｜ Slippery Slope, Straw Man & Appeal to Authority | Batch-09 |
+| SK-099 | 金融危机比较六：英镑 1992、中国股市 2015、英国 2022 ｜ Comparative Financial Crises VI | Batch-09 |

@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 120 张（SK-001～SK-120）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 130 张（SK-001～SK-130）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -134,3 +134,13 @@
 | SK-118 | 承诺升级、晕轮效应与从众效应 ｜ Escalation of Commitment, Halo Effect & Bandwagon Effect | Batch-11 |
 | SK-119 | 诉诸无知、合成谬误与没有真正的苏格兰人 ｜ Argument from Ignorance, Fallacy of Composition & No True Scotsman | Batch-11 |
 | SK-120 | 金融危机比较八：1987 黑色星期一、2020 疫情股灾、Archegos 2021 ｜ Comparative Financial Crises VIII | Batch-11 |
+| SK-121 | 情报政治化与外部竞争分析：Team B 与特别计划办公室 ｜ Politicization of Intelligence: Team B & OSP | Batch-12 |
+| SK-122 | 意义建构 ｜ Sensemaking | Batch-12 |
+| SK-123 | 法律检索与学术检索：一次法源、二次文献与 Google Scholar ｜ Legal Research & Google Scholar | Batch-12 |
+| SK-124 | 船舶身份号：MMSI 与 IMO 编号 ｜ Vessel Identifiers: MMSI & IMO Numbers | Batch-12 |
+| SK-125 | 审计失败与财务红旗：安达信、SOX、关联交易与渠道压货 ｜ Audit Failure & Financial Red Flags | Batch-12 |
+| SK-126 | 文件时间戳与日志取证：MAC times 与系统日志 ｜ File Timestamps & Log Analysis | Batch-12 |
+| SK-127 | 加密 DNS 与证书吊销：DoH、OCSP 与 CRL ｜ Encrypted DNS & Certificate Revocation | Batch-12 |
+| SK-128 | 服从权威与旁观者效应 ｜ Obedience to Authority & the Bystander Effect | Batch-12 |
+| SK-129 | 赌徒谬误与循环定义 ｜ Gambler's Fallacy & Circular Definition | Batch-12 |
+| SK-130 | 金融危机比较九：赫斯塔特 1974、大陆伊利诺伊 1984、巴林 1995、Greensill 2021、FTX 2022 ｜ Comparative Financial Crises IX | Batch-12 |

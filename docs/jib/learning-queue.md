@@ -331,3 +331,35 @@
 | 25 | 经济史 | Archegos Capital Management | https://en.wikipedia.org/wiki/Archegos_Capital_Management | 已保存 |
 
 候选 30 个（首轮 26、补充 4），先对照本队列排除已学主题：DNS tunneling（2 种拼写）返回 404；Digital image forensics 重定向到 Digital forensics，主题已由 SK-024 覆盖，舍弃；Accounting scandals、Fallacy of division 主动舍弃。替补 Domain generation algorithm、Fast flux、Photo manipulation。抓取 25/25 成功。
+
+## 十四、Batch-12（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Team B | https://en.wikipedia.org/wiki/Team_B | 已保存 |
+| 2 | 情报分析 | Office of Special Plans | https://en.wikipedia.org/wiki/Office_of_Special_Plans | 已保存 |
+| 3 | 情报分析 | Sensemaking | https://en.wikipedia.org/wiki/Sensemaking | 已保存 |
+| 4 | 信息发现 | Legal research | https://en.wikipedia.org/wiki/Legal_research | 已保存 |
+| 5 | 信息发现 | Google Scholar | https://en.wikipedia.org/wiki/Google_Scholar | 已保存 |
+| 6 | 信息发现 | Maritime Mobile Service Identity | https://en.wikipedia.org/wiki/Maritime_Mobile_Service_Identity | 已保存 |
+| 7 | 信息发现 | IMO number | https://en.wikipedia.org/wiki/IMO_number | 已保存 |
+| 8 | 法证会计 | Arthur Andersen | https://en.wikipedia.org/wiki/Arthur_Andersen | 已保存 |
+| 9 | 法证会计 | Related-party transaction | https://en.wikipedia.org/wiki/Related-party_transaction | 已保存 |
+| 10 | 法证会计 | Channel stuffing | https://en.wikipedia.org/wiki/Channel_stuffing | 已保存 |
+| 11 | 数字证据 | MAC times | https://en.wikipedia.org/wiki/MAC_times | 已保存 |
+| 12 | 数字证据 | Log file（重定向到 Logging (computing)） | https://en.wikipedia.org/wiki/Log_file | 已保存 |
+| 13 | 网络技术 | DNS over HTTPS | https://en.wikipedia.org/wiki/DNS_over_HTTPS | 已保存 |
+| 14 | 网络技术 | Online Certificate Status Protocol | https://en.wikipedia.org/wiki/Online_Certificate_Status_Protocol | 已保存 |
+| 15 | 网络技术 | Certificate revocation list | https://en.wikipedia.org/wiki/Certificate_revocation_list | 已保存 |
+| 16 | 心理学 | Milgram experiment | https://en.wikipedia.org/wiki/Milgram_experiment | 已保存 |
+| 17 | 心理学 | Bystander effect | https://en.wikipedia.org/wiki/Bystander_effect | 已保存 |
+| 18 | 逻辑学 | Gambler's fallacy | https://en.wikipedia.org/wiki/Gambler%27s_fallacy | 已保存 |
+| 19 | 逻辑学 | Circular definition | https://en.wikipedia.org/wiki/Circular_definition | 已保存 |
+| 20 | 经济史 | Sarbanes–Oxley Act | https://en.wikipedia.org/wiki/Sarbanes%E2%80%93Oxley_Act | 已保存 |
+| 21 | 经济史 | Barings Bank | https://en.wikipedia.org/wiki/Barings_Bank | 已保存 |
+| 22 | 经济史 | Continental Illinois | https://en.wikipedia.org/wiki/Continental_Illinois | 已保存 |
+| 23 | 经济史 | Greensill Capital | https://en.wikipedia.org/wiki/Greensill_Capital | 已保存 |
+| 24 | 经济史 | Bankruptcy of FTX | https://en.wikipedia.org/wiki/Bankruptcy_of_FTX | 已保存 |
+| 25 | 经济史 | Herstatt Bank | https://en.wikipedia.org/wiki/Herstatt_Bank | 已保存 |
+
+候选 30 个（首轮 25、补充 5），先对照本队列排除已学主题：Politicization of intelligence、Intelligence dissemination、Bankhaus Herstatt 返回 404（后者改用 Herstatt Bank）；Server log 与 Log file 指向同一页面，只保留一个；Settlement risk 主动舍弃（Herstatt Bank 已覆盖）。替补 Team B、Office of Special Plans、Sensemaking、Herstatt Bank。抓取 25/25 成功。

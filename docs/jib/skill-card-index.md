@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 189 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 209 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -203,3 +203,23 @@
 | SK-202 | 评分通胀与声誉系统衰减 ｜ Reputation Inflation and the Decay of Rating Systems | P2-Batch-02（B级） |
 | SK-203 | 信息不对称→商业机会验证清单 ｜ Information Asymmetry to Business Opportunity: Validation Checklist | P2-Batch-02（B级） |
 | SK-204 | 信息差成本量化：柠檬折价与信息价值估算 ｜ Quantifying the Cost of Information Asymmetry: Lemons Discount and Value of Information | P2-Batch-02（B级） |
+| SK-225 | A/B 测试设计与可信度检查：样本量、分流、SRM、偷看 ｜ A/B Test Design: Sample Size, SRM and Peeking | P2-Batch-03（A级） |
+| SK-226 | 自然实验与准实验识别：ITT 与 LATE ｜ Natural Experiments, ITT and LATE | P2-Batch-03（A级） |
+| SK-227 | 双重差分 DiD 与平行趋势检验 ｜ Difference-in-Differences and Parallel Trends | P2-Batch-03（A级） |
+| SK-228 | 工具变量 IV 与 2SLS：相关性、排他性、弱工具 ｜ Instrumental Variables, 2SLS and Weak Instruments | P2-Batch-03（A级） |
+| SK-229 | 断点回归 RDD ｜ Regression Discontinuity Design | P2-Batch-03（A级） |
+| SK-230 | 合成控制法与置换推断 ｜ Synthetic Control Method | P2-Batch-03（A级） |
+| SK-231 | 匹配与倾向得分：PSM、IPW、平衡检验 ｜ Matching and Propensity Scores | P2-Batch-03（A级） |
+| SK-232 | 时间序列诊断：趋势、季节、平稳性与自相关 ｜ Time Series Diagnostics: Trend, Seasonality, Stationarity, ACF | P2-Batch-03（A级） |
+| SK-233 | 基准预测模型：均值、朴素、季节朴素、漂移 ｜ Benchmark Forecasts: Mean, Naive, Seasonal Naive, Drift | P2-Batch-03（A级） |
+| SK-234 | 指数平滑 ETS 与 ARIMA 入门 ｜ Exponential Smoothing (ETS) and ARIMA Basics | P2-Batch-03（A级） |
+| SK-235 | 预测误差指标：MAE、RMSE、MAPE、sMAPE、MASE ｜ Forecast Accuracy Metrics | P2-Batch-03（A级） |
+| SK-236 | 样本外验证：时间序列交叉验证与 walk-forward ｜ Out-of-Sample Validation: Time Series CV and Walk-Forward | P2-Batch-03（A级） |
+| SK-237 | 数据泄漏识别与防范 ｜ Data Leakage Detection and Prevention | P2-Batch-03（A级） |
+| SK-238 | 过拟合识别与正则化：Ridge、Lasso ｜ Overfitting and Regularization | P2-Batch-03（A级） |
+| SK-239 | 敏感性分析与龙卷风图 ｜ Sensitivity Analysis and Tornado Diagrams | P2-Batch-03（A级） |
+| SK-240 | 蒙特卡洛模拟：商业项目利润分布与亏损概率 ｜ Monte Carlo Simulation: Project Profit Distribution and Probability of Losing Money | P2-Batch-03（A级） |
+| SK-241 | 多准则决策：加权评分与 AHP 及其陷阱 ｜ Multi-Criteria Decision: Weighted Scoring and AHP Pitfalls | P2-Batch-03（B级） |
+| SK-242 | 结论自动逻辑检查清单 ｜ Automated Logic Checklist for Conclusions | P2-Batch-03（A级） |
+| SK-243 | 可复现性补充：种子方差与运行清单 ｜ Reproducibility Supplement: Seed Variance and Run Manifest | P2-Batch-03（A级） |
+| SK-244 | 因果方法选择路线图与稳健性/证伪检验 ｜ Choosing a Causal Design and Robustness Checks | P2-Batch-03（A级） |

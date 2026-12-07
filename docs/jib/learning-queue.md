@@ -172,3 +172,34 @@
 | 25 | 信息发现 | Open-source intelligence | https://en.wikipedia.org/wiki/Open-source_intelligence | 已保存 |
 
 25 个链接全部验证通过（200）；24 份有效，1 份为重定向重复。教训：Wikipedia 链接提交前还要检查页面标题，防止重定向重复。
+
+## 九、Batch-07（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Scenario planning | https://en.wikipedia.org/wiki/Scenario_planning | 已保存 |
+| 2 | 信息发现 | Web search engine（重定向到 Search engine） | https://en.wikipedia.org/wiki/Web_search_engine | 已保存 |
+| 3 | 信息发现 | Beneficial ownership | https://en.wikipedia.org/wiki/Beneficial_ownership | 已保存 |
+| 4 | 信息发现 | Companies House | https://en.wikipedia.org/wiki/Companies_House | 已保存 |
+| 5 | 信息发现 | Shell corporation | https://en.wikipedia.org/wiki/Shell_corporation | 已保存 |
+| 6 | 数字证据 | Deepfake | https://en.wikipedia.org/wiki/Deepfake | 已保存 |
+| 7 | 网络技术 | Transport Layer Security | https://en.wikipedia.org/wiki/Transport_Layer_Security | 已保存 |
+| 8 | 网络技术 | Content delivery network | https://en.wikipedia.org/wiki/Content_delivery_network | 已保存 |
+| 9 | 心理学 | Motivated reasoning | https://en.wikipedia.org/wiki/Motivated_reasoning | 已保存 |
+| 10 | 心理学 | Belief perseverance | https://en.wikipedia.org/wiki/Belief_perseverance | 已保存 |
+| 11 | 心理学 | Cognitive dissonance | https://en.wikipedia.org/wiki/Cognitive_dissonance | 已保存 |
+| 12 | 心理学 | Dunning–Kruger effect | https://en.wikipedia.org/wiki/Dunning%E2%80%93Kruger_effect | 已保存 |
+| 13 | 心理学 | Sunk cost | https://en.wikipedia.org/wiki/Sunk_cost | 已保存 |
+| 14 | 逻辑学 | p-value | https://en.wikipedia.org/wiki/P-value | 已保存 |
+| 15 | 逻辑学 | Statistical significance | https://en.wikipedia.org/wiki/Statistical_significance | 已保存 |
+| 16 | 逻辑学 | Occam's razor | https://en.wikipedia.org/wiki/Occam%27s_razor | 已保存 |
+| 17 | 逻辑学 | Fermi problem | https://en.wikipedia.org/wiki/Fermi_problem | 已保存 |
+| 18 | 数字证据 | Geographic information system | https://en.wikipedia.org/wiki/Geographic_information_system | 已保存 |
+| 19 | 经济史 | Tulip mania | https://en.wikipedia.org/wiki/Tulip_mania | 已保存 |
+| 20 | 经济史 | Panic of 1837 | https://en.wikipedia.org/wiki/Panic_of_1837 | 已保存 |
+| 21 | 经济史 | Panic of 1890（重定向到 Baring crisis） | https://en.wikipedia.org/wiki/Panic_of_1890 | 已保存 |
+| 22 | 经济史 | Mexican peso crisis | https://en.wikipedia.org/wiki/Mexican_peso_crisis | 已保存 |
+| 23 | 经济史 | 1998 Russian financial crisis | https://en.wikipedia.org/wiki/Russian_financial_crisis_(1998) | 已保存 |
+| 24 | 经济史 | 1998–2002 Argentine great depression | https://en.wikipedia.org/wiki/1998%E2%80%932002_Argentine_great_depression | 已保存 |
+
+候选 25 个全部验证通过（200，并检查页面标题）。Indicator (statistics) 与预警主题无关，未提交；两处重定向指向库中没有的页面，保留提交。抓取 24/24 成功。

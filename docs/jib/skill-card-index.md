@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 67 张（SK-001～SK-067）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 78 张（SK-001～SK-078）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -81,3 +81,14 @@
 | SK-065 | 框架效应与重复真相效应 ｜ Framing Effect & Illusory Truth Effect | Batch-06 |
 | SK-066 | 统计陷阱：辛普森悖论、均值回归、幸存者偏差与统计滥用 ｜ Statistical Traps | Batch-06 |
 | SK-067 | 金融危机比较三：1720 双泡沫、1866 Overend、储贷危机、欧债危机 ｜ Comparative Financial Crises III | Batch-06 |
+| SK-068 | 情景规划：多个可能未来与预警指标 ｜ Scenario Planning | Batch-07 |
+| SK-069 | 公司登记与受益所有人调查 ｜ Company Registry & Beneficial Ownership Research | Batch-07 |
+| SK-070 | 搜索引擎原理与检索盲区 ｜ How Search Engines Work & Their Blind Spots | Batch-07 |
+| SK-071 | 深度伪造识别与核查 ｜ Deepfake Detection & Verification | Batch-07 |
+| SK-072 | TLS 证书与 CDN 背后的服务器调查 ｜ TLS & CDN Infrastructure Investigation | Batch-07 |
+| SK-073 | 动机推理、信念坚持与认知失调 ｜ Motivated Reasoning, Belief Perseverance & Cognitive Dissonance | Batch-07 |
+| SK-074 | 达克效应与沉没成本谬误 ｜ Dunning–Kruger Effect & Sunk Cost Fallacy | Batch-07 |
+| SK-075 | p 值与统计显著性：正确解读研究结论 ｜ Interpreting p-values & Statistical Significance | Batch-07 |
+| SK-076 | 奥卡姆剃刀与费米估算 ｜ Occam's Razor & Fermi Estimation | Batch-07 |
+| SK-077 | GIS 空间分析入门：用位置把信息串起来 ｜ GIS & Spatial Analysis Basics | Batch-07 |
+| SK-078 | 金融危机比较四：郁金香、1837、巴林 1890、墨西哥 1994、俄罗斯 1998、阿根廷 2001 ｜ Comparative Financial Crises IV | Batch-07 |

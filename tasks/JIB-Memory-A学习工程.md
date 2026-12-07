@@ -18,6 +18,7 @@
   - `docs/jib/batch-10-report.md`：第十批质量报告
   - `docs/jib/batch-11-report.md`：第十一批质量报告
   - `docs/jib/batch-12-report.md`：第十二批质量报告
+  - `docs/jib/review-01-report.md`：第一次全库回顾报告
   - `docs/jib/skill-card-index.md`：技能卡编号索引（写卡时检查引用）
   - `docs/jib/getnote-capability-check.md`：得到大脑能力实测
   - `docs/jib/test-isolation-plan.md`：保密测试隔离方案
@@ -26,7 +27,7 @@
 - **备注**：
   - 学习方式：混合方案（Jason 2026-12-07 确认）。
   - 隔离：Jason 决定跳过迁出，在流程隔离下继续学习（规则见 `test-isolation-plan.md`）。
-  - 下一步：M-score 系数复核；筛选队列 #15；下一批先做全库回顾，Batch-13 方向见 `batch-12-report.md` 第八节。
+  - 下一步：筛选队列 #15；全库回顾已完成（M-score 系数已复核）；Batch-13 方向见 `batch-12-report.md` 第八节。
   - 连续执行：Jason 2026-12-07 授权 Claude 连续完成后续批次，每批完成即提交，不逐批等待确认（花钱、隔离风险、工具连续失败时仍停下请示）。
   - 技能卡规则（Jason 2026-12-07）：引用编号必须真实存在且内容匹配；每张卡写中英文检索词。
   - 费用与接入：不部署付费服务器、不生成新 API Key、不改动现有 MCP 连接；ChatGPT 接入由 ChatGPT 自己处理。

@@ -77,3 +77,33 @@
 | 20 | 信息发现 | Bellingcat First Steps | https://www.bellingcat.com/resources/2021/11/09/first-steps-to-getting-started-in-open-source-research/ | 已保存 |
 
 验证未通过（暂缓）：Cloudflare 学习中心 DNS/SSL（403）、ODNI ICD 206 PDF（403）、MITRE ATT&CK 入门页（只返回跳转壳）。
+
+## 六、Batch-04（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 数字证据 | VH1 第2章 核实标准 | https://datajournalism.com/read/handbook/verification-1/verification-fundamentals-rules-to-live-by/2-verification-fundamentals-rules-to-live-by | 已保存 |
+| 2 | 数字证据 | VH1 第3章 UGC 核实 | https://datajournalism.com/read/handbook/verification-1/verifying-user-generated-content/3-verifying-user-generated-content | 已保存 |
+| 3 | 数字证据 | VH1 第9章 核实流程与清单 | https://datajournalism.com/read/handbook/verification-1/creating-a-verification-process-and-checklists/9-creating-a-verification-process-and-checklists | 已保存 |
+| 4 | 数字证据 | VH1 Types of online fakes | https://datajournalism.com/read/handbook/verification-1/additional-materials/types-of-online-fakes | 已保存 |
+| 5 | 情报分析 | 9·11 委员会报告第11章 | https://www.9-11commission.gov/report/911Report_Ch11.htm | 已保存 |
+| 6 | 情报分析 | 9·11 委员会报告第8章 | https://www.9-11commission.gov/report/911Report_Ch8.htm | 已保存 |
+| 7 | 情报分析 | Curveball (informant) | https://en.wikipedia.org/wiki/Curveball_(informant) | 已保存 |
+| 8 | 情报分析 | Agranat Commission | https://en.wikipedia.org/wiki/Agranat_Commission | 失败（一直停在生成中，已隔离） |
+| 9 | 经济史 | Panic of 1825 | https://en.wikipedia.org/wiki/Panic_of_1825 | 已保存 |
+| 10 | 经济史 | Panic of 1873 | https://en.wikipedia.org/wiki/Panic_of_1873 | 已保存 |
+| 11 | 经济史 | 1997 Asian financial crisis | https://en.wikipedia.org/wiki/1997_Asian_financial_crisis | 已保存 |
+| 12 | 经济史 | 美联储历史：1987 股灾 | https://www.federalreservehistory.org/essays/stock-market-crash-of-1987 | 已保存 |
+| 13 | 经济史 | Dot-com bubble | https://en.wikipedia.org/wiki/Dot-com_bubble | 已保存 |
+| 14 | 信息发现 | Google Earth 历史影像帮助 | https://support.google.com/earth/answer/148094 | 已保存 |
+| 15 | 信息发现 | Imagery intelligence | https://en.wikipedia.org/wiki/Imagery_intelligence | 已保存 |
+| 16 | 心理学 | Confirmation bias | https://en.wikipedia.org/wiki/Confirmation_bias | 已保存 |
+| 17 | 逻辑学 | SEP: Bounded Rationality | https://plato.stanford.edu/entries/bounded-rationality/ | 已保存 |
+| 18 | 逻辑学 | SEP: Analogy | https://plato.stanford.edu/entries/reasoning-analogy/ | 已保存 |
+| 19 | 预测 | Reference class forecasting | https://en.wikipedia.org/wiki/Reference_class_forecasting | 已保存 |
+| 20 | 数字证据 | Exif | https://en.wikipedia.org/wiki/Exif | 失败（一直停在生成中，已隔离） |
+| 21 | 网络技术 | Automatic identification system | https://en.wikipedia.org/wiki/Automatic_identification_system | 已保存 |
+| 22 | 网络技术 | ADS-B | https://en.wikipedia.org/wiki/Automatic_Dependent_Surveillance%E2%80%93Broadcast | 已保存 |
+| 23 | 法证会计 | Panama Papers | https://en.wikipedia.org/wiki/Panama_Papers | 已保存 |
+
+验证未通过（暂缓）：openownership.org（403）。

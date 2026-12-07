@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 309 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 334 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -323,3 +323,28 @@
 | SK-387 | 供应链中断风险：恢复时间 TTR 与存活时间 TTS ｜ Supply Chain Risk Exposure: Time-to-Recover (TTR) vs Time-to-Survive (TTS) | P2-Batch-07（B级） |
 | SK-388 | 风险池化：仓网集中与安全库存的平方根效应 ｜ Risk Pooling and the Square-root Effect of Inventory Centralization | P2-Batch-07（B级） |
 | SK-389 | 运输方式选择：海运 vs 空运的全成本（含在途库存） ｜ Transport Mode Selection: Ocean vs Air Total Cost incl. Pipeline Inventory | P2-Batch-07（B级） |
+| SK-390 | 市场规模测算：TAM/SAM/SOM 自上而下与自下而上 ｜ Market Sizing: TAM, SAM, SOM Top-down vs Bottom-up | P2-Batch-08（A级） |
+| SK-391 | STP：市场细分、目标市场选择与定位 ｜ STP: Segmentation, Targeting, Positioning | P2-Batch-08（B级） |
+| SK-392 | 分渠道 CAC 核算：混合、归因与增量口径 ｜ Channel-Level CAC: Blended, Attributed and Incremental | P2-Batch-08（A级） |
+| SK-393 | 归因模型及其偏差：末次点击、多触点与数据驱动 ｜ Attribution Models and Their Biases | P2-Batch-08（A级） |
+| SK-394 | 营销增量实验：holdout、转化提升与地理实验 ｜ Incrementality Testing: Holdout, Conversion Lift and Geo Experiments | P2-Batch-08（A级） |
+| SK-395 | 漏斗分析与转化率基准：分步率、瓶颈与比较口径 ｜ Funnel Analysis and Conversion Benchmarks | P2-Batch-08（B级） |
+| SK-396 | Keller 基于顾客的品牌资产 CBBE ｜ Keller Customer-Based Brand Equity (CBBE) | P2-Batch-08（A级） |
+| SK-397 | 渗透率法则与双重危险：Ehrenberg-Bass 的品牌增长规律 ｜ Penetration and Double Jeopardy: Ehrenberg-Bass Laws of Brand Growth | P2-Batch-08（A级） |
+| SK-398 | 心智可得性与品类进入点 CEP，及对 How Brands Grow 的批评 ｜ Mental Availability, Category Entry Points and Critiques of How Brands Grow | P2-Batch-08（B级） |
+| SK-399 | Van Westendorp 价格敏感度测试 PSM ｜ Van Westendorp Price Sensitivity Meter | P2-Batch-08（B级） |
+| SK-400 | Gabor-Granger 定价法：购买意愿曲线与收入最大价 ｜ Gabor-Granger Pricing Method | P2-Batch-08（B级） |
+| SK-401 | 联合分析：属性分值、重要性与支付意愿 ｜ Conjoint Analysis: Part-Worths, Importance and WTP | P2-Batch-08（B级） |
+| SK-402 | 亚马逊广告 ACoS、TACoS 与盈亏平衡 ACoS ｜ Amazon Ads: ACoS, TACoS and Break-even ACoS | P2-Batch-08（A级） |
+| SK-403 | 独立站投放：盈亏平衡 ROAS、POAS 与新客 CAC ｜ DTC Site Ads: Break-even ROAS, POAS and New-Customer CAC | P2-Batch-08（B级） |
+| SK-404 | 内容营销与 SEO 基础：以 Google 官方指南为准 ｜ Content Marketing and SEO Fundamentals per Google Search Central | P2-Batch-08（A级） |
+| SK-405 | 口碑与推荐计划：K 因子与被推荐客户价值 ｜ Referral Programs: K-factor and Referred Customer Value | P2-Batch-08（A级） |
+| SK-406 | 渠道与分销商管理：价格链、渠道冲突与经销商回报 ｜ Channel and Distributor Management: Price Chain, Conflict and Dealer Returns | P2-Batch-08（B级） |
+| SK-407 | 问卷设计偏差：措辞、顺序、默许与选项设计 ｜ Survey Questionnaire Bias: Wording, Order, Acquiescence | P2-Batch-08（A级） |
+| SK-408 | 调研样本代表性与加权：在线样本、raking 与设计效应（升级补充卡） ｜ Survey Representativeness and Weighting: Opt-in Samples, Raking, Design Effect | P2-Batch-08（A级） |
+| SK-409 | 营销 ROI 与 ROMI：口径、可测性与功效 ｜ Marketing ROI and ROMI: Definitions, Measurability and Power | P2-Batch-08（A级） |
+| SK-410 | 营销组合模型 MMM 基础：adstock、饱和与边际 ROAS ｜ Marketing Mix Modeling Basics: Adstock, Saturation, Marginal ROAS | P2-Batch-08（A级） |
+| SK-411 | 营销合规红线：FTC 背书与评论规则、中国《广告法》要点 ｜ Marketing Compliance Red Lines: FTC Endorsement & Review Rules, China Advertising Law | P2-Batch-08（A级） |
+| SK-412 | Bass 扩散模型：新品采用曲线与销量峰值预测 ｜ Bass Diffusion Model for New Product Adoption | P2-Batch-08（A级） |
+| SK-413 | NPS 净推荐值：计算、置信区间与争议 ｜ Net Promoter Score: Calculation, Uncertainty and Criticism | P2-Batch-08（B级） |
+| SK-414 | 营销与增长体检清单：从市场到实验的停止条件 ｜ Marketing and Growth Health Checklist | P2-Batch-08（B级） |

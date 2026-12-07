@@ -203,3 +203,34 @@
 | 24 | 经济史 | 1998–2002 Argentine great depression | https://en.wikipedia.org/wiki/1998%E2%80%932002_Argentine_great_depression | 已保存 |
 
 候选 25 个全部验证通过（200，并检查页面标题）。Indicator (statistics) 与预警主题无关，未提交；两处重定向指向库中没有的页面，保留提交。抓取 24/24 成功。
+
+## 十、Batch-08（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | BLUF (communication) | https://en.wikipedia.org/wiki/BLUF_(communication) | 已保存 |
+| 2 | 情报分析 | Devil's advocate | https://en.wikipedia.org/wiki/Devil%27s_advocate | 已保存 |
+| 3 | 情报分析 | Black swan theory | https://en.wikipedia.org/wiki/Black_swan_theory | 已保存 |
+| 4 | 信息发现 | Government procurement | https://en.wikipedia.org/wiki/Government_procurement | 已保存 |
+| 5 | 信息发现 | PACER (law) | https://en.wikipedia.org/wiki/PACER_(law) | 已保存 |
+| 6 | 信息发现 | Patent search（重定向到 Prior art） | https://en.wikipedia.org/wiki/Patent_search | 已保存 |
+| 7 | 数字证据 | Audio forensics | https://en.wikipedia.org/wiki/Audio_forensics | 已保存 |
+| 8 | 数字证据 | Electrical network frequency analysis | https://en.wikipedia.org/wiki/Electrical_network_frequency_analysis | 已保存 |
+| 9 | 数字证据 | Questioned document examination | https://en.wikipedia.org/wiki/Questioned_document_examination | 已保存 |
+| 10 | 网络技术 | Tor (network) | https://en.wikipedia.org/wiki/Tor_(network) | 已保存 |
+| 11 | 网络技术 | IPv6 address | https://en.wikipedia.org/wiki/IPv6_address | 已保存 |
+| 12 | 心理学 | Affect heuristic | https://en.wikipedia.org/wiki/Affect_heuristic | 已保存 |
+| 13 | 心理学 | Loss aversion | https://en.wikipedia.org/wiki/Loss_aversion | 已保存 |
+| 14 | 心理学 | Prospect theory | https://en.wikipedia.org/wiki/Prospect_theory | 已保存 |
+| 15 | 逻辑学 | Correlation does not imply causation | https://en.wikipedia.org/wiki/Correlation_does_not_imply_causation | 已保存 |
+| 16 | 逻辑学 | Ecological fallacy | https://en.wikipedia.org/wiki/Ecological_fallacy | 已保存 |
+| 17 | 经济史 | Long Depression | https://en.wikipedia.org/wiki/Long_Depression | 已保存 |
+| 18 | 经济史 | Early 1990s depression in Finland | https://en.wikipedia.org/wiki/Early_1990s_depression_in_Finland | 已保存 |
+| 19 | 经济史 | 2008–2011 Icelandic financial crisis | https://en.wikipedia.org/wiki/2008%E2%80%932011_Icelandic_financial_crisis | 已保存 |
+| 20 | 逻辑学 | Cherry picking | https://en.wikipedia.org/wiki/Cherry_picking | 已保存 |
+| 21 | 逻辑学 | Goodhart's law | https://en.wikipedia.org/wiki/Goodhart%27s_law | 已保存 |
+| 22 | 信息发现 | Public records | https://en.wikipedia.org/wiki/Public_records | 已保存 |
+| 23 | 网络技术 | Phishing | https://en.wikipedia.org/wiki/Phishing | 已保存 |
+| 24 | 网络技术 | Typosquatting | https://en.wikipedia.org/wiki/Typosquatting | 已保存 |
+
+候选 27 个：Dot-com bubble 与库中已有资料重复，未提交；Swedish banking crisis 两种写法都返回 404，改用 Early 1990s depression in Finland；Panic of 1873 已在库中，未重复提交。抓取 24/24 成功。

@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 78 张（SK-001～SK-078）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 89 张（SK-001～SK-089）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -92,3 +92,14 @@
 | SK-076 | 奥卡姆剃刀与费米估算 ｜ Occam's Razor & Fermi Estimation | Batch-07 |
 | SK-077 | GIS 空间分析入门：用位置把信息串起来 ｜ GIS & Spatial Analysis Basics | Batch-07 |
 | SK-078 | 金融危机比较四：郁金香、1837、巴林 1890、墨西哥 1994、俄罗斯 1998、阿根廷 2001 ｜ Comparative Financial Crises IV | Batch-07 |
+| SK-079 | BLUF 结论先行：调查报告与简报写法 ｜ BLUF: Bottom Line Up Front Reporting | Batch-08 |
+| SK-080 | 魔鬼代言人与黑天鹅：主动挑战主流判断 ｜ Devil's Advocacy & Black Swan Awareness | Batch-08 |
+| SK-081 | 公共记录调查：政府采购、法院记录与登记信息 ｜ Public Records Research | Batch-08 |
+| SK-082 | 专利与现有技术检索 ｜ Patent & Prior Art Search | Batch-08 |
+| SK-083 | 音频取证与电网频率分析 ｜ Audio Forensics & ENF Analysis | Batch-08 |
+| SK-084 | 可疑文件检验：笔迹、篡改与真伪 ｜ Questioned Document Examination | Batch-08 |
+| SK-085 | Tor 匿名网络与 IPv6 地址：调查中的识别与边界 ｜ Tor & IPv6 in Investigations | Batch-08 |
+| SK-086 | 钓鱼与仿冒域名识别 ｜ Phishing & Typosquatting Detection | Batch-08 |
+| SK-087 | 情感启发式、损失厌恶与前景理论 ｜ Affect Heuristic, Loss Aversion & Prospect Theory | Batch-08 |
+| SK-088 | 数据论证四陷阱：相关非因果、生态谬误、樱桃挑选、古德哈特定律 ｜ Correlation, Ecological Fallacy, Cherry Picking & Goodhart's Law | Batch-08 |
+| SK-089 | 金融危机比较五：长期萧条、芬兰 1991、冰岛 2008 ｜ Comparative Financial Crises V | Batch-08 |

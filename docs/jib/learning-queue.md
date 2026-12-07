@@ -363,3 +363,35 @@
 | 25 | 经济史 | Herstatt Bank | https://en.wikipedia.org/wiki/Herstatt_Bank | 已保存 |
 
 候选 30 个（首轮 25、补充 5），先对照本队列排除已学主题：Politicization of intelligence、Intelligence dissemination、Bankhaus Herstatt 返回 404（后者改用 Herstatt Bank）；Server log 与 Log file 指向同一页面，只保留一个；Settlement risk 主动舍弃（Herstatt Bank 已覆盖）。替补 Team B、Office of Special Plans、Sensemaking、Herstatt Bank。抓取 25/25 成功。
+
+## 十五、Batch-13（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | National Intelligence Estimate | https://en.wikipedia.org/wiki/National_Intelligence_Estimate | 已保存 |
+| 2 | 情报分析 | President's Daily Brief | https://en.wikipedia.org/wiki/President%27s_Daily_Brief | 已保存 |
+| 3 | 信息发现 | Flag of convenience | https://en.wikipedia.org/wiki/Flag_of_convenience | 已保存 |
+| 4 | 信息发现 | Ship-to-ship cargo transfer | https://en.wikipedia.org/wiki/Ship-to-ship_cargo_transfer | 已保存 |
+| 5 | 信息发现 | Shadow fleet | https://en.wikipedia.org/wiki/Shadow_fleet | 已保存 |
+| 6 | 信息发现 | Port state control | https://en.wikipedia.org/wiki/Port_state_control | 已保存 |
+| 7 | 法证会计 | Auditor's report | https://en.wikipedia.org/wiki/Auditor%27s_report | 已保存 |
+| 8 | 法证会计 | Going concern | https://en.wikipedia.org/wiki/Going_concern | 已保存 |
+| 9 | 数字证据 | Forensic video analysis | https://en.wikipedia.org/wiki/Forensic_video_analysis | 已保存 |
+| 10 | 数字证据 | C2PA（重定向到 Content Authenticity Initiative） | https://en.wikipedia.org/wiki/Coalition_for_Content_Provenance_and_Authenticity | 已保存 |
+| 11 | 数字证据 | Digital watermarking | https://en.wikipedia.org/wiki/Digital_watermarking | 已保存 |
+| 12 | 网络技术 | HTTP Strict Transport Security | https://en.wikipedia.org/wiki/HTTP_Strict_Transport_Security | 已保存 |
+| 13 | 网络技术 | HTTP cookie | https://en.wikipedia.org/wiki/HTTP_cookie | 已保存 |
+| 14 | 网络技术 | Content Security Policy | https://en.wikipedia.org/wiki/Content_Security_Policy | 已保存 |
+| 15 | 心理学 | Stanford prison experiment | https://en.wikipedia.org/wiki/Stanford_prison_experiment | 已保存 |
+| 16 | 心理学 | Pluralistic ignorance | https://en.wikipedia.org/wiki/Pluralistic_ignorance | 已保存 |
+| 17 | 心理学 | Spiral of silence | https://en.wikipedia.org/wiki/Spiral_of_silence | 已保存 |
+| 18 | 逻辑学 | Conjunction fallacy | https://en.wikipedia.org/wiki/Conjunction_fallacy | 已保存 |
+| 19 | 逻辑学 | False equivalence | https://en.wikipedia.org/wiki/False_equivalence | 已保存 |
+| 20 | 逻辑学 | Argument from analogy | https://en.wikipedia.org/wiki/Argument_from_analogy | 已保存 |
+| 21 | 经济史 | Northern Rock | https://en.wikipedia.org/wiki/Northern_Rock | 已保存 |
+| 22 | 经济史 | Bank of Credit and Commerce International | https://en.wikipedia.org/wiki/Bank_of_Credit_and_Commerce_International | 已保存 |
+| 23 | 经济史 | Banco Ambrosiano | https://en.wikipedia.org/wiki/Banco_Ambrosiano | 已保存 |
+| 24 | 经济史 | Washington Mutual | https://en.wikipedia.org/wiki/Washington_Mutual | 已保存 |
+| 25 | 经济史 | Penn Central Transportation Company | https://en.wikipedia.org/wiki/Penn_Central_Transportation_Company | 已保存 |
+
+候选 27 个，先对照本队列排除已学主题，全部返回 200。主动舍弃 Russian shadow fleet（与 Shadow fleet 重叠）、Words of estimative probability（SK-003 已覆盖）。抓取 25/25 成功。

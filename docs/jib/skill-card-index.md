@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 130 张（SK-001～SK-130）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 140 张（SK-001～SK-140）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -144,3 +144,13 @@
 | SK-128 | 服从权威与旁观者效应 ｜ Obedience to Authority & the Bystander Effect | Batch-12 |
 | SK-129 | 赌徒谬误与循环定义 ｜ Gambler's Fallacy & Circular Definition | Batch-12 |
 | SK-130 | 金融危机比较九：赫斯塔特 1974、大陆伊利诺伊 1984、巴林 1995、Greensill 2021、FTX 2022 ｜ Comparative Financial Crises IX | Batch-12 |
+| SK-131 | 国家情报评估与总统每日简报：情报产品怎么做、怎么读 ｜ NIE & PDB | Batch-13 |
+| SK-132 | 制裁规避船舶行为识别：方便旗、船对船转运、影子舰队与港口国监督 ｜ Sanctions-Evasion Vessel Behavior | Batch-13 |
+| SK-133 | 审计报告与持续经营：四种意见怎么读 ｜ Auditor's Report & Going Concern | Batch-13 |
+| SK-134 | 内容溯源与数字水印：内容凭证（C2PA）、水印与法医视频分析 ｜ Content Provenance & Watermarking | Batch-13 |
+| SK-135 | 网站安全响应头：HSTS 与 CSP ｜ Web Security Headers: HSTS & CSP | Batch-13 |
+| SK-136 | HTTP Cookie 与跟踪识别：会话、第三方 Cookie 与替代跟踪 ｜ HTTP Cookies & Tracking | Batch-13 |
+| SK-137 | 经典心理学实验的可信度审查：以斯坦福监狱实验为例 ｜ Evaluating Classic Studies: Stanford Prison Experiment | Batch-13 |
+| SK-138 | 多元无知与沉默的螺旋：为什么大家都以为自己是少数 ｜ Pluralistic Ignorance & Spiral of Silence | Batch-13 |
+| SK-139 | 合取谬误、虚假对等与类比论证 ｜ Conjunction Fallacy, False Equivalence & Argument from Analogy | Batch-13 |
+| SK-140 | 金融危机比较十：宾州中央 1970、Banco Ambrosiano 1982、BCCI 1991、北岩 2007、WaMu 2008 ｜ Comparative Financial Crises X | Batch-13 |

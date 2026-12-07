@@ -1,6 +1,6 @@
 # JIB Memory A 第一批学习质量报告（Batch-01）
 
-日期：2026-12-07 ｜ 负责：Claude ｜ 状态：**待审**（学习暂停，等待测试资料隔离确认）
+日期：2026-12-07 ｜ 负责：Claude ｜ 状态：**待审**（Batch-02 已于同日继续，见 `batch-02-report.md`）
 学习库：得到大脑知识库「Jason Intelligence Brain｜S级核心」（Memory A 核心库，沿用已有库，未重复创建）
 Memory B：按 V12.0 要求暂只保留架构，尚未建库。
 
@@ -31,9 +31,9 @@ Memory B：按 V12.0 要求暂只保留架构，尚未建库。
 | 心理学 | Noba: Judgment and Decision Making (Bazerman) | CC BY-NC-SA | SK-009 |
 | 科学方法 | Ioannidis, Why Most Published Research Findings Are False (PLoS Med 2005) | 开放获取 | SK-007 |
 | 数字证据 | Verification Handbook 3 第 1 章 (EJC, 2020) | 免费公开 | SK-011 |
-| 信息发现 | Verification Handbook 2 第 3 章：在线研究工具与调查技巧 | 免费公开 | 待提炼（SK-014） |
-| 企业调查 | Verification Handbook 2 第 4 章：用数据库、域名记录调查公司 | 免费公开 | 待提炼（SK-014） |
-| 数据质量 | Verification Handbook 2 第 5 章：数据库调查与数据质量核查 | 免费公开 | 待提炼（SK-015） |
+| 信息发现 | Verification Handbook 2 第 3 章：在线研究工具与调查技巧 | 免费公开 | 待提炼 |
+| 企业调查 | Verification Handbook 2 第 4 章：用数据库、域名记录调查公司 | 免费公开 | 待提炼 |
+| 数据质量 | Verification Handbook 2 第 5 章：数据库调查与数据质量核查 | 免费公开 | 待提炼 |
 | AI 安全 | OWASP LLM01:2025 Prompt Injection | CC BY-SA | SK-012 |
 | 预测 | Good Judgment：Tetlock 超级预测十诫 | 公开网页 | SK-013 |
 

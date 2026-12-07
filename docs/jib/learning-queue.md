@@ -1,6 +1,6 @@
 # JIB 学习队列（Batch-02 候选）
 
-状态：**待学习**（测试资料隔离确认后启动）｜ 维护：Claude ｜ 链接验证日期：2026-12-07（curl，HTTP 状态码）
+状态：**Batch-02 已执行**（2026-12-07，Jason 决定在流程隔离下继续学习）｜ 维护：Claude ｜ 链接验证日期：2026-12-07（curl，HTTP 状态码）
 说明：HTTP 200 只代表链接有效，不代表得到大脑能抓到正文（反爬页同样可能返回 200）。提交后必须读取总结确认。
 
 状态取值：待筛选 / 待学习 / 处理中 / 待审核 / 已保存 / 已验证 / 失败 / 暂缓
@@ -9,28 +9,28 @@
 
 | # | 领域 | 资料 | URL | 状态 |
 |---|---|---|---|---|
-| 1 | 信息发现 | VH2 第2章：在线调查人物的 who/where/when | https://datajournalism.com/read/handbook/verification-2/2-using-online-research-methods-to-investigate-the-who-where-and-when-of-a-person | 待学习 |
-| 2 | 数字证据 | VH2 第6章：通过 UGC 核查积累专业能力 | https://datajournalism.com/read/handbook/verification-2/6-building-expertise-through-ugc-verification | 待学习 |
-| 3 | 企业调查 | VH2 案例3：多语言、多拼写环境下检索公司 | https://datajournalism.com/read/handbook/verification-2/case-study-3-navigating-multiple-languages-and-spellings-to-search-for-companies-in-the-middle-east | 待学习 |
+| 1 | 信息发现 | VH2 第2章：在线调查人物的 who/where/when | https://datajournalism.com/read/handbook/verification-2/2-using-online-research-methods-to-investigate-the-who-where-and-when-of-a-person | 已保存 |
+| 2 | 数字证据 | VH2 第6章：通过 UGC 核查积累专业能力 | https://datajournalism.com/read/handbook/verification-2/6-building-expertise-through-ugc-verification | 已保存 |
+| 3 | 企业调查 | VH2 案例3：多语言、多拼写环境下检索公司 | https://datajournalism.com/read/handbook/verification-2/case-study-3-navigating-multiple-languages-and-spellings-to-search-for-companies-in-the-middle-east | 已保存 |
 | 4 | 数字证据 | Verification Handbook 第1版（目录页，需展开到章节） | https://datajournalism.com/read/handbook/verification-1 | 待筛选 |
-| 5 | 信息发现 | Google 搜索运算符官方说明 | https://support.google.com/websearch/answer/2466433 | 待学习 |
-| 6 | 互联网档案 | Wayback Machine API | https://archive.org/help/wayback_api.php | 待学习 |
-| 7 | 学术检索 | OpenAlex 文档 | https://docs.openalex.org/ | 待学习 |
-| 8 | 学术检索 | Crossref REST API | https://www.crossref.org/documentation/retrieve-metadata/rest-api/ | 待学习 |
-| 9 | 因果推断 | SEP: Causal Models | https://plato.stanford.edu/entries/causal-models/ | 待学习 |
-| 10 | 逻辑学 | SEP: Informal Logic | https://plato.stanford.edu/entries/logic-informal/ | 待学习 |
-| 11 | 科学方法 | SEP: Scientific Method | https://plato.stanford.edu/entries/scientific-method/ | 待学习 |
-| 12 | 网络技术 | MDN: An overview of HTTP | https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview | 待学习 |
-| 13 | 域名调查 | ICANN RDAP 说明 | https://www.icann.org/rdap | 待学习 |
-| 14 | 数字取证 | NIST SP 800-86 取证技术整合指南 | https://csrc.nist.gov/pubs/sp/800/86/final | 待学习 |
+| 5 | 信息发现 | Google 搜索运算符官方说明 | https://support.google.com/websearch/answer/2466433 | 已保存 |
+| 6 | 互联网档案 | Wayback Machine API | https://archive.org/help/wayback_api.php | 已保存 |
+| 7 | 学术检索 | OpenAlex 文档 | https://docs.openalex.org/ | 已保存 |
+| 8 | 学术检索 | Crossref REST API | https://www.crossref.org/documentation/retrieve-metadata/rest-api/ | 已保存 |
+| 9 | 因果推断 | SEP: Causal Models | https://plato.stanford.edu/entries/causal-models/ | 已保存 |
+| 10 | 逻辑学 | SEP: Informal Logic | https://plato.stanford.edu/entries/logic-informal/ | 已保存 |
+| 11 | 科学方法 | SEP: Scientific Method | https://plato.stanford.edu/entries/scientific-method/ | 已保存 |
+| 12 | 网络技术 | MDN: An overview of HTTP | https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview | 已保存 |
+| 13 | 域名调查 | ICANN RDAP 说明 | https://www.icann.org/rdap | 已保存 |
+| 14 | 数字取证 | NIST SP 800-86 取证技术整合指南 | https://csrc.nist.gov/pubs/sp/800/86/final | 已保存（网页版仅介绍页；已改交 PDF：nvlpubs.nist.gov/…/nistspecialpublication800-86.pdf） |
 | 15 | 网络安全 | MITRE ATT&CK 资源页 | https://attack.mitre.org/resources/ | 待筛选 |
-| 16 | 经济历史数据 | JST Macrohistory Database | https://www.macrohistory.net/database/ | 待学习 |
-| 17 | 经济历史数据 | Maddison Project Database | https://www.rug.nl/ggdc/historicaldevelopment/maddison/ | 待学习 |
-| 18 | 金融危机史 | Reinhart & Rogoff, This Time is Different (NBER WP 13882) | https://www.nber.org/papers/w13882 | 待学习 |
-| 19 | 心理学 | Noba: Persuasion: So Easily Fooled | https://nobaproject.com/modules/persuasion-so-easily-fooled | 待学习 |
+| 16 | 经济历史数据 | JST Macrohistory Database | https://www.macrohistory.net/database/ | 已保存 |
+| 17 | 经济历史数据 | Maddison Project Database | https://www.rug.nl/ggdc/historicaldevelopment/maddison/ | 已保存 |
+| 18 | 金融危机史 | Reinhart & Rogoff, This Time is Different (NBER WP 13882) | https://www.nber.org/papers/w13882 | 已保存 |
+| 19 | 心理学 | Noba: Persuasion: So Easily Fooled | https://nobaproject.com/modules/persuasion-so-easily-fooled | 已保存 |
 | 20 | 心理学复现 | Open Science Collaboration 2015 复现项目（OSF） | https://osf.io/ezcuj/ | 待筛选 |
-| 21 | 数字证据 | Bellingcat 反向图片搜索指南 | https://www.bellingcat.com/resources/how-tos/2019/12/26/guide-to-using-reverse-image-search-for-investigations/ | 待学习 |
-| 22 | 网络档案 | Common Crawl 入门 | https://commoncrawl.org/get-started | 待学习 |
+| 21 | 数字证据 | Bellingcat 反向图片搜索指南 | https://www.bellingcat.com/resources/how-tos/2019/12/26/guide-to-using-reverse-image-search-for-investigations/ | 已保存 |
+| 22 | 网络档案 | Common Crawl 入门 | https://commoncrawl.org/get-started | 已保存 |
 
 ## 二、去重排除（已在学习库中）
 

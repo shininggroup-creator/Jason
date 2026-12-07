@@ -54,3 +54,26 @@
 
 情报分析（Pherson & Heuer 等 SAT 教材的公开部分、情报失败案例）、心理学元分析与复现研究、逻辑学教材（forall x 等开放教材）、HTTP/DNS/证书透明度、数字证据保全与哈希、1826 年至今重大经济事件一手数据与研究、法证会计与商业欺诈识别。
 资料发现交 Gemini 协助；超长文献交 Kimi 预处理。
+
+## 五、Batch-03（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Admiralty Code | https://en.wikipedia.org/wiki/Admiralty_code | 已保存 |
+| 2 | 情报分析 | SEP: Testimony | https://plato.stanford.edu/entries/testimony-episprob/ | 已保存 |
+| 3 | 逻辑学 | SEP: Confirmation | https://plato.stanford.edu/entries/confirmation/ | 已保存 |
+| 4 | 逻辑学 | SEP: Evidence | https://plato.stanford.edu/entries/evidence/ | 已保存 |
+| 5 | 网络技术 | How CT Works | https://certificate.transparency.dev/howctworks/ | 已保存 |
+| 6 | 网络技术 | Domain Name System | https://en.wikipedia.org/wiki/Domain_Name_System | 已保存 |
+| 7 | 网络技术 | MDN HTTP 状态码 | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status | 已保存 |
+| 8 | 法证会计 | Benford's law | https://en.wikipedia.org/wiki/Benford%27s_law | 已保存 |
+| 9 | 法证会计 | SEC 庞氏骗局 | https://www.investor.gov/protect-your-investments/fraud/types-fraud/ponzi-scheme | 已保存 |
+| 10 | 法证会计 | ACFE Fraud Tree | https://www.acfe.com/fraud-resources/fraud-tree | 失败（得到大脑抓到 404，已隔离） |
+| 11 | 法证会计 | Beneish M-score | https://en.wikipedia.org/wiki/Beneish_M-score | 已保存 |
+| 12 | 心理学 | Noba: Eyewitness Testimony | https://nobaproject.com/modules/eyewitness-testimony-and-memory-biases | 已保存 |
+| 13 | 心理学 | Noba: Conformity and Obedience | https://nobaproject.com/modules/conformity-and-obedience | 已保存 |
+| 14 | 科学方法 | Replication crisis | https://en.wikipedia.org/wiki/Replication_crisis | 已保存（替代原队列 #20 OSF） |
+| 15–19 | 经济史 | Federal Reserve History 五篇 | federalreservehistory.org/essays/… | 已保存 |
+| 20 | 信息发现 | Bellingcat First Steps | https://www.bellingcat.com/resources/2021/11/09/first-steps-to-getting-started-in-open-source-research/ | 已保存 |
+
+验证未通过（暂缓）：Cloudflare 学习中心 DNS/SSL（403）、ODNI ICD 206 PDF（403）、MITRE ATT&CK 入门页（只返回跳转壳）。

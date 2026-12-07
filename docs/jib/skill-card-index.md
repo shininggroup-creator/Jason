@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 110 张（SK-001～SK-110）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 120 张（SK-001～SK-120）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -124,3 +124,13 @@
 | SK-108 | 互惠、登门槛与以退为进 ｜ Reciprocity, Foot-in-the-Door & Door-in-the-Face | Batch-10 |
 | SK-109 | 假两难、诉诸情感、人身攻击与乞题 ｜ False Dilemma, Appeal to Emotion, Ad Hominem & Begging the Question | Batch-10 |
 | SK-110 | 金融危机比较七：2010 闪崩、雷曼 2008、挤兑与硅谷银行 2023 ｜ Comparative Financial Crises VII | Batch-10 |
+| SK-111 | 情报失败与融合中心 ｜ Intelligence Failure & Fusion Centers | Batch-11 |
+| SK-112 | 认知偏差缓解：知道有偏差还不够 ｜ Cognitive Bias Mitigation | Batch-11 |
+| SK-113 | 招聘信息分析与航迹、卫星数据的局限 ｜ Job Posting Analysis & Limits of Tracking and Imagery Data | Batch-11 |
+| SK-114 | 创造性会计与造假案例：萨蒂扬、瑞幸 ｜ Creative Accounting & Fraud Cases (Satyam, Luckin) | Batch-11 |
+| SK-115 | 照片篡改识别与 ELA 的局限 ｜ Photo Manipulation Detection & Limits of ELA | Batch-11 |
+| SK-116 | DGA、Fast Flux 与 DNS 黑洞 ｜ DGA, Fast Flux & DNS Sinkholing | Batch-11 |
+| SK-117 | SMTP 邮件传输与发件人伪造 ｜ SMTP Mail Transfer & Sender Spoofing | Batch-11 |
+| SK-118 | 承诺升级、晕轮效应与从众效应 ｜ Escalation of Commitment, Halo Effect & Bandwagon Effect | Batch-11 |
+| SK-119 | 诉诸无知、合成谬误与没有真正的苏格兰人 ｜ Argument from Ignorance, Fallacy of Composition & No True Scotsman | Batch-11 |
+| SK-120 | 金融危机比较八：1987 黑色星期一、2020 疫情股灾、Archegos 2021 ｜ Comparative Financial Crises VIII | Batch-11 |

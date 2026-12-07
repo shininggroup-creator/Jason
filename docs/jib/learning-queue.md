@@ -299,3 +299,35 @@
 | 25 | 经济史 | Collapse of Silicon Valley Bank | https://en.wikipedia.org/wiki/Collapse_of_Silicon_Valley_Bank | 已保存 |
 
 候选 31 个（首轮 25、补充 6）：Mirror imaging（2 种写法）、Cognitive traps for intelligence analysis、Trade misinvoicing 返回 404；Command and control (malware) 重定向到 Botnet，重复舍弃。替补 Intelligence analysis management、Illicit financial flows、Know your customer、Pump and dump；Fusion center 备选未使用。抓取 25/25 成功。
+
+## 十三、Batch-11（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Fusion center | https://en.wikipedia.org/wiki/Fusion_center | 已保存 |
+| 2 | 情报分析 | Intelligence failure | https://en.wikipedia.org/wiki/Intelligence_failure | 已保存 |
+| 3 | 情报分析 | Cognitive bias mitigation | https://en.wikipedia.org/wiki/Cognitive_bias_mitigation | 已保存 |
+| 4 | 信息发现 | Flight tracking | https://en.wikipedia.org/wiki/Flight_tracking | 已保存 |
+| 5 | 信息发现 | Employment website | https://en.wikipedia.org/wiki/Employment_website | 已保存 |
+| 6 | 信息发现 | Satellite imagery | https://en.wikipedia.org/wiki/Satellite_imagery | 已保存 |
+| 7 | 法证会计 | Satyam scandal | https://en.wikipedia.org/wiki/Satyam_scandal | 已保存 |
+| 8 | 法证会计 | Creative accounting | https://en.wikipedia.org/wiki/Creative_accounting | 已保存 |
+| 9 | 法证会计 | Luckin Coffee | https://en.wikipedia.org/wiki/Luckin_Coffee | 已保存 |
+| 10 | 数字证据 | Error level analysis | https://en.wikipedia.org/wiki/Error_level_analysis | 已保存 |
+| 11 | 数字证据 | Reverse image search | https://en.wikipedia.org/wiki/Reverse_image_search | 已保存 |
+| 12 | 数字证据 | Photo manipulation（重定向到 Photograph manipulation） | https://en.wikipedia.org/wiki/Photo_manipulation | 已保存 |
+| 13 | 网络技术 | Domain generation algorithm | https://en.wikipedia.org/wiki/Domain_generation_algorithm | 已保存 |
+| 14 | 网络技术 | Fast flux | https://en.wikipedia.org/wiki/Fast_flux | 已保存 |
+| 15 | 网络技术 | DNS sinkhole | https://en.wikipedia.org/wiki/DNS_sinkhole | 已保存 |
+| 16 | 网络技术 | Simple Mail Transfer Protocol | https://en.wikipedia.org/wiki/Simple_Mail_Transfer_Protocol | 已保存 |
+| 17 | 心理学 | Escalation of commitment | https://en.wikipedia.org/wiki/Escalation_of_commitment | 已保存 |
+| 18 | 心理学 | Halo effect | https://en.wikipedia.org/wiki/Halo_effect | 已保存 |
+| 19 | 心理学 | Bandwagon effect | https://en.wikipedia.org/wiki/Bandwagon_effect | 已保存 |
+| 20 | 逻辑学 | Argument from ignorance | https://en.wikipedia.org/wiki/Argument_from_ignorance | 已保存 |
+| 21 | 逻辑学 | Fallacy of composition | https://en.wikipedia.org/wiki/Fallacy_of_composition | 已保存 |
+| 22 | 逻辑学 | No true Scotsman | https://en.wikipedia.org/wiki/No_true_Scotsman | 已保存 |
+| 23 | 经济史 | 2020 stock market crash | https://en.wikipedia.org/wiki/2020_stock_market_crash | 已保存 |
+| 24 | 经济史 | Black Monday (1987) | https://en.wikipedia.org/wiki/Black_Monday_(1987) | 已保存 |
+| 25 | 经济史 | Archegos Capital Management | https://en.wikipedia.org/wiki/Archegos_Capital_Management | 已保存 |
+
+候选 30 个（首轮 26、补充 4），先对照本队列排除已学主题：DNS tunneling（2 种拼写）返回 404；Digital image forensics 重定向到 Digital forensics，主题已由 SK-024 覆盖，舍弃；Accounting scandals、Fallacy of division 主动舍弃。替补 Domain generation algorithm、Fast flux、Photo manipulation。抓取 25/25 成功。

@@ -1,7 +1,7 @@
 # JIB Memory A 学习工程
 
 - **负责**：Claude（统筹、选材、技能提炼、审核）；得到大脑（抓取与总结）；Codex（自动化工具）；Gemini（资料发现、PR 审查）；Kimi（超长文献）；DeepSeek（数字核查）
-- **状态**：进行中（Batch-01～10 完成待审；资料约 224 份，技能卡 110 张）
+- **状态**：进行中（Batch-01～11 完成待审；资料约 249 份，技能卡 120 张）
 - **目标**：建设八方 AI 共享的数字情报侦察能力库 Memory A；第一阶段规划 250–400 份高质量资料，以真实测试效果为准
 - **输入**：Jason Intelligence Brain V12.0～V12.3 命令；公开合法的专业资料
 - **产出位置**：
@@ -16,6 +16,7 @@
   - `docs/jib/batch-08-report.md`：第八批质量报告
   - `docs/jib/batch-09-report.md`：第九批质量报告
   - `docs/jib/batch-10-report.md`：第十批质量报告
+  - `docs/jib/batch-11-report.md`：第十一批质量报告
   - `docs/jib/skill-card-index.md`：技能卡编号索引（写卡时检查引用）
   - `docs/jib/getnote-capability-check.md`：得到大脑能力实测
   - `docs/jib/test-isolation-plan.md`：保密测试隔离方案
@@ -24,7 +25,7 @@
 - **备注**：
   - 学习方式：混合方案（Jason 2026-12-07 确认）。
   - 隔离：Jason 决定跳过迁出，在流程隔离下继续学习（规则见 `test-isolation-plan.md`）。
-  - 下一步：M-score 系数复核；筛选队列 #15；Batch-11 方向见 `batch-10-report.md` 第八节。
+  - 下一步：M-score 系数复核；筛选队列 #15；Batch-12 方向见 `batch-11-report.md` 第八节。
   - 连续执行：Jason 2026-12-07 授权 Claude 连续完成后续批次，每批完成即提交，不逐批等待确认（花钱、隔离风险、工具连续失败时仍停下请示）。
   - 技能卡规则（Jason 2026-12-07）：引用编号必须真实存在且内容匹配；每张卡写中英文检索词。
   - 费用与接入：不部署付费服务器、不生成新 API Key、不改动现有 MCP 连接；ChatGPT 接入由 ChatGPT 自己处理。

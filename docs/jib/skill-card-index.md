@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 140 张（SK-001～SK-140）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 152 张（SK-001～SK-152）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -154,3 +154,15 @@
 | SK-138 | 多元无知与沉默的螺旋：为什么大家都以为自己是少数 ｜ Pluralistic Ignorance & Spiral of Silence | Batch-13 |
 | SK-139 | 合取谬误、虚假对等与类比论证 ｜ Conjunction Fallacy, False Equivalence & Argument from Analogy | Batch-13 |
 | SK-140 | 金融危机比较十：宾州中央 1970、Banco Ambrosiano 1982、BCCI 1991、北岩 2007、WaMu 2008 ｜ Comparative Financial Crises X | Batch-13 |
+| SK-141 | 满意化与有限理性 ｜ Satisficing & Bounded Rationality | Batch-14 |
+| SK-142 | 隔间化与需知原则 ｜ Compartmentalization & Need to Know | Batch-14 |
+| SK-143 | 哈瓦拉与非正式价值转移 ｜ Hawala & Informal Value Transfer | Batch-14 |
+| SK-144 | 网页档案调查补充：覆盖缺口与引用规范（主卡 SK-016） ｜ Web Archive Research: Coverage Gaps & Citation | Batch-14 |
+| SK-145 | 收入确认与造假案例：世通、帕玛拉特、Theranos ｜ Revenue Recognition & Fraud Cases | Batch-14 |
+| SK-146 | 移动设备取证：授权前提、证据保全与结论边界 ｜ Mobile Device Forensics (Authorized Use) | Batch-14 |
+| SK-147 | OAuth 与单点登录：委托授权与同意钓鱼 ｜ OAuth, SSO & Consent Phishing | Batch-14 |
+| SK-148 | 设备指纹与 Canvas 指纹 ｜ Device & Canvas Fingerprinting | Batch-14 |
+| SK-149 | 可得性瀑布、自我许可与心理逆反 ｜ Availability Cascade, Moral Licensing & Reactance | Batch-14 |
+| SK-150 | 现状偏差与禀赋效应 ｜ Status Quo Bias & Endowment Effect | Batch-14 |
+| SK-151 | 德州神枪手、Whataboutism、偷换概念与莫特-贝利 ｜ Texas Sharpshooter, Whataboutism, Equivocation & Motte-and-Bailey | Batch-14 |
+| SK-152 | 金融危机比较十一：1907 恐慌、魏玛恶性通胀、克鲁格崩溃、日本失去的三十年 ｜ Financial Crises XI | Batch-14 |

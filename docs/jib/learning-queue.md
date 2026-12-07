@@ -395,3 +395,37 @@
 | 25 | 经济史 | Penn Central Transportation Company | https://en.wikipedia.org/wiki/Penn_Central_Transportation_Company | 已保存 |
 
 候选 27 个，先对照本队列排除已学主题，全部返回 200。主动舍弃 Russian shadow fleet（与 Shadow fleet 重叠）、Words of estimative probability（SK-003 已覆盖）。抓取 25/25 成功。
+
+## 十六、Batch-14（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Satisficing | https://en.wikipedia.org/wiki/Satisficing | 已保存 |
+| 2 | 情报分析 | Compartmentalization (information security) | https://en.wikipedia.org/wiki/Compartmentalization_(information_security) | 已保存 |
+| 3 | 情报分析 | Need to know | https://en.wikipedia.org/wiki/Need_to_know | 已保存 |
+| 4 | 信息发现 | Hawala | https://en.wikipedia.org/wiki/Hawala | 已保存 |
+| 5 | 信息发现 | Internet Archive | https://en.wikipedia.org/wiki/Internet_Archive | 已保存 |
+| 6 | 法证会计 | Revenue recognition | https://en.wikipedia.org/wiki/Revenue_recognition | 已保存 |
+| 7 | 法证会计 | WorldCom scandal | https://en.wikipedia.org/wiki/WorldCom_scandal | 已保存 |
+| 8 | 法证会计 | Parmalat | https://en.wikipedia.org/wiki/Parmalat | 已保存 |
+| 9 | 法证会计 | Theranos | https://en.wikipedia.org/wiki/Theranos | 已保存 |
+| 10 | 数字证据 | Mobile device forensics | https://en.wikipedia.org/wiki/Mobile_device_forensics | 已保存 |
+| 11 | 网络技术 | OAuth | https://en.wikipedia.org/wiki/OAuth | 已保存 |
+| 12 | 网络技术 | Single sign-on | https://en.wikipedia.org/wiki/Single_sign-on | 已保存 |
+| 13 | 网络技术 | Device fingerprint | https://en.wikipedia.org/wiki/Device_fingerprint | 已保存 |
+| 14 | 网络技术 | Canvas fingerprinting | https://en.wikipedia.org/wiki/Canvas_fingerprinting | 已保存 |
+| 15 | 心理学 | Availability cascade | https://en.wikipedia.org/wiki/Availability_cascade | 已保存 |
+| 16 | 心理学 | Self-licensing | https://en.wikipedia.org/wiki/Self-licensing | 已保存 |
+| 17 | 心理学 | Status quo bias | https://en.wikipedia.org/wiki/Status_quo_bias | 已保存 |
+| 18 | 心理学 | Endowment effect | https://en.wikipedia.org/wiki/Endowment_effect | 已保存 |
+| 19 | 心理学 | Reactance (psychology) | https://en.wikipedia.org/wiki/Reactance_(psychology) | 已保存 |
+| 20 | 逻辑学 | Texas sharpshooter fallacy | https://en.wikipedia.org/wiki/Texas_sharpshooter_fallacy | 已保存 |
+| 21 | 逻辑学 | Whataboutism | https://en.wikipedia.org/wiki/Whataboutism | 已保存 |
+| 22 | 逻辑学 | Equivocation | https://en.wikipedia.org/wiki/Equivocation | 已保存 |
+| 23 | 逻辑学 | Motte-and-bailey fallacy | https://en.wikipedia.org/wiki/Motte-and-bailey_fallacy | 已保存 |
+| 24 | 经济史 | Panic of 1907（与早期资料重复） | https://en.wikipedia.org/wiki/Panic_of_1907 | 已保存 |
+| 25 | 经济史 | Lost Decades | https://en.wikipedia.org/wiki/Lost_Decades | 已保存 |
+| 26 | 经济史 | Hyperinflation in the Weimar Republic | https://en.wikipedia.org/wiki/Hyperinflation_in_the_Weimar_Republic | 已保存 |
+| 27 | 经济史 | Ivar Kreuger | https://en.wikipedia.org/wiki/Ivar_Kreuger | 已保存 |
+
+候选 29 个，先对照本队列排除已学主题：Cognitive traps for intelligence analysis 返回 404；Chain of custody 已在队列中。替补 Compartmentalization (information security)、Need to know。3 个链接首次返回 429，重试通过。抓取 27/27 成功。Panic of 1907 事后发现与早期资料重复（早期资料未登记在本队列），今后选题加查学习库与技能卡索引。

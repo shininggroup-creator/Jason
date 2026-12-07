@@ -76,7 +76,7 @@ def split_sections(text: str) -> Dict[str, str]:
     return {k: "\n".join(v).strip() for k, v in sections.items()}
 
 
-INLINE_STEP_RE = re.compile(r"(?:^|[\s；;。，,])(\d{1,2})[.、．)）]\s*(?=\S)")
+INLINE_STEP_RE = re.compile(r"(?:^|[\s；;。，,？?！!：:])(\d{1,2})[.、．)）]\s*(?=\S)")
 
 
 def count_steps(body: str) -> int:

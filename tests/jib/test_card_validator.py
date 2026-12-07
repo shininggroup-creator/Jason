@@ -149,3 +149,8 @@ class TestInlineSteps(unittest.TestCase):
     def test_decimal_numbers_not_steps(self):
         from tools.jib.card_validator import count_steps
         self.assertEqual(count_steps("增长率为 3.5%，价格 2.0 元"), 0)
+
+    def test_steps_after_question_mark(self):
+        from tools.jib.card_validator import count_steps
+        body = "1. 判定变量？2. 选模型。3. 估算！4. 对比：5. 制定策略。"
+        self.assertEqual(count_steps(body), 5)

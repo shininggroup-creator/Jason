@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 209 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 249 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -203,6 +203,26 @@
 | SK-202 | 评分通胀与声誉系统衰减 ｜ Reputation Inflation and the Decay of Rating Systems | P2-Batch-02（B级） |
 | SK-203 | 信息不对称→商业机会验证清单 ｜ Information Asymmetry to Business Opportunity: Validation Checklist | P2-Batch-02（B级） |
 | SK-204 | 信息差成本量化：柠檬折价与信息价值估算 ｜ Quantifying the Cost of Information Asymmetry: Lemons Discount and Value of Information | P2-Batch-02（B级） |
+| SK-205 | 描述统计与稳健统计：均值、中位数、分位数与离群值 ｜ Descriptive & Robust Statistics | P2-Batch-04（A级） |
+| SK-206 | 常用概率分布与商业场景：二项、泊松、正态、对数正态、幂律 ｜ Common Probability Distributions in Business | P2-Batch-04（A级） |
+| SK-207 | 条件概率实操：混淆矩阵、阳性预测值与基率换算 ｜ Conditional Probability in Practice: Confusion Matrix & PPV | P2-Batch-04（A级） |
+| SK-208 | 抽样方法与样本量计算 ｜ Sampling Methods & Sample Size Calculation | P2-Batch-04（A级） |
+| SK-209 | 样本偏差类型与纠正：选择、无应答、幸存者、自选择 ｜ Sampling Bias Types & Correction | P2-Batch-04（A级） |
+| SK-210 | 置信区间实操：比例（Wilson）、均值（t）、Bootstrap ｜ Confidence Intervals: Wilson, t and Bootstrap | P2-Batch-04（A级） |
+| SK-211 | 效应量：Cohen's d、相对风险、绝对差与 NNT ｜ Effect Size: Cohen's d, Relative Risk, Absolute Difference | P2-Batch-04（A级） |
+| SK-212 | 假设检验与统计功效：功效分析与低功效陷阱 ｜ Hypothesis Testing & Statistical Power Analysis | P2-Batch-04（A级） |
+| SK-213 | 多重检验校正：Bonferroni、Holm 与 Benjamini-Hochberg ｜ Multiple Testing Correction: Bonferroni & BH FDR | P2-Batch-04（A级） |
+| SK-214 | 线性与逻辑回归入门与常见误用 ｜ Linear & Logistic Regression: Basics and Misuse | P2-Batch-04（A级） |
+| SK-215 | 数据质量检查清单：完整性、唯一性、有效性、一致性、及时性 ｜ Data Quality Checklist | P2-Batch-04（B级） |
+| SK-216 | 数值一致性检查：加总、占比=100%、增速与基数互推 ｜ Numerical Consistency Checks | P2-Batch-04（A级） |
+| SK-217 | 百分比 vs 百分点、增长倍数 vs 增长率 ｜ Percent vs Percentage Point, Multiple vs Growth Rate | P2-Batch-04（A级） |
+| SK-218 | 单位、币种、数量级与名义/实际换算检查 ｜ Units, Currency, Magnitude & Nominal vs Real Checks | P2-Batch-04（B级） |
+| SK-219 | 统计口径检查：日历年 vs 财年、季度 vs 年度、年化与复合增长 ｜ Period Basis: Calendar vs Fiscal Year, Annualization & CAGR | P2-Batch-04（A级） |
+| SK-220 | 分母与样本检查：时间范围一致、分组和=总数、比率分母选择 ｜ Denominator & Sample Base Checks | P2-Batch-04（B级） |
+| SK-221 | 交易额 vs 收入 vs 利润口径纠错：GMV、营收、毛利、净利 ｜ GMV vs Revenue vs Profit | P2-Batch-04（B级） |
+| SK-222 | 计算结果复现规范：代码、数据、参数、种子、版本记录 ｜ Reproducible Computation Protocol | P2-Batch-04（A级） |
+| SK-223 | 标准误与中心极限定理：别把标准差当标准误 ｜ Standard Error & Central Limit Theorem (SD vs SE) | P2-Batch-04（A级） |
+| SK-224 | 平均数口径纠错：加权平均、平均数的平均与调和平均 ｜ Averaging Errors: Weighted, Mean of Means & Harmonic Mean | P2-Batch-04（A级） |
 | SK-225 | A/B 测试设计与可信度检查：样本量、分流、SRM、偷看 ｜ A/B Test Design: Sample Size, SRM and Peeking | P2-Batch-03（A级） |
 | SK-226 | 自然实验与准实验识别：ITT 与 LATE ｜ Natural Experiments, ITT and LATE | P2-Batch-03（A级） |
 | SK-227 | 双重差分 DiD 与平行趋势检验 ｜ Difference-in-Differences and Parallel Trends | P2-Batch-03（A级） |
@@ -223,3 +243,23 @@
 | SK-242 | 结论自动逻辑检查清单 ｜ Automated Logic Checklist for Conclusions | P2-Batch-03（A级） |
 | SK-243 | 可复现性补充：种子方差与运行清单 ｜ Reproducibility Supplement: Seed Variance and Run Manifest | P2-Batch-03（A级） |
 | SK-244 | 因果方法选择路线图与稳健性/证伪检验 ｜ Choosing a Causal Design and Robustness Checks | P2-Batch-03（A级） |
+| SK-265 | 科斯企业边界理论：企业为何存在、规模止于何处 ｜ Coase Theory of the Firm Boundary | P2-Batch-05（A级） |
+| SK-266 | 科斯定理与社会成本：零交易成本基准与制度比较 ｜ Coase Theorem and the Problem of Social Cost | P2-Batch-05（A级） |
+| SK-267 | 交易维度与治理匹配：资产专用性、不确定性、频率 ｜ Williamson Transaction Dimensions and Discriminating Alignment | P2-Batch-05（A级） |
+| SK-268 | 交易成本分类与度量台账 ｜ Transaction Cost Taxonomy and Measurement (Dahlman) | P2-Batch-05（B级） |
+| SK-269 | 资产专用性与敲竹杠问题 ｜ Asset Specificity and the Hold-up Problem | P2-Batch-05（A级） |
+| SK-270 | Fisher Body–GM 案例及其争议：如何审慎使用经典案例 ｜ Fisher Body–General Motors Case and Controversy | P2-Batch-05（B级） |
+| SK-271 | 不完全合同与 GHM 产权理论：剩余控制权归谁 ｜ Incomplete Contracts and Grossman-Hart-Moore Property Rights Theory | P2-Batch-05（A级） |
+| SK-272 | 机会主义行为识别与防范：可信承诺工具箱 ｜ Opportunism and Credible Commitments | P2-Batch-05（A级） |
+| SK-273 | 信任成本与验证成本：信任如何替代合同 ｜ Trust Costs, Verification Costs and Reputation | P2-Batch-05（B级） |
+| SK-274 | 中介存在的经济原因 ｜ Why Intermediaries Exist (Spulber; Rubinstein-Wolinsky) | P2-Batch-05（B级） |
+| SK-275 | 去中介化与再中介化的条件：旅行社、房产、保险证据 ｜ Disintermediation and Reintermediation Conditions | P2-Batch-05（B级） |
+| SK-276 | 中介价值诊断：不可替代价值 vs 信息不透明套利 ｜ Intermediary Value Diagnostic | P2-Batch-05（B级） |
+| SK-277 | 中介的代理问题：信息优势下的激励扭曲 ｜ Agent Incentive Distortion in Intermediation (Real Estate Evidence) | P2-Batch-05（A级） |
+| SK-278 | 自建与外包决策（make-or-buy）：生产成本+交易成本+敲竹杠风险 ｜ Make-or-Buy Decision with Transaction Costs | P2-Batch-05（B级） |
+| SK-279 | 纵向一体化的交易成本解释与实证 ｜ Vertical Integration: Transaction Cost Explanation and Evidence | P2-Batch-05（A级） |
+| SK-280 | 治理结构选择：市场、混合、层级 ｜ Governance Structure Choice: Market, Hybrid, Hierarchy | P2-Batch-05（A级） |
+| SK-281 | 一体化的成本与可救济性准则：别拿理想组织比较现实组织 ｜ Costs of Hierarchy and the Remediableness Criterion | P2-Batch-05（A级） |
+| SK-282 | AI 降低交易成本的机制与边界 ｜ How AI Lowers Transaction Costs and Where It Stops | P2-Batch-05（B级） |
+| SK-283 | 交易环节重组分析五步法 ｜ Transaction Process Restructuring Analysis | P2-Batch-05（B级） |
+| SK-284 | 升级补充卡：搜索成本下降对中介收入的冲击测算 ｜ Supplement: Quantifying Search-Cost Shocks to Intermediary Revenue | P2-Batch-05（B级） |

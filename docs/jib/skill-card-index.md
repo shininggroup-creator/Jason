@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 279 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 309 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -293,3 +293,33 @@
 | SK-357 | 商业模式转型失败案例一：Netflix 2011 拆分提价 ｜ Business Model Transition Failure I: Netflix Qwikster 2011 | P2-Batch-06（A级） |
 | SK-358 | 商业模式转型失败案例二：JCPenney 取消促销定价 ｜ Business Model Transition Failure II: JCPenney Everyday Pricing 2012 | P2-Batch-06（B级） |
 | SK-359 | 商业模式体检清单：从画布到停止条件 ｜ Business Model Health Checklist | P2-Batch-06（B级） |
+| SK-360 | 经济订货批量 EOQ 与批量决策 ｜ Economic Order Quantity (EOQ) | P2-Batch-07（A级） |
+| SK-361 | 安全库存、服务水平与再订货点 ｜ Safety Stock, Service Level (z) and Reorder Point | P2-Batch-07（A级） |
+| SK-362 | 报童模型：单周期订货与关键分位数 ｜ Newsvendor Model and Critical Fractile | P2-Batch-07（A级） |
+| SK-363 | 牛鞭效应：成因与治理 ｜ The Bullwhip Effect (Lee, Padmanabhan & Whang 1997) | P2-Batch-07（A级） |
+| SK-364 | 精益/JIT 的收益与脆弱性：以2020–2023缺芯为例 ｜ Lean/JIT Benefits and Fragility: the 2020–2023 Chip Shortage | P2-Batch-07（B级） |
+| SK-365 | Little 定律：库存、在制品与交期互推 ｜ Little's Law (L = λW) | P2-Batch-07（A级） |
+| SK-366 | 瓶颈理论 TOC：五步聚焦与瓶颈产品组合 ｜ Theory of Constraints (TOC) and Throughput per Constraint Minute | P2-Batch-07（A级） |
+| SK-367 | 总拥有成本 TCO 与落地成本比较 ｜ Total Cost of Ownership (TCO) and Landed Cost in Sourcing | P2-Batch-07（A级） |
+| SK-368 | 单源、双源与多源：供应中断风险的量化取舍 ｜ Single vs Dual/Multi-sourcing under Disruption Risk | P2-Batch-07（B级） |
+| SK-369 | Kraljic 采购组合矩阵 ｜ Kraljic Portfolio Purchasing Matrix | P2-Batch-07（A级） |
+| SK-370 | Incoterms 2020：11条贸易术语的风险与费用切分点 ｜ Incoterms 2020 Rules | P2-Batch-07（A级） |
+| SK-371 | FOB/CIF/DDP 的成本拆解与落地成本计算 ｜ Landed Cost under FOB, CIF and DDP | P2-Batch-07（A级） |
+| SK-372 | 读懂海运集装箱运价指数：SCFI 与 Drewry WCI ｜ Reading Container Freight Indices: SCFI and Drewry WCI | P2-Batch-07（A级） |
+| SK-373 | 关税与原产地规则：实质性改变、价值成分与名义/实际税率 ｜ Tariffs and Rules of Origin | P2-Batch-07（A级） |
+| SK-374 | 跨境电商履约选择：FBA、海外仓与中国直邮 ｜ Cross-border E-commerce Fulfillment: FBA vs Overseas 3PL Warehouse vs Direct Shipping | P2-Batch-07（B级） |
+| SK-375 | 退货与逆向物流：处置路径与单位经济 ｜ Returns and Reverse Logistics Economics | P2-Batch-07（B级） |
+| SK-376 | AQL 抽检方案的 OC 曲线与风险解读（升级补充卡） ｜ AQL Sampling Plans and Operating Characteristic Curves | P2-Batch-07（A级） |
+| SK-377 | 六西格玛、DPMO 与过程能力 Cp/Cpk ｜ Six Sigma, DPMO and Process Capability (Cp/Cpk) | P2-Batch-07（A级） |
+| SK-378 | PPAP 生产件批准程序 ｜ Production Part Approval Process (PPAP) | P2-Batch-07（A级） |
+| SK-379 | 应付账款与供应链金融（反向保理） ｜ Accounts Payable and Supply Chain Finance (Reverse Factoring) | P2-Batch-07（A级） |
+| SK-380 | 保理：应收账款融资的真实成本 ｜ Factoring: True Cost of Receivables Financing | P2-Batch-07（A级） |
+| SK-381 | 跟单信用证 L/C 与 UCP 600：单证相符是核心 ｜ Documentary Letters of Credit and UCP 600 | P2-Batch-07（A级） |
+| SK-382 | 现金转换周期 CCC：库存、应收与应付的联动 ｜ Cash Conversion Cycle (CCC) | P2-Batch-07（A级） |
+| SK-383 | S&OP 销售与运营计划流程 ｜ Sales and Operations Planning (S&OP) | P2-Batch-07（B级） |
+| SK-384 | 需求预测误差指标：MAPE、WAPE、偏差与 MASE ｜ Forecast Error Metrics: MAPE, WAPE, Bias and MASE | P2-Batch-07（A级） |
+| SK-385 | 近岸外包与“中国+1”的落地成本比较框架 ｜ Nearshoring and China+1: Landed Cost Comparison Framework | P2-Batch-07（B级） |
+| SK-386 | 与中国工厂议价：MOQ、阶梯价与批量取舍 ｜ Negotiating with Chinese Factories: MOQ, Price Breaks and Lot Size | P2-Batch-07（B级） |
+| SK-387 | 供应链中断风险：恢复时间 TTR 与存活时间 TTS ｜ Supply Chain Risk Exposure: Time-to-Recover (TTR) vs Time-to-Survive (TTS) | P2-Batch-07（B级） |
+| SK-388 | 风险池化：仓网集中与安全库存的平方根效应 ｜ Risk Pooling and the Square-root Effect of Inventory Centralization | P2-Batch-07（B级） |
+| SK-389 | 运输方式选择：海运 vs 空运的全成本（含在途库存） ｜ Transport Mode Selection: Ocean vs Air Total Cost incl. Pipeline Inventory | P2-Batch-07（B级） |

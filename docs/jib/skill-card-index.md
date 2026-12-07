@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 374 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 399 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -388,3 +388,28 @@
 | SK-412 | Bass 扩散模型：新品采用曲线与销量峰值预测 ｜ Bass Diffusion Model for New Product Adoption | P2-Batch-08（A级） |
 | SK-413 | NPS 净推荐值：计算、置信区间与争议 ｜ Net Promoter Score: Calculation, Uncertainty and Criticism | P2-Batch-08（B级） |
 | SK-414 | 营销与增长体检清单：从市场到实验的停止条件 ｜ Marketing and Growth Health Checklist | P2-Batch-08（B级） |
+| SK-470 | 三表勾稽：利润表、资产负债表、现金流量表如何互相校验 ｜ Three-Statement Linkage and Tie-out Checks | P2-Batch-11（A级） |
+| SK-471 | 自由现金流 FCFF 与 FCFE：口径、计算与常见混用 ｜ Free Cash Flow to the Firm (FCFF) vs Free Cash Flow to Equity (FCFE) | P2-Batch-11（A级） |
+| SK-472 | WACC 估计：无风险利率、ERP、beta 与权重 ｜ Estimating WACC: Risk-free Rate, ERP, Beta and Weights | P2-Batch-11（A级） |
+| SK-473 | DCF 终值：永续增长法、退出倍数法与终值占比 ｜ Terminal Value in DCF: Gordon Growth vs Exit Multiple | P2-Batch-11（A级） |
+| SK-474 | DCF 敏感性表与常见错误清单 ｜ DCF Sensitivity Tables and Common DCF Errors Checklist | P2-Batch-11（A级） |
+| SK-475 | 相对估值：P/E、EV/EBITDA、P/S 的适用条件与陷阱 ｜ Relative Valuation with Multiples: P/E, EV/EBITDA, P/S | P2-Batch-11（A级） |
+| SK-476 | 从企业价值到每股价值：EV 桥与非经营性项目 ｜ Enterprise Value to Equity Value per Share Bridge | P2-Batch-11（A级） |
+| SK-477 | 杜邦分析：ROE 三因子与五因子拆解 ｜ DuPont Analysis: 3-Step and 5-Step ROE Decomposition | P2-Batch-11（A级） |
+| SK-478 | ROIC 与价值创造：ROIC−WACC 利差与 EVA ｜ ROIC, Excess Returns and Economic Value Added | P2-Batch-11（A级） |
+| SK-479 | 盈余质量：应计比率与现金含量 ｜ Earnings Quality: Accrual Ratios and Cash Content of Earnings | P2-Batch-11（A级） |
+| SK-480 | Beneish M-Score 实算与判读（升级补充卡） ｜ Beneish M-Score: Computation and Interpretation | P2-Batch-11（A级） |
+| SK-481 | Altman Z-Score：破产预警与它的失效场景 ｜ Altman Z-Score: Distress Prediction and Its Failure Modes | P2-Batch-11（A级） |
+| SK-482 | 营运资本在估值中的作用：ΔNWC 预测与现金占用 ｜ Working Capital in Valuation: Forecasting ΔNWC | P2-Batch-11（A级） |
+| SK-483 | 经营杠杆与财务杠杆：DOL、DFL、DTL 与安全边际 ｜ Operating and Financial Leverage: DOL, DFL, DTL | P2-Batch-11（A级） |
+| SK-484 | 资本结构：MM 定理、税盾与权衡理论 ｜ Capital Structure: Modigliani–Miller, Tax Shields and Trade-off Theory | P2-Batch-11（A级） |
+| SK-485 | 情景分析与蒙特卡洛估值（升级补充卡） ｜ Scenario Analysis and Monte Carlo DCF Valuation | P2-Batch-11（A级） |
+| SK-486 | 中小企业项目投资回报：NPV、IRR、回本期 ｜ SME Project Appraisal: NPV, IRR and Payback | P2-Batch-11（A级） |
+| SK-487 | IRR 的陷阱：多重 IRR、规模与时点冲突、再投资假设与 MIRR ｜ IRR Pitfalls: Multiple IRRs, Scale, Timing and MIRR | P2-Batch-11（A级） |
+| SK-488 | 融资方式比较：银行贷款、股权、可转债、收入分成 ｜ Comparing Financing Options: Debt, Equity, Convertibles and Revenue-Based Financing | P2-Batch-11（B级） |
+| SK-489 | 初创公司估值：VC 法、投前与投后估值、保留率 ｜ Startup Valuation: the VC Method, Pre-money and Post-money | P2-Batch-11（A级） |
+| SK-490 | 股权稀释计算：SAFE、期权池与 A 轮的股权表 ｜ Dilution Math: SAFEs, Option Pool and Series A Cap Table | P2-Batch-11（A级） |
+| SK-491 | 财报造假识别信号：筛查清单与防范（只学识别） ｜ Financial Statement Fraud Red Flags: Screening and Prevention | P2-Batch-11（A级） |
+| SK-492 | 汇率风险对冲基础：远期定价、自然对冲与期权 ｜ FX Risk Hedging Basics: Forwards, Natural Hedges and Options | P2-Batch-11（A级） |
+| SK-493 | 中国会计准则与美国 GAAP 的主要差异及其对数字的影响 ｜ Key Differences between China Accounting Standards (CAS) and US GAAP | P2-Batch-11（B级） |
+| SK-494 | 基本面增长率：再投资率×ROIC 与增长一致性检查 ｜ Fundamental Growth: Reinvestment Rate × ROIC | P2-Batch-11（A级） |

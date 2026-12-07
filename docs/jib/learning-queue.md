@@ -466,3 +466,37 @@
 | 30 | 经济史 | Credit Suisse | https://en.wikipedia.org/wiki/Credit_Suisse | 已保存 |
 
 候选 31 个，先查本队列和技能卡索引，再在学习库内搜索主题词查重。Toshiba accounting scandal 返回 404 淘汰；4 个重定向指向库中没有的页面，保留。抓取 30/30 成功。
+
+## 十八、Batch-16（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Active measures | https://en.wikipedia.org/wiki/Active_measures | 已保存 |
+| 2 | 情报分析 | Information warfare | https://en.wikipedia.org/wiki/Information_warfare | 已保存 |
+| 3 | 信息发现 | Aircraft registration | https://en.wikipedia.org/wiki/Aircraft_registration | 已保存 |
+| 4 | 信息发现 | Ship registration | https://en.wikipedia.org/wiki/Ship_registration | 已保存 |
+| 5 | 网络技术 | Regional Internet registry | https://en.wikipedia.org/wiki/Regional_Internet_registry | 已保存 |
+| 6 | 法证会计 | Lernout & Hauspie | https://en.wikipedia.org/wiki/Lernout_%26_Hauspie | 已保存 |
+| 7 | 法证会计 | Qwest | https://en.wikipedia.org/wiki/Qwest | 已保存 |
+| 8 | 法证会计 | Valeant Pharmaceuticals（重定向到 Bausch Health） | https://en.wikipedia.org/wiki/Valeant_Pharmaceuticals | 已保存 |
+| 9 | 法证会计 | Crazy Eddie | https://en.wikipedia.org/wiki/Crazy_Eddie | 已保存 |
+| 10 | 法证会计 | Phar-Mor | https://en.wikipedia.org/wiki/Phar-Mor | 已保存 |
+| 11 | 数字证据 | Memory forensics | https://en.wikipedia.org/wiki/Memory_forensics | 已保存 |
+| 12 | 数字证据 | Data remanence | https://en.wikipedia.org/wiki/Data_remanence | 已保存 |
+| 13 | 网络技术 | Open proxy | https://en.wikipedia.org/wiki/Open_proxy | 已保存 |
+| 14 | 网络技术 | Classless Inter-Domain Routing | https://en.wikipedia.org/wiki/Classless_Inter-Domain_Routing | 已保存 |
+| 15 | 网络技术 | Bulletproof hosting | https://en.wikipedia.org/wiki/Bulletproof_hosting | 已保存 |
+| 16 | 心理学 | Filter bubble | https://en.wikipedia.org/wiki/Filter_bubble | 已保存 |
+| 17 | 心理学 | Echo chamber (media) | https://en.wikipedia.org/wiki/Echo_chamber_(media) | 已保存 |
+| 18 | 心理学 | IKEA effect | https://en.wikipedia.org/wiki/IKEA_effect | 已保存 |
+| 19 | 心理学 | Hostile media effect | https://en.wikipedia.org/wiki/Hostile_media_effect | 已保存 |
+| 20 | 心理学 | Third-person effect | https://en.wikipedia.org/wiki/Third-person_effect | 已保存 |
+| 21 | 逻辑学 | Appeal to tradition | https://en.wikipedia.org/wiki/Appeal_to_tradition | 已保存 |
+| 22 | 逻辑学 | Appeal to novelty | https://en.wikipedia.org/wiki/Appeal_to_novelty | 已保存 |
+| 23 | 逻辑学 | Fallacy of division | https://en.wikipedia.org/wiki/Fallacy_of_division | 已保存 |
+| 24 | 逻辑学 | Argument to moderation | https://en.wikipedia.org/wiki/Argument_to_moderation | 已保存 |
+| 25 | 经济史 | Australian banking crisis of 1893 | https://en.wikipedia.org/wiki/Australian_banking_crisis_of_1893 | 已保存 |
+| 26 | 经济史 | Creditanstalt | https://en.wikipedia.org/wiki/Creditanstalt | 已保存 |
+| 27 | 经济史 | Panic of 1819 | https://en.wikipedia.org/wiki/Panic_of_1819 | 已保存 |
+
+候选 32 个，三步查重。Trademark search、2009 Dubai debt standstill 返回 404 淘汰；Military deception、Maskirovka 与已学的 Denial and deception（SK-050）重叠，Email spoofing 与 SK-117 重叠，主动舍弃。Active measures 首次提交遇网关错误，用同一请求号重试成功。抓取 27/27 成功。

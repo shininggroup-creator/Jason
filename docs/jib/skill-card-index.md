@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 163 张（SK-001～SK-163）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 174 张（SK-001～SK-174）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -177,3 +177,14 @@
 | SK-161 | 知识的诅咒、曝光效应与基本归因错误 ｜ Curse of Knowledge, Mere-Exposure & Fundamental Attribution Error | Batch-15 |
 | SK-162 | 遗传谬误、挪动门柱、预设性提问与诉诸自然 ｜ Genetic Fallacy, Goalposts, Loaded Question & Appeal to Nature | Batch-15 |
 | SK-163 | 金融危机比较十二：1857、Encilhamento、Souk Al-Manakh、恒大、瑞信 ｜ Financial Crises XII | Batch-15 |
+| SK-164 | 积极措施与信息战识别：政治战、伪造文件与影响行动 ｜ Active Measures & Information Warfare Recognition | Batch-16 |
+| SK-165 | 飞机与船舶登记查询：注册号、船旗国与真实所有人 ｜ Aircraft & Ship Registration Lookup | Batch-16 |
+| SK-166 | RIR 与 CIDR：IP 地址块归属与网段计算 ｜ Regional Internet Registries & CIDR | Batch-16 |
+| SK-167 | 开放代理与防弹主机：滥用基础设施识别 ｜ Open Proxies & Bulletproof Hosting | Batch-16 |
+| SK-168 | 内存取证与数据残留：易失证据与「删了不等于没了」 ｜ Memory Forensics & Data Remanence | Batch-16 |
+| SK-169 | 财务造假案例五：L&H 虚构交易、Qwest 一次性收入、Valeant 渠道药房 ｜ Fraud Cases V: Lernout & Hauspie, Qwest, Valeant | Batch-16 |
+| SK-170 | 存货造假与零售欺诈：Crazy Eddie 与 Phar-Mor ｜ Inventory Fraud: Crazy Eddie & Phar-Mor | Batch-16 |
+| SK-171 | 信息茧房与回音室：算法过滤、群体同质与证据之争 ｜ Filter Bubbles & Echo Chambers | Batch-16 |
+| SK-172 | 敌意媒体效应、第三人称效应与宜家效应 ｜ Hostile Media Effect, Third-person Effect & IKEA Effect | Batch-16 |
+| SK-173 | 诉诸传统、诉诸新颖、诉诸中庸与拆分谬误 ｜ Appeal to Tradition, Appeal to Novelty, Argument to Moderation & Fallacy of Division | Batch-16 |
+| SK-174 | 金融危机比较十三：1819 恐慌、澳大利亚 1893、奥地利信贷银行 1931 ｜ Financial Crises XIII: 1819, Australia 1893, Creditanstalt 1931 | Batch-16 |

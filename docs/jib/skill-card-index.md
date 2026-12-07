@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 249 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 279 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -263,3 +263,33 @@
 | SK-282 | AI 降低交易成本的机制与边界 ｜ How AI Lowers Transaction Costs and Where It Stops | P2-Batch-05（B级） |
 | SK-283 | 交易环节重组分析五步法 ｜ Transaction Process Restructuring Analysis | P2-Batch-05（B级） |
 | SK-284 | 升级补充卡：搜索成本下降对中介收入的冲击测算 ｜ Supplement: Quantifying Search-Cost Shocks to Intermediary Revenue | P2-Batch-05（B级） |
+| SK-330 | 单位经济学：LTV/CAC 计算与判读 ｜ Unit Economics: LTV/CAC Calculation | P2-Batch-06（A级） |
+| SK-331 | LTV 被高估的常见错误与校正 ｜ Common Errors That Inflate LTV | P2-Batch-06（A级） |
+| SK-332 | CAC 回本周期：简单公式与按存活加权 ｜ CAC Payback Period | P2-Batch-06（A级） |
+| SK-333 | 贡献毛利与单位盈亏平衡 ｜ Contribution Margin and Unit Break-even | P2-Batch-06（A级） |
+| SK-334 | Cohort 留存曲线分析与 sBG 外推 ｜ Cohort Retention Curves and sBG Projection | P2-Batch-06（A级） |
+| SK-335 | 净收入留存 NRR 与总收入留存 GRR ｜ Net Revenue Retention and Gross Revenue Retention | P2-Batch-06（A级） |
+| SK-336 | 剃刀与刀片模式：设备补贴与耗材回收 ｜ Razor-and-Blades Model | P2-Batch-06（A级） |
+| SK-337 | Freemium 免费增值：转化率、基准与免费层成本 ｜ Freemium Conversion and Economics | P2-Batch-06（B级） |
+| SK-338 | 市场平台抽佣率及其决定因素 ｜ Marketplace Take Rate and Its Determinants | P2-Batch-06（B级） |
+| SK-339 | 双边市场定价：补贴哪一边、向谁收费 ｜ Two-Sided Market Pricing | P2-Batch-06（A级） |
+| SK-340 | 广告模式：ARPU、CPM 与用户变现 ｜ Advertising Model: ARPU and CPM | P2-Batch-06（A级） |
+| SK-341 | 硬件+服务模式：低毛利设备撬动高毛利订阅 ｜ Hardware-plus-Services Model | P2-Batch-06（A级） |
+| SK-342 | 特许经营经济学：总部收什么、加盟商赚什么 ｜ Franchise Economics | P2-Batch-06（A级） |
+| SK-343 | 直营与加盟对比决策 ｜ Company-Owned vs Franchised Expansion | P2-Batch-06（B级） |
+| SK-344 | 渠道分成与平台税：30%、15% 与议价 ｜ Channel Revenue Share and Platform Fees | P2-Batch-06（B级） |
+| SK-345 | 负营运资本模式：会员费、预收款与供应商账期 ｜ Negative Working Capital Model | P2-Batch-06（A级） |
+| SK-346 | 经常性收入与项目制收入：收入质量判断 ｜ Recurring vs Project-Based Revenue | P2-Batch-06（B级） |
+| SK-347 | 价格分层与版本化：让客户自我选择 ｜ Price Tiers and Versioning | P2-Batch-06（A级） |
+| SK-348 | 价格锚定与比较定价的合法边界 ｜ Lawful Price Anchoring and Reference Pricing | P2-Batch-06（A级） |
+| SK-349 | 商业模式画布及其局限 ｜ Business Model Canvas and Its Limits | P2-Batch-06（B级） |
+| SK-350 | 规模不经济：越卖越亏的 MoviePass ｜ Diseconomies of Scale: MoviePass | P2-Batch-06（A级） |
+| SK-351 | 期限错配与规模幻觉：WeWork 案例 ｜ Maturity Mismatch and Scale Illusion: WeWork | P2-Batch-06（A级） |
+| SK-352 | 毛利结构对估值的影响 ｜ How Gross Margin Structure Drives Valuation | P2-Batch-06（B级） |
+| SK-353 | 按使用量计费：消费型收入的扩张与波动 ｜ Usage-Based Pricing | P2-Batch-06（A级） |
+| SK-354 | Rule of 40 与 Rule of X：增长与利润的权衡 ｜ Rule of 40 and Rule of X for SaaS | P2-Batch-06（B级） |
+| SK-355 | Magic Number：SaaS 销售效率 ｜ SaaS Magic Number and Sales Efficiency | P2-Batch-06（B级） |
+| SK-356 | 高端定位与品牌溢价的机制 ｜ Premium Positioning and Brand Premium | P2-Batch-06（B级） |
+| SK-357 | 商业模式转型失败案例一：Netflix 2011 拆分提价 ｜ Business Model Transition Failure I: Netflix Qwikster 2011 | P2-Batch-06（A级） |
+| SK-358 | 商业模式转型失败案例二：JCPenney 取消促销定价 ｜ Business Model Transition Failure II: JCPenney Everyday Pricing 2012 | P2-Batch-06（B级） |
+| SK-359 | 商业模式体检清单：从画布到停止条件 ｜ Business Model Health Checklist | P2-Batch-06（B级） |

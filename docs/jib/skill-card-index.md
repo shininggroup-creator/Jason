@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 174 张（SK-001～SK-174）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 189 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -188,3 +188,18 @@
 | SK-172 | 敌意媒体效应、第三人称效应与宜家效应 ｜ Hostile Media Effect, Third-person Effect & IKEA Effect | Batch-16 |
 | SK-173 | 诉诸传统、诉诸新颖、诉诸中庸与拆分谬误 ｜ Appeal to Tradition, Appeal to Novelty, Argument to Moderation & Fallacy of Division | Batch-16 |
 | SK-174 | 金融危机比较十三：1819 恐慌、澳大利亚 1893、奥地利信贷银行 1931 ｜ Financial Crises XIII: 1819, Australia 1893, Creditanstalt 1931 | Batch-16 |
+| SK-190 | 声誉机制：重复博弈与卖家声誉动态 ｜ Reputation Mechanisms in Repeated Trade | P2-Batch-02（A级） |
+| SK-191 | 在线评价的价值测量与评分呈现设计 ｜ Measuring the Value of Online Ratings and Rating Display Design | P2-Batch-02（A级） |
+| SK-192 | 保修与退款保证作为质量信号 ｜ Warranties and Money-back Guarantees as Quality Signals | P2-Batch-02（B级） |
+| SK-193 | 第三方认证与质量披露：为何自愿披露不彻底 ｜ Third-party Certification and Quality Disclosure | P2-Batch-02（A级） |
+| SK-194 | 信任机制设计：托管、保证金与退货保障 ｜ Trust Mechanism Design: Escrow, Bonds and Return Guarantees | P2-Batch-02（B级） |
+| SK-195 | 信息中介的价值与利益冲突：评级机构 2008 教训 ｜ Information Intermediaries and Conflicts of Interest: Credit Rating Agencies 2008 | P2-Batch-02（A级） |
+| SK-196 | 强制信息披露的效果与反例：餐厅卫生等级卡 ｜ Effects of Mandatory Disclosure: Restaurant Hygiene Grade Cards and Counterexamples | P2-Batch-02（A级） |
+| SK-197 | 买卖双方信息差的度量：正相关检验与未使用可观测变量 ｜ Measuring Information Asymmetry: Positive Correlation and Unused Observables Tests | P2-Batch-02（A级） |
+| SK-198 | 在线评价操纵与虚假评论识别 ｜ Online Review Manipulation and Fake Review Detection | P2-Batch-02（A级） |
+| SK-199 | 价格离散与比价网站 ｜ Price Dispersion and Price Comparison Sites | P2-Batch-02（A级） |
+| SK-200 | 二手车检测认证业务模式 ｜ Used-Car Inspection and Certification Business (CarMax Case) | P2-Batch-02（A级） |
+| SK-201 | B2B 交易质量不确定性：样品、验厂与装运前检验 ｜ B2B Quality Uncertainty: Samples, Factory Audits and Pre-shipment Inspection | P2-Batch-02（B级） |
+| SK-202 | 评分通胀与声誉系统衰减 ｜ Reputation Inflation and the Decay of Rating Systems | P2-Batch-02（B级） |
+| SK-203 | 信息不对称→商业机会验证清单 ｜ Information Asymmetry to Business Opportunity: Validation Checklist | P2-Batch-02（B级） |
+| SK-204 | 信息差成本量化：柠檬折价与信息价值估算 ｜ Quantifying the Cost of Information Asymmetry: Lemons Discount and Value of Information | P2-Batch-02（B级） |

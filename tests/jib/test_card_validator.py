@@ -138,3 +138,14 @@ class TestHelpers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInlineSteps(unittest.TestCase):
+    def test_inline_numbered_steps_counted(self):
+        from tools.jib.card_validator import count_steps
+        body = "1. 估算收益。2. 估算溢价（老 vs 新）。3. 计算折现。4. 比较。5. 设计机制。6. 复测。"
+        self.assertEqual(count_steps(body), 6)
+
+    def test_decimal_numbers_not_steps(self):
+        from tools.jib.card_validator import count_steps
+        self.assertEqual(count_steps("增长率为 3.5%，价格 2.0 元"), 0)

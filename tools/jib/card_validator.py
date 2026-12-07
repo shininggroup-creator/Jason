@@ -76,6 +76,9 @@ def split_sections(text: str) -> Dict[str, str]:
     return {k: "\n".join(v).strip() for k, v in sections.items()}
 
 
+INLINE_STEP_RE = re.compile(r"(?:^|[\s；;。，,])(\d{1,2})[.、．)）]\s*(?=\S)")
+
+
 def count_steps(body: str) -> int:
     nums = set()
     n = 0
@@ -85,7 +88,14 @@ def count_steps(body: str) -> int:
             n += 1
             key = next(g for g in m.groups() if g)
             nums.add(key)
-    return min(n, len(nums)) if nums else 0
+    line_count = min(n, len(nums)) if nums else 0
+    # Fallback: steps written inline on one line ("1. ... 2. ... 3. ...").
+    # Count the longest consecutive run 1..k of inline step markers.
+    inline = set(int(x) for x in INLINE_STEP_RE.findall(body))
+    k = 0
+    while (k + 1) in inline:
+        k += 1
+    return max(line_count, k)
 
 
 def detect_template(text: str, title: str = "") -> str:

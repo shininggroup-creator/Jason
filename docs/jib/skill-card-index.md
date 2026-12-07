@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 57 张（SK-001～SK-057）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 67 张（SK-001～SK-067）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -71,3 +71,13 @@
 | SK-055 | 金融危机比较续：1929、滞胀、拉美债务、日本泡沫、LTCM ｜ Comparative Financial Crises II | Batch-05 |
 | SK-056 | 公司财务造假案例：安然与 Wirecard ｜ Corporate Fraud Cases: Enron & Wirecard | Batch-05 |
 | SK-057 | 超级预测与预测记分 ｜ Superforecasting & Forecast Scoring | Batch-05 |
+| SK-058 | 虚假账号与协同操纵识别：机器人、马甲、人造草根 ｜ Fake Accounts & Coordinated Inauthentic Behavior | Batch-06 |
+| SK-059 | 红队与事前验尸：主动找出计划的漏洞 ｜ Red Teaming & Pre-mortem | Batch-06 |
+| SK-060 | 情报分析基本功与 OSINT 来源地图 ｜ Intelligence Analysis Basics & OSINT Source Map | Batch-06 |
+| SK-061 | BGP 劫持与 WHOIS 注册信息调查 ｜ BGP Hijacking & WHOIS Investigation | Batch-06 |
+| SK-062 | 邮件头分析与发件人真伪核查：SPF、DKIM、DMARC ｜ Email Header Analysis & Sender Authentication | Batch-06 |
+| SK-063 | 网站追踪技术识别与关联分析 ｜ Web Tracking Identification & Site Linking | Batch-06 |
+| SK-064 | 过度自信与后见之明：校准自己的把握 ｜ Overconfidence, Calibration & Hindsight Bias | Batch-06 |
+| SK-065 | 框架效应与重复真相效应 ｜ Framing Effect & Illusory Truth Effect | Batch-06 |
+| SK-066 | 统计陷阱：辛普森悖论、均值回归、幸存者偏差与统计滥用 ｜ Statistical Traps | Batch-06 |
+| SK-067 | 金融危机比较三：1720 双泡沫、1866 Overend、储贷危机、欧债危机 ｜ Comparative Financial Crises III | Batch-06 |

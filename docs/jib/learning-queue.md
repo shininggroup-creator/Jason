@@ -140,3 +140,35 @@
 | 26 | 信息发现 | Bellingcat: A Beginner's Guide to Geolocating Videos（2014） | https://www.bellingcat.com/resources/how-tos/2014/07/09/a-beginners-guide-to-geolocation/ | 已保存 |
 
 26 个链接提交前全部并行验证（均返回 200），抓取 26/26 成功。
+
+## 八、Batch-06（2026-12-07，已执行）
+
+| # | 领域 | 资料 | URL | 状态 |
+|---|---|---|---|---|
+| 1 | 情报分析 | Intelligence analysis | https://en.wikipedia.org/wiki/Intelligence_analysis | 已保存 |
+| 2 | 情报分析 | Red team | https://en.wikipedia.org/wiki/Red_team | 已保存 |
+| 3 | 情报分析 | Pre-mortem | https://en.wikipedia.org/wiki/Pre-mortem | 已保存 |
+| 4 | 信息发现 | Social bot | https://en.wikipedia.org/wiki/Social_bot | 已保存 |
+| 5 | 信息发现 | Sockpuppet (Internet) | https://en.wikipedia.org/wiki/Sockpuppet_(Internet) | 已保存 |
+| 6 | 信息发现 | Astroturfing | https://en.wikipedia.org/wiki/Astroturfing | 已保存 |
+| 7 | 信息发现 | Coordinated inauthentic behavior | https://en.wikipedia.org/wiki/Coordinated_inauthentic_behavior | 重复（重定向到 Astroturfing，已打「重复资料-隔离」并移出学习库，未删除） |
+| 8 | 网络技术 | BGP hijacking | https://en.wikipedia.org/wiki/BGP_hijacking | 已保存 |
+| 9 | 网络技术 | Email authentication | https://en.wikipedia.org/wiki/Email_authentication | 已保存 |
+| 10 | 网络技术 | WHOIS | https://en.wikipedia.org/wiki/WHOIS | 已保存 |
+| 11 | 网络技术 | Web tracking | https://en.wikipedia.org/wiki/Web_tracking | 已保存 |
+| 12 | 心理学 | Overconfidence effect | https://en.wikipedia.org/wiki/Overconfidence_effect | 已保存 |
+| 13 | 心理学 | Framing effect | https://en.wikipedia.org/wiki/Framing_effect_(psychology) | 已保存 |
+| 14 | 心理学 | Hindsight bias | https://en.wikipedia.org/wiki/Hindsight_bias | 已保存 |
+| 15 | 心理学 | Illusory truth effect | https://en.wikipedia.org/wiki/Illusory_truth_effect | 已保存 |
+| 16 | 经济史 | South Sea Company | https://en.wikipedia.org/wiki/South_Sea_Company | 已保存 |
+| 17 | 经济史 | Mississippi Company | https://en.wikipedia.org/wiki/Mississippi_Company | 已保存 |
+| 18 | 经济史 | Overend, Gurney and Company | https://en.wikipedia.org/wiki/Overend,_Gurney_and_Company | 已保存 |
+| 19 | 经济史 | Savings and loan crisis | https://en.wikipedia.org/wiki/Savings_and_loan_crisis | 已保存 |
+| 20 | 经济史 | Euro area crisis | https://en.wikipedia.org/wiki/Euro_area_crisis | 已保存 |
+| 21 | 逻辑学 | Simpson's paradox | https://en.wikipedia.org/wiki/Simpson%27s_paradox | 已保存 |
+| 22 | 逻辑学 | Regression toward the mean | https://en.wikipedia.org/wiki/Regression_toward_the_mean | 已保存 |
+| 23 | 逻辑学 | Survivorship bias | https://en.wikipedia.org/wiki/Survivorship_bias | 已保存 |
+| 24 | 逻辑学 | Misuse of statistics | https://en.wikipedia.org/wiki/Misuse_of_statistics | 已保存 |
+| 25 | 信息发现 | Open-source intelligence | https://en.wikipedia.org/wiki/Open-source_intelligence | 已保存 |
+
+25 个链接全部验证通过（200）；24 份有效，1 份为重定向重复。教训：Wikipedia 链接提交前还要检查页面标题，防止重定向重复。

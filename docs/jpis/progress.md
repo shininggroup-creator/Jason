@@ -28,3 +28,9 @@
 - 计划：第三阶段写 `jpis/recon_bridge.py`，把房源和预测转成案件字段（`evidence[].metric`、`stage`、`max_age_days`，中介来源标 `origin="interested"`，预测标 `kind="forecast"`），风险清单由 JPIS 自己维护后传入 `gaps`。
 - 业务反馈写到 `~/.jib/feedback/jpis.jsonl`（仓库外）。
 - 未合并前不依赖该接口。
+
+## JPIS-PRIORITY-002（2026-12-08）
+- 评分改为 v2 权重（价格 25 / 升值潜力 25 / 土地性价比 20 / 历史抗跌 15 / 流动性 10 / 租金持有 5）。
+- 新增 `jpis/value.py`：性价比和回报引擎、A/B 两类机会、日报六问、前 10 名表格。
+- 日报：私密目录里有 `value-日期.md` 时，第三节改为性价比排名和六问。
+- 测试：新增 `tests/jpis/test_value.py`，14 个，全部用虚构数据。

@@ -13,8 +13,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TZ = "Australia/Melbourne"
 DEFAULT_PRIVATE_DIR = REPO_ROOT / "private" / "jpis"
 
-WEIGHTS = {"growth": 30, "resilience": 25, "land": 15, "value_gap": 10,
-           "liquidity": 10, "infrastructure": 5, "yield_cost": 5}
+# v2 权重（JPIS-PRIORITY-002）：价格 25 / 升值潜力 25 / 土地性价比 20 / 历史抗跌 15 / 流动性 10 / 租金持有 5
+WEIGHTS = {"price_value": 25, "growth_potential": 25, "land_value": 20, "history_resilience": 15,
+           "liquidity": 10, "yield_cost": 5}
 
 
 @dataclass

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import random
 
-WEIGHTS = {
+# v1（2026-12-08 首期使用，保留以便复现历史结果）
+WEIGHTS_V1 = {
     "growth": 30,        # 长期升值潜力
     "resilience": 25,    # 历史抗跌及保值能力
     "land": 15,          # 土地价值及稀缺性
@@ -16,6 +17,15 @@ WEIGHTS = {
     "liquidity": 10,     # 转售流动性
     "infrastructure": 5, # 未来基础设施及发展潜力
     "yield_cost": 5,     # 租金收益及持有成本
+}
+# v2（JPIS-PRIORITY-002，价格、性价比、涨幅优先）
+WEIGHTS = {
+    "price_value": 25,         # 当前价格及低估程度
+    "growth_potential": 25,    # 未来 5–10 年升值潜力
+    "land_value": 20,          # 土地价值及土地面积性价比
+    "history_resilience": 15,  # 历史涨幅、抗跌及恢复能力
+    "liquidity": 10,           # 转售流动性
+    "yield_cost": 5,           # 租金回报及持有成本
 }
 VETO_KEYS = ("title", "structure", "flood", "contamination", "planning", "legal")
 
@@ -59,13 +69,15 @@ def rank(items: dict[str, dict], weights=None) -> list[tuple[str, float]]:
     return sorted(out, key=lambda x: -x[1])
 
 
-def sensitivity(items: dict[str, dict], n: int = 500, spread: float = 0.35, seed: int = 7) -> dict[str, dict]:
+def sensitivity(items: dict[str, dict], n: int = 500, spread: float = 0.35, seed: int = 7,
+                weights: dict[str, float] | None = None) -> dict[str, dict]:
     """随机扰动权重（每个权重乘以 [1-spread, 1+spread] 的均匀随机数），统计各对象名次分布。"""
     rnd = random.Random(seed)
-    base = {name: i + 1 for i, (name, _) in enumerate(rank(items))}
+    w0 = weights or WEIGHTS
+    base = {name: i + 1 for i, (name, _) in enumerate(rank(items, w0))}
     stats = {k: [] for k in base}
     for _ in range(n):
-        w = {k: v * rnd.uniform(1 - spread, 1 + spread) for k, v in WEIGHTS.items()}
+        w = {k: v * rnd.uniform(1 - spread, 1 + spread) for k, v in w0.items()}
         for i, (name, _) in enumerate(rank(items, w)):
             stats[name].append(i + 1)
     res = {}

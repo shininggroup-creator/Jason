@@ -56,9 +56,9 @@ class TestScoring(unittest.TestCase):
         self.assertLess(r["range"][0], 100)
 
     def test_missing_dimension_flags(self):
-        sub = dict(self.FULL, growth=None)
+        sub = dict(self.FULL, growth_potential=None)
         r = scoring.score(sub, {k: 1 for k in self.FULL})
-        self.assertIn("growth", r["missing"])
+        self.assertIn("growth_potential", r["missing"])
         self.assertEqual(r["status"], "待核实")
 
     def test_sensitivity_runs(self):

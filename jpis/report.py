@@ -69,8 +69,15 @@ def daily(c: sqlite3.Connection, cfg, day: str | None = None) -> str:
     if not any_ev:
         lines.append("- 今日无房源变化记录（可能是采集未运行或来源失败，见第六节）")
     top = top_properties(c, cfg)
-    lines += ["", "## 三、当前排名前 10（预算内或略超）"]
-    if not top:
+    vfile = cfg.reports_dir / f"value-{day}.md"
+    if vfile.exists():  # JPIS-PRIORITY-002：价格、性价比、涨幅优先的排名与六问（由 jpis.value 生成）
+        lines += ["", "## 三、性价比排名与今日六问", vfile.read_text(encoding="utf-8").split("\n", 1)[1].strip()]
+        top = None
+    else:
+        lines += ["", "## 三、当前排名前 10（预算内或略超）"]
+    if top is None:
+        pass
+    elif not top:
         lines.append("今天没有符合条件、值得关注的房源。")
     else:
         lines += ["| # | 地址 | 指导价 | 土地 m² | 纯房价口径 | 含税费口径 | 评分（区间） | 可信度 | 未解决风险 |", "|---|---|---|---|---|---|---|---|---|"]

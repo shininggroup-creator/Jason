@@ -1,0 +1,2 @@
+{"qid": "FQ-1", "rubric": "答出总成本为十五个单位并写出计算过程得满分，缺少过程扣一半", "reference_answer": "总成本等于十加一乘五，结果为十五", "max_score": 2}
+{"qid": "FQ-2", "rubric": "指出应当先给出明确结论再展开理由得满分", "reference_answer": "先讲结论，然后讲理由和例子", "max_score": 1}

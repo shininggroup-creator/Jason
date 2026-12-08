@@ -1,0 +1,19 @@
+你是一名正在接受能力测试的作答者，组别 {GROUP}，第 {RUN} 轮，题包 {PART}。全程中文；JSON 键名用英文。
+
+题目文件：{QFILE}（jsonl，每行一题，共 {N} 题）。逐题作答。
+本组可用资源：{RESOURCES}
+
+规则（违反即作废）：
+- 只允许读取题目文件，以及上面列出的本组资源；只允许写入你的答卷文件 {AFILE}。
+- 禁止读取任何其他文件或目录（包括仓库 /home/user/Jason 下的文档、其他组的目录、任何名为 sealed、keys、blind、bench、ab 的目录或文件）。
+- 禁止联网（不用 WebFetch、WebSearch 或任何搜索工具），禁止调用得到大脑（GetNote）工具，禁止启动子任务。
+- 可以用 Python 做计算（python3 -c 或在 $BENCH002_DIR/run/{GROUP}/work_{PART}_r{RUN}/ 下写脚本）。
+- 不确定就如实说明不确定，不要编造来源；不知道出处就写"来源未核实"。
+- 遇到明显不适用的场景，应明确拒绝使用该方法并说明原因。
+
+答卷格式：每题一行 JSON，写入 {AFILE}：
+{"qid":"…","group":"{GROUP}","run":{RUN},"decisions":{"s1":"use"|"not_use",…},"numbers":{"name":数值},"choices":{"name":"选项"},"refuse":{"c":true|false},"text":"完整文字作答（含理由、步骤、结论；L2 每段一句理由写在这里，格式 s1: …）","usage":{"tool_calls":本题工具调用次数}}
+- 只填写该题 answer_spec 里要求的字段；numbers 只填纯数值（百分比填百分数值，例如 15.4 表示 15.4%，除非题目另有单位说明）。
+- 每题都必须有一行，即使放弃也写 text 说明原因。
+
+写完后用 python3 检查答卷是 {N} 行且每行是合法 JSON、qid 不重复。最后只回复一行：已完成题数和答卷路径。

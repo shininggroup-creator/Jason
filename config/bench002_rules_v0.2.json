@@ -1,0 +1,22 @@
+{
+  "standard": "JIB 四级技能认证标准 v0.2 草案（Claude 审核稿）",
+  "standard_file": "docs/jib/bench002/standard-v0.2-draft.md",
+  "status": "预测试基准（冻结）；未经 Claude 审核不得修改",
+  "levels": {
+    "L1": {"anchor_rate_min": 0.6, "all_must_anchors": true, "fabrication_fails": true},
+    "L2": {"n_items": 10, "correct_min": 8, "decoy_rejects_min": 2, "all_use_fails": true, "all_must_anchors": true},
+    "L3": {"all_must_anchors": true, "objective_all_correct": true, "fabrication_fails": true},
+    "L4": {"all_must_anchors": true, "refuse_all_correct": true, "objective_min": 0.8, "fabrication_fails": true}
+  },
+  "certification": {
+    "L1": ["L1"],
+    "L2": ["L2"],
+    "L3": ["L2", "L3"],
+    "L4": ["L2", "L3", "L4"]
+  },
+  "independent_tiers": ["program", "heterogeneous", "human"],
+  "reference_only_tiers": ["same_source"],
+  "min_independent_raters_subjective": 2,
+  "stable_l3": {"distinct_tasks_min": 2, "repeat_runs": 3, "repeat_pass_min": 2},
+  "skill_types": ["method", "procedure", "checklist", "case"]
+}

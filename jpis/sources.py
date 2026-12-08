@@ -20,6 +20,11 @@ DEFAULT_SOURCES = [
      "robots.txt 禁止 Claude 等 AI 爬虫：不访问", "B"),
     ("domain_web", "domain.com.au 网页", "commercial", "https://www.domain.com.au", "blocked", "对自动访问返回 403：不访问", "B"),
     ("agency_pages", "中介官网公开房源页", "agency", None, "agency_page", "逐站遵守 robots.txt 与限速", "B"),
+    ("vicmap_wfs", "Vicmap 开放数据 WFS（地址、规划分区与叠加层、山火易发区、地块）", "official",
+     "https://opendata.maps.vic.gov.au/geoserver/wfs", "api", "CC BY 4.0；限速 1 秒一次", "A"),
+    ("school_zones", "维州教育部公立学校学区 2027（DataVic）", "official", "https://discover.data.vic.gov.au", "file", "CC BY 4.0；下载到私密缓存", "A"),
+    ("agency_soi", "中介法定价格说明（Statement of Information / Property Price Statement）", "agency", None, "agency_page",
+     "维州法定公开文件；可比成交由卖方中介挑选，置信度 0.7", "B"),
     ("manual_import", "人工 / CSV / Excel 导入", "manual", None, "file", "导入时须注明原始出处", "C"),
     ("cotality_public", "Cotality 公开月报与转载", "commercial", "https://www.cotality.com/au", "manual", "商业数据；转载页不计为独立来源", "B"),
 ]

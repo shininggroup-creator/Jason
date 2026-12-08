@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS sold_properties(
 CREATE TABLE IF NOT EXISTS comparable_sales(
   id INTEGER PRIMARY KEY AUTOINCREMENT, subject_property_id TEXT NOT NULL, sold_id INTEGER NOT NULL REFERENCES sold_properties(id),
   similarity REAL, adjustments_json TEXT, adjusted_price REAL, created_at TEXT NOT NULL, model_version TEXT);
+CREATE TABLE IF NOT EXISTS property_geo(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, property_id TEXT NOT NULL, lat REAL, lon REAL, property_pfi TEXT, ezi_address TEXT,
+  parcel_json TEXT, zones_json TEXT, overlays_json TEXT, bushfire_prone INTEGER, schools_json TEXT, {PROV});
 CREATE TABLE IF NOT EXISTS planning_overlays(
   id INTEGER PRIMARY KEY AUTOINCREMENT, property_id TEXT NOT NULL, zone TEXT, overlay_code TEXT, description TEXT, {PROV});
 CREATE TABLE IF NOT EXISTS property_risks(
@@ -88,7 +91,7 @@ CREATE TABLE IF NOT EXISTS alerts(
 """
 
 TABLES = ["suburbs", "historical_prices", "economic_indicators", "listings", "listing_history",
-          "sold_properties", "comparable_sales", "planning_overlays", "property_risks", "suburb_scores",
+          "sold_properties", "comparable_sales", "planning_overlays", "property_geo", "property_risks", "suburb_scores",
           "property_scores", "predictions", "alerts", "source_registry", "job_runs"]
 
 

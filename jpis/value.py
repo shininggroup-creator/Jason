@@ -36,7 +36,7 @@ ASSUMPTIONS = {
     "stress_dd_multiplier": 1.5,      # 下行情景 = 历史最大回撤 × 1.5（至少 10%）；DeepSeek 建议 1.0，未采纳：郊区历史只有 10 年，没覆盖 1990 年代衰退
     "mature_median": 1_200_000,       # A 类“优质成熟区”中位价门槛
     "growth_median_max": 1_100_000,   # B 类“增长潜力区”中位价上限
-    "undervalued_ratio": 0.92,        # 指导价 / 模型预期 低于此值视为“可能低估”
+    "undervalued_ratio": 0.92,        # 预计成交价 / 合理价中值 低于此值视为“可能低估”
 }
 
 CONF = {"price_value": 0.45, "growth_potential": 0.5, "land_value": 0.5,
@@ -66,11 +66,19 @@ def expected_price(median: float, land_sqm: float | None) -> float:
     return median * (land_sqm / a["typical_land_sqm"]) ** a["land_elasticity"]
 
 
-def fair_range(median: float, land_sqm: float | None, n_comps: int = 0) -> dict:
-    exp = expected_price(median, land_sqm)
+def fair_range(median: float, land_sqm: float | None, n_comps: int = 0, comps: dict | None = None) -> dict:
+    """合理价格区间。有中介价格说明里的可比成交（≥2 套）时：可比成交 70% + 郊区模型 30%（可比成交由卖方中介挑选，不全信）。"""
+    model = expected_price(median, land_sqm)
+    if comps and comps.get("n", 0) >= 2:
+        exp = 0.7 * comps["expected"] + 0.3 * model
+        half = (ASSUMPTIONS["fair_band_pct"][0] if comps["n"] >= 3 else 12.5) / 100
+        return {"expected": round(exp, -3), "low": round(exp * (1 - half), -3), "high": round(exp * (1 + half), -3),
+                "basis": f"价格说明中的可比成交 {comps['n']} 套（按土地面积调整后中位 ${comps['expected']:,.0f}，离散 {comps['spread']}%）"
+                         f"占 70%，郊区模型占 30%", "comps": comps, "model": round(model, -3)}
     half = ASSUMPTIONS["fair_band_pct"][0 if n_comps >= 3 else 1] / 100
-    return {"expected": round(exp, -3), "low": round(exp * (1 - half), -3), "high": round(exp * (1 + half), -3),
-            "basis": f"可比成交 {n_comps} 套" if n_comps >= 3 else "无足够可比成交，仅用郊区中位价 + 地块面积模型，非估值"}
+    return {"expected": round(model, -3), "low": round(model * (1 - half), -3), "high": round(model * (1 + half), -3),
+            "basis": f"可比成交 {n_comps} 套" if n_comps >= 3 else "无足够可比成交，仅用郊区中位价 + 地块面积模型，非估值",
+            "model": round(model, -3)}
 
 
 def land_metrics(price: float, land_sqm: float | None, median: float) -> dict:
@@ -205,13 +213,31 @@ def subscores(listing: dict, sub: dict, rng: dict, land: dict, rr: dict | None) 
 
 
 def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None, vetoes: dict | None = None,
-            n_comps: int = 0, finance: dict | None = None, budget: float | None = None) -> dict:
+            n_comps: int = 0, finance: dict | None = None, budget: float | None = None, comps: dict | None = None,
+            prop_type: str = "house", extra: dict | None = None) -> dict:
     """单套房屋完整分析。listing 需含 lo/hi/sale_method/land_sqm/land_pct；sub 需含 median 等郊区字段。"""
     price, pnote = purchase_estimate(listing.get("lo"), listing.get("hi"), listing.get("sale_method", ""))
     land_sqm = float(listing["land_sqm"]) if listing.get("land_sqm") else None
-    rng = fair_range(sub["median"], land_sqm, n_comps)
-    mid = ((listing.get("lo") or 0) + (listing.get("hi") or listing.get("lo") or 0)) / 2 or None
-    listing = dict(listing, ratio=round(mid / rng["expected"], 2) if mid else None)
+    tflags = []
+    if prop_type == "townhouse":  # 联排：用郊区 unit 中位价与增长；没有时按独立屋折算并标注
+        sub = dict(sub)
+        if sub.get("unit_median"):
+            sub["median"] = sub["unit_median"]
+            tflags.append("郊区 unit 中位价含公寓，联排合理价可能偏低（偏保守）")
+        else:
+            sub["median"] = sub["median"] * 0.75
+            tflags.append("无郊区联排中位价，按独立屋 75% 估（假设）")
+        if sub.get("unit_cagr10") is not None:
+            sub["cagr10"] = sub["unit_cagr10"]
+        elif sub.get("cagr10") is not None:
+            sub["cagr10"] = sub["cagr10"] - 1.5
+            tflags.append("联排增长按独立屋减 1.5 个百分点（假设）")
+        tflags.append("联排：须核实是否独立产权、是否有业主委员会费用")
+    rng = fair_range(sub["median"], land_sqm, n_comps, comps)
+    if price and comps and comps.get("n", 0) >= 2 and comps["low"] > price:
+        price, pnote = comps["low"], f"可比成交显示实际成交可能高于指导价：按可比成交区间下沿估（指导价 {_m(price)}）"
+    # 价格比 = 预计实际成交价 / 合理价格中值（不用指导价，避免把中介报低价误判为低估）
+    listing = dict(listing, ratio=round(price / rng["expected"], 2) if price else None)
     land = land_metrics(price, land_sqm, sub["median"]) if price else {"ppsqm": None}
     g, gnote = base_cagr(sub.get("cagr10"))
     hold = costs.annual_holding(price, site_value=land.get("land_value_range", (price * 0.7,))[0], lvr=0, rate_pct=0,
@@ -221,6 +247,13 @@ def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None
     st = stress(price, ret["total_cost"])
     rr = reward_risk(ret["scenarios"]["基准"][10]["net_nominal"], price, ret["total_cost"], sub.get("maxdd"))
     s, c, flags = subscores(listing, sub, rng, land, rr)
+    flags = tflags + flags
+    if comps and comps.get("n", 0) >= 2:
+        flags = [f for f in flags if f != "缺可比成交"]
+        c["price_value"] = 0.55 if comps["n"] >= 3 else 0.45
+    if extra and extra.get("parcel"):
+        flags = [f for f in flags if f != "地块形状/可用面积未核实"]
+        c["land_value"] = 0.65
     loan = None
     if finance and finance.get("lvr"):
         loan = loan_view(price, ret["total_cost"], annual_hold, ret["scenarios"]["基准"][10]["value"], finance["lvr"],
@@ -238,7 +271,8 @@ def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None
             "returns": ret, "stress": st, "reward_risk": rr, "subscores": {k: (round(v, 2) if v is not None else None) for k, v in s.items()},
             "score": r, "mid": round(sum(r["range"]) / 2, 1) if r.get("range") else None, "class": cls, "class_why": cls_why,
             "flags": flags, "suburb_median": sub["median"], "model_version": MODEL_VERSION, "loan": loan,
-            "fits_all_in": None if budget is None else ret["total_cost"] <= budget}
+            "fits_all_in": None if budget is None else ret["total_cost"] <= budget, "prop_type": prop_type,
+            "extra": extra or {}}
 
 
 def suburb_score(sub: dict, median_pct: float) -> dict:
@@ -268,7 +302,7 @@ def answer_six(analyses: list[dict], budget: float) -> dict:
     drop = sorted(over, key=lambda a: -(a["mid"] or 0))[:1]
     return {
         "最划算（综合分最高）": best(lambda a: a["mid"]),
-        "最可能被低估（指导价/模型预期最低）": best(lambda a: -a["ratio"] if a["ratio"] else None),
+        "最可能被低估（预计成交价/合理价最低）": best(lambda a: -a["ratio"] if a["ratio"] else None),
         "长期升值潜力最大（升值潜力分）": best(lambda a: a["subscores"]["growth_potential"]),
         "土地价值最好（土地性价比分）": best(lambda a: a["subscores"]["land_value"]),
         "收益/下行风险比最好": best(lambda a: a["reward_risk"]["ratio"]),
@@ -295,7 +329,7 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
          "所有“合理价格”都是模型区间，不是估值；所有预测都是情景，不是保证。",
          "",
          "净收益按现金买入计：已扣印花税和杂费、市政费、保险、维修、3% 出售成本和 3% 通胀；"
-         "**未计**租金收入或自住省下的租金（约每年 $3–4 万），也未计贷款利息。“指导价/预期”低于 0.8 时，"
+         "**未计**租金收入或自住省下的租金（约每年 $3–4 万），也未计贷款利息。“预计价/合理价”低于 0.8 时，"
          "往往说明有模型没看到的原因（房屋老旧、坡地、地役权、大地块弹性高估），要先查清原因。", ""]
     six = answer_six(analyses, budget)
     L += ["### 今日六问"]
@@ -309,10 +343,13 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
         if q.startswith("降价"):
             extra = f"；降到 {_m(a['fair']['high'])} 以下（模型区间上沿）再重点考虑"
         L.append(f"- **{q}**：{a['address']}（指导价 {a['guide_text']}，分数区间 {a['score']['range'][0]}–{a['score']['range'][1]}{extra}）")
-    L += ["", "> 六问只是模型筛选结果：可比成交不足、Section 32 和规划叠加层都未查，全部处于“待核实”状态，不是购买建议。", ""]
+    n_c = sum(1 for a in analyses if a["fair"].get("comps"))
+    n_g = sum(1 for a in analyses if (a.get("extra") or {}).get("zones"))
+    L += ["", f"> 六问只是模型筛选结果，不是购买建议。数据覆盖：{n_c}/{len(analyses)} 套有中介价格说明里的可比成交，"
+              f"{n_g}/{len(analyses)} 套已查政府规划、洪水、山火叠加层；产权（Section 32）和房屋结构都还没查。", ""]
     top = [a for a in rank(analyses) if eligible(a, budget)][:top_n]
     L += [f"### 前 {len(top)} 名候选", "",
-          "| # | 地址 | 类别 | 预算口径 | 预计购入价 | 总成本 | 模型合理区间 | 指导价/预期 | 土地 m² | $/m² 土地（郊区参考） | 10 年基准增值 | 10 年扣通胀净收益 | 跌 20% 亏损 | 收益/风险 | 分数区间 |",
+          "| # | 地址 | 类别 | 预算口径 | 预计购入价 | 总成本 | 模型合理区间 | 预计价/合理价 | 土地 m² | $/m² 土地（郊区参考） | 10 年基准增值 | 10 年扣通胀净收益 | 跌 20% 亏损 | 收益/风险 | 分数区间 |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for i, a in enumerate(top, 1):
         r10 = a["returns"]["scenarios"]["基准"][10]
@@ -347,11 +384,27 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
         L.append(f"   - 情景（基准年化 {a['cagr_base']}%）：5 年 {_m(sc5['基准'][5]['value'])}，10 年 {_m(sc5['基准'][10]['value'])}，20 年 {_m(sc5['基准'][20]['value'])}；"
                  f"悲观 10 年 {_m(sc5['悲观'][10]['value'])}，乐观 10 年 {_m(sc5['乐观'][10]['value'])}。")
         L.append(f"   - 关键风险：{DIM_LABEL[weak[0][0]] if weak else '—'}偏弱；{'、'.join(a['flags'])}；待核实：{'、'.join(a['score'].get('verify') or []) or '无'}；翻新预留 {_m(a['reno_cost'][0])}–{_m(a['reno_cost'][1])}（未验房）。")
+        ex = a.get("extra") or {}
+        bits = []
+        if ex.get("zones"):
+            bits.append("分区 " + "、".join(ex["zones"]))
+        if ex.get("parcel"):
+            p = ex["parcel"]
+            bits.append(f"政府地块 {p['area_sqm']} m²，约 {p['width_m']}×{p['depth_m']} 米")
+        if ex.get("schools"):
+            sch = ex["schools"]
+            bits.append(f"学区：小学 {'、'.join(sch.get('primary') or ['—'])}；初中 {'、'.join(sch.get('year7') or ['—'])}")
+        if ex.get("overlays") is not None:
+            bits.append("规划叠加层：" + ("、".join(ex["overlays"]) if ex["overlays"] else "无"))
+        if bits:
+            L.append("   - 政府数据：" + "；".join(bits) + "。")
+        if a["fair"].get("comps"):
+            L.append(f"   - 可比成交：{a['fair']['basis']}。")
         if sens and a["address"] in sens:
             s = sens[a["address"]]
             L.append(f"   - 权重敏感性：名次中位 {s['median_rank']}，80% 区间 {s['p10']}–{s['p90']}。")
     for cls, title in (("A", "A 类：优质成熟区中可能被低估"), ("B", "B 类：增长潜力区中土地性价比高")):
         xs = [a for a in rank(analyses) if a["class"] == cls and eligible(a, budget)]
         L += ["", f"### {title}（{len(xs)} 套）"]
-        L += [f"- {a['address']}：分数区间 {a['score']['range'][0]}–{a['score']['range'][1]}，指导价/预期 {a['ratio']}；{a['class_why']}" for a in xs[:5]] or ["- 今天没有符合条件的房源。"]
+        L += [f"- {a['address']}：分数区间 {a['score']['range'][0]}–{a['score']['range'][1]}，预计价/合理价 {a['ratio']}；{a['class_why']}" for a in xs[:5]] or ["- 今天没有符合条件的房源。"]
     return "\n".join(L)

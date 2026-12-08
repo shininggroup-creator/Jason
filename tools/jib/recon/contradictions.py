@@ -69,7 +69,7 @@ def update_ledger(case: dict) -> List[dict]:
 
 def resolve(case: dict, cx_id: str, resolution: str) -> dict:
     if not resolution.strip():
-        raise ValueError("resolution text required")
+        raise ValueError("必须写明解决依据")
     for c in case.get("contradictions", []):
         if c["id"] == cx_id:
             c["status"], c["resolution"] = "resolved", resolution

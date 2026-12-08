@@ -16,6 +16,7 @@ CLI: python3 -m tools.jib.core.incremental SRC_DIR STORE_DIR INDEX_DIR [--force]
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import datetime as _dt
 import json
 import os
@@ -123,12 +124,12 @@ def run_incremental(src_dir: str, store_dir: str, index_dir: str, version: str =
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Incremental import -> diff -> rebuild index (read-only).")
-    ap.add_argument("src")
-    ap.add_argument("store")
-    ap.add_argument("index_dir")
-    ap.add_argument("--version", default=DEFAULT_VERSION)
-    ap.add_argument("--force", action="store_true")
+    ap = argparse.ArgumentParser(description="增量导入 → 比对差异 → 重建索引（只读）。")
+    ap.add_argument("src", help="导出目录")
+    ap.add_argument("store", help="导入库目录")
+    ap.add_argument("index_dir", help="索引目录")
+    ap.add_argument("--version", default=DEFAULT_VERSION, help="索引版本")
+    ap.add_argument("--force", action="store_true", help="强制执行")
     args = ap.parse_args(argv)
     dump_json(run_incremental(args.src, args.store, args.index_dir, args.version, force=args.force))
     return 0

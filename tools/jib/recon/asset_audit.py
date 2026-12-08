@@ -10,12 +10,14 @@ Every relation produced here is THEORETICAL (text-derived) until tested.
 from __future__ import annotations
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import re
 from collections import Counter, defaultdict
 from typing import Dict, List
 
 from tools.jib.core.dedup import jaccard, ngrams, normalize_text
+from tools.jib.zh_cli import zh_json
 
 STAGES = [
     ("S1", "情报需求", r"情报需求|关键问题|决策者|问题界定|界定问题|情报问题|PIR|KIQ|requirement|问题拆解|问题树|需求分析|提问"),
@@ -278,11 +280,11 @@ def load_backup(path: str) -> Dict[str, dict]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--index", required=True)
-    ap.add_argument("--backup", required=True)
-    ap.add_argument("--votes", required=True)
-    ap.add_argument("--out-private", required=True)
-    ap.add_argument("--out-public")
+    ap.add_argument("--index", required=True, help="技能索引文件")
+    ap.add_argument("--backup", required=True, help="知识备份文件")
+    ap.add_argument("--votes", required=True, help="投票结果文件")
+    ap.add_argument("--out-private", required=True, help="私有输出目录")
+    ap.add_argument("--out-public", help="公开输出路径")
     a = ap.parse_args(argv)
     index = json.load(open(a.index, encoding="utf-8"))
     profiles = build_profiles(index, load_backup(a.backup), json.load(open(a.votes, encoding="utf-8")))
@@ -292,7 +294,7 @@ def main(argv=None) -> int:
               open(a.out_private, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=dict)
     if a.out_public:
         open(a.out_public, "w", encoding="utf-8").write(to_markdown(profiles, summ))
-    print(json.dumps(summ, ensure_ascii=False, default=dict))
+    print(zh_json(summ, ensure_ascii=False, default=dict))
     return 0
 
 

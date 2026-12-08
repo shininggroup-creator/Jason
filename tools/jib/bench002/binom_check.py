@@ -11,6 +11,7 @@ import sys
 from fractions import Fraction
 
 from tools.jib.bench002 import metrics
+from tools.jib.zh_cli import zh_json
 
 REVIEW = {(10, 8): {0.5: 0.055, 0.7: 0.383, 0.8: 0.678, 0.9: 0.930},
           (20, 16): {0.5: 0.006, 0.7: 0.238, 0.8: 0.630, 0.9: 0.957}}
@@ -46,4 +47,4 @@ def main(trials=200000):
 
 if __name__ == "__main__":
     out = main(int(sys.argv[1]) if len(sys.argv) > 1 else 200000)
-    print(json.dumps(out, ensure_ascii=False, indent=1))
+    print(zh_json(out, ensure_ascii=False, indent=1))

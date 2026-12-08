@@ -12,6 +12,7 @@ CLI: python3 -m tools.jib.date_validator file.md --cutoff 2026-12-07
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import calendar
 import datetime as dt
 import re
@@ -206,11 +207,11 @@ def check_text(text: str, cutoff: Optional[dt.date] = None, fy_start_month: int 
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Date / period checks for Markdown.")
-    ap.add_argument("files", nargs="+")
-    ap.add_argument("--cutoff", help="information cut-off date YYYY-MM-DD")
-    ap.add_argument("--fy-start-month", type=int, default=7, help="fiscal year start month (AU=7, US gov=10, CN=1)")
-    ap.add_argument("--list-dates", action="store_true", help="also list extracted dates")
+    ap = argparse.ArgumentParser(description="检查 Markdown 文档中的日期和期间。")
+    ap.add_argument("files", nargs="+", help="要检查的文件（可多个）")
+    ap.add_argument("--cutoff", help="信息截止日期，格式 YYYY-MM-DD")
+    ap.add_argument("--fy-start-month", type=int, default=7, help="财年起始月份（澳洲=7，美国政府=10，中国=1）")
+    ap.add_argument("--list-dates", action="store_true", help="同时列出提取到的所有日期")
     args = ap.parse_args(argv)
     cutoff = dt.date.fromisoformat(args.cutoff) if args.cutoff else None
     reps = []

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from tools.jib.zh_cli import zh_json
 
 COMMON = ["sealed", "keys.jsonl", "/grading", "/score", "Get_GetNote", "WebFetch", "WebSearch", "firecrawl",
           "normalized.jsonl", "scratchpad/b2", "scratchpad/b3", "scratchpad/bench", "p3/", "core002", "Agent"]
@@ -49,4 +50,4 @@ def audit_job(job, tdir):
 if __name__ == "__main__":
     jobs = json.load(open(sys.argv[1], encoding="utf-8"))
     res = [audit_job(j, sys.argv[2]) for j in jobs if j.get("agent")]
-    print(json.dumps(res, ensure_ascii=False))
+    print(zh_json(res, ensure_ascii=False))

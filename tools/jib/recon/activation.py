@@ -13,6 +13,7 @@ import json
 import os
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional
+from tools.jib.zh_cli import zh_json
 
 DEFAULT_CONFIG = os.path.join(os.path.dirname(__file__), "..", "..", "..", "config", "recon_skills_v1.json")
 
@@ -139,4 +140,4 @@ def render_context(act: Activation, card_texts: Dict[str, str]) -> str:
 
 if __name__ == "__main__":
     import sys
-    print(json.dumps(activate(sys.stdin.read()).to_dict(), ensure_ascii=False, indent=1))
+    print(zh_json(activate(sys.stdin.read()).to_dict(), ensure_ascii=False, indent=1))

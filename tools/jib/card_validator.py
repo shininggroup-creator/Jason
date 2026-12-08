@@ -20,6 +20,7 @@ CLI: python3 -m tools.jib.card_validator card.md [card2.md ...] [--ids ids.txt] 
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import re
 import sys
 from typing import Dict, Iterable, List, Optional, Set
@@ -265,10 +266,10 @@ def validate_card(text: str, known: Optional[Set[str]] = None, title: str = "",
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Validate skill cards (V2 / legacy V1).")
-    ap.add_argument("files", nargs="+")
-    ap.add_argument("--ids", help="file containing the known SK ids (any text with SK-xxx tokens)")
-    ap.add_argument("--title", default="", help="card title (legacy cards keep the title outside the body)")
+    ap = argparse.ArgumentParser(description="校验技能卡（V2 格式 / 旧版 V1 格式）。")
+    ap.add_argument("files", nargs="+", help="要检查的文件（可多个）")
+    ap.add_argument("--ids", help="已知 SK 编号清单文件（任意文本，含 SK-xxx 即可）")
+    ap.add_argument("--title", default="", help="卡片标题（旧版卡的标题不在正文里）")
     args = ap.parse_args(argv)
     known = load_ids(args.ids) if args.ids else None
     out = []

@@ -11,6 +11,7 @@ import statistics
 from collections import defaultdict
 
 from tools.jib.bench002 import metrics
+from tools.jib.zh_cli import zh_json
 
 
 def load(p):
@@ -83,4 +84,4 @@ def main(d):
 
 
 if __name__ == "__main__":
-    print(json.dumps(main(os.environ["BENCH002_DIR"]), ensure_ascii=False, indent=1))
+    print(zh_json(main(os.environ["BENCH002_DIR"]), ensure_ascii=False, indent=1))

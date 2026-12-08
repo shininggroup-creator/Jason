@@ -12,6 +12,7 @@ CLI:
   python -m tools.jib.recon.pipeline analyze --items I.json --keys K.json --answers DIR --activations DIR/activations.json --out S.json
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import glob
 import hashlib
 import json
@@ -19,6 +20,7 @@ import os
 from typing import Dict, List
 
 from . import activation, scoring
+from tools.jib.zh_cli import zh_json
 
 ANSWER_RULES = """作答规则：
 1. 只根据本文件的材料作答，不上网，不读取其他文件。
@@ -144,23 +146,23 @@ def analyze(items, keys, answers, acts) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("prepare")
-    p.add_argument("--items", required=True)
-    p.add_argument("--cards", required=True)
-    p.add_argument("--groups", default="A,R,F")
-    p.add_argument("--per-packet", type=int, default=7)
-    p.add_argument("--out", required=True)
-    a = sub.add_parser("analyze")
-    a.add_argument("--items", required=True)
-    a.add_argument("--keys", required=True)
-    a.add_argument("--packets", required=True, help="prepare output dir (manifest.json, activations.json, answers/)")
-    a.add_argument("--usage", help="json {packet: {tokens, tool_calls, seconds}}")
-    a.add_argument("--out", required=True)
+    p = sub.add_parser("prepare", help="准备作答包")
+    p.add_argument("--items", required=True, help="题库文件")
+    p.add_argument("--cards", required=True, help="技能卡文件")
+    p.add_argument("--groups", default="A,R,F", help="分组（逗号分隔）")
+    p.add_argument("--per-packet", type=int, default=7, help="每个作答包的题数")
+    p.add_argument("--out", required=True, help="输出路径")
+    a = sub.add_parser("analyze", help="评分与统计分析")
+    a.add_argument("--items", required=True, help="题库文件")
+    a.add_argument("--keys", required=True, help="答案键文件")
+    a.add_argument("--packets", required=True, help="准备输出目录（manifest.json、activations.json、answers/）")
+    a.add_argument("--usage", help="JSON：{作答包: {tokens, tool_calls, seconds}}")
+    a.add_argument("--out", required=True, help="输出路径")
     args = ap.parse_args()
     items = json.load(open(args.items, encoding="utf-8"))
     if args.cmd == "prepare":
         r = prepare(items, args.cards, args.groups.split(","), args.per_packet, args.out)
-        print(json.dumps([{k: m[k] for k in ("packet", "chars")} for m in r["packets"]], ensure_ascii=False))
+        print(zh_json([{k: m[k] for k in ("packet", "chars")} for m in r["packets"]], ensure_ascii=False))
     else:
         keys = json.load(open(args.keys, encoding="utf-8"))
         man = json.load(open(os.path.join(args.packets, "manifest.json")))
@@ -169,7 +171,7 @@ def main():
         ans = collect(os.path.join(args.packets, "answers"), man, usage)
         res = analyze(items, keys, ans, acts)
         json.dump(res, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        print(json.dumps({g: round(v["accuracy"], 4) for g, v in res["by_group"].items()}))
+        print(zh_json({g: round(v["accuracy"], 4) for g, v in res["by_group"].items()}))
 
 
 if __name__ == "__main__":

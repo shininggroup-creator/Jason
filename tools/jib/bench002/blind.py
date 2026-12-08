@@ -65,7 +65,7 @@ def unseal(path: str, expected_sha256: str) -> Dict[str, dict]:
     raw = open(path, "rb").read()
     got = hashlib.sha256(raw).hexdigest()
     if got != expected_sha256:
-        raise ValueError("sealed mapping hash mismatch: %s != %s" % (got, expected_sha256))
+        raise ValueError("封存映射的哈希不一致：%s != %s" % (got, expected_sha256))
     return json.loads(raw)
 
 

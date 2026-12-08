@@ -9,9 +9,11 @@ python3 -m tools.jib.recon.cli req case.json [--out plan.md]   # requirement dec
 from __future__ import annotations
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import sys
 
+from tools.jib.zh_cli import zh_json
 from tools.jib.recon import contradictions, report, requirements, review, source_map
 
 
@@ -25,33 +27,51 @@ def _save(p, case):
         json.dump(case, f, ensure_ascii=False, indent=1)
 
 
+def _check_text(res: dict) -> str:
+    L = [f"待修正事项：{len(res['corrections'])} 条"]
+    for t, n in res["summary"].items():
+        L.append(f"  - {t}：{n}")
+    for c in res["corrections"]:
+        L.append(f"[{c['type']}] {c['target']}：{c['fix']}" + (f"（{c['detail']}）" if c.get("detail") else ""))
+    st = res.get("stop") or {}
+    if st:
+        L.append(f"过程回放：共 {st.get('steps', 0)} 步，应停在第 {st.get('stop_at') or '—'} 步，原因：{st.get('reason') or '—'}")
+    if res["duplicate_sources"]:
+        L.append(f"不独立的来源对：{len(res['duplicate_sources'])} 对")
+        for d in res["duplicate_sources"]:
+            L.append(f"  - {d['a']} 与 {d['b']}：{d['reason']}")
+    return "\n".join(L) + "\n"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="recon")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("check")
-    c.add_argument("case")
-    c.add_argument("--write", action="store_true", help="save assigned ids / ledger back to the case file")
-    r = sub.add_parser("report")
-    r.add_argument("case")
-    r.add_argument("--out")
-    s = sub.add_parser("resolve")
-    s.add_argument("case")
-    s.add_argument("cx")
-    s.add_argument("text")
-    q = sub.add_parser("req")
-    q.add_argument("case")
-    q.add_argument("--out")
-    m = sub.add_parser("sources")
-    m.add_argument("case")
+    c = sub.add_parser("check", help="登记编号并运行全部检查")
+    c.add_argument("case", help="案件文件（JSON）")
+    c.add_argument("--write", action="store_true", help="把分配的编号和矛盾台账写回案件文件")
+    c.add_argument("--json", action="store_true", help="以 JSON 输出（供程序读取）")
+    r = sub.add_parser("report", help="生成中文情报报告")
+    r.add_argument("case", help="案件文件（JSON）")
+    r.add_argument("--out", help="输出路径")
+    s = sub.add_parser("resolve", help="解决一条矛盾并写明依据")
+    s.add_argument("case", help="案件文件（JSON）")
+    s.add_argument("cx", help="矛盾编号（CX-xxxxxx）")
+    s.add_argument("text", help="解决依据")
+    q = sub.add_parser("req", help="检查情报需求计划并给出收集顺序")
+    q.add_argument("case", help="案件文件（JSON）")
+    q.add_argument("--out", help="输出路径")
+    m = sub.add_parser("sources", help="来源地图：为每个子问题推荐渠道并检查")
+    m.add_argument("case", help="案件文件（JSON）")
     a = ap.parse_args(argv)
     case = _load(a.case)
     if a.cmd == "check":
         res = review.run_all(case)
         if a.write:
             _save(a.case, case)
-        json.dump({k: res[k] for k in ("summary", "corrections", "stop", "duplicate_sources")},
-                  sys.stdout, ensure_ascii=False, indent=1)
-        print()
+        if a.json:
+            print(zh_json({k: res[k] for k in ("summary", "corrections", "stop", "duplicate_sources")}, indent=1))
+        else:
+            sys.stdout.write(_check_text(res))
         return 1 if res["corrections"] else 0
     if a.cmd == "sources":
         req = case.get("requirement", case)
@@ -75,7 +95,7 @@ def main(argv=None) -> int:
     review.run_all(case)
     contradictions.resolve(case, a.cx, a.text)
     _save(a.case, case)
-    print(f"{a.cx} resolved")
+    print(f"矛盾 {a.cx} 已标记为已解决")
     return 0
 
 

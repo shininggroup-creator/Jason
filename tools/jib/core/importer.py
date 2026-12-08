@@ -29,6 +29,7 @@ CLI: python3 -m tools.jib.core.importer SRC_DIR STORE_DIR [--topic-map map.json]
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import csv
 import datetime as _dt
 import io
@@ -512,11 +513,11 @@ def load_last_report(store_dir: str) -> Optional[dict]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Offline import of exported notes (read-only raw store).")
-    ap.add_argument("src")
-    ap.add_argument("store")
-    ap.add_argument("--topic-map", help="JSON file mapping export directory names to topic ids")
-    ap.add_argument("--summary-only", action="store_true")
+    ap = argparse.ArgumentParser(description="离线导入导出的笔记（原始库只读）。")
+    ap.add_argument("src", help="导出目录")
+    ap.add_argument("store", help="导入库目录")
+    ap.add_argument("--topic-map", help="JSON 文件：导出目录名到知识库 ID 的对应表")
+    ap.add_argument("--summary-only", action="store_true", help="只输出汇总")
     args = ap.parse_args(argv)
     tmap = _load_json(args.topic_map, {}) if args.topic_map else {}
     rep = import_dir(args.src, args.store, tmap)

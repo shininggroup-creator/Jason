@@ -213,7 +213,7 @@ class TestBudgetReview(unittest.TestCase):
             r = subprocess.run([sys.executable, "-m", "tools.jib.recon.cli", "check", p, "--write"],
                                cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(r.returncode, 1, r.stderr)
-            self.assertIn("corrections", json.loads(r.stdout))
+            self.assertIn("待修正事项", r.stdout)
             saved = json.load(open(p))
             cx = saved["contradictions"][0]["id"]
             r = subprocess.run([sys.executable, "-m", "tools.jib.recon.cli", "resolve", p, cx, "核实原始声明"],

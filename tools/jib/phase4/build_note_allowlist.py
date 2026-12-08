@@ -10,11 +10,13 @@ A note is allowlisted only if it lives in a formal_whitelist topic AND
 Candidate / unknown-status cards never enter the list. Output is private (chmod 600): never commit it.
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import os
 from collections import Counter
 
 from tools.jib.core.config import load_config, normalize_review, review_rank
+from tools.jib.zh_cli import zh_json
 
 
 def build(backup, index, cfg, include_sources=False):
@@ -42,17 +44,17 @@ def build(backup, index, cfg, include_sources=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backup", required=True)
-    ap.add_argument("--index", required=True)
-    ap.add_argument("--config")
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--include-sources", action="store_true")
+    ap.add_argument("--backup", required=True, help="知识备份文件")
+    ap.add_argument("--index", required=True, help="技能索引文件")
+    ap.add_argument("--config", help="配置文件")
+    ap.add_argument("--out", required=True, help="输出路径")
+    ap.add_argument("--include-sources", action="store_true", help="同时输出来源明细")
     ns = ap.parse_args()
     res = build(ns.backup, ns.index, load_config(ns.config), ns.include_sources)
     with open(ns.out, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False)
     os.chmod(ns.out, 0o600)
-    print(json.dumps({"review_floor": res["review_floor"], "allowed": len(res["note_ids"]), "stats": res["stats"]}, ensure_ascii=False))
+    print(zh_json({"review_floor": res["review_floor"], "allowed": len(res["note_ids"]), "stats": res["stats"]}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

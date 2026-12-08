@@ -21,7 +21,7 @@ class BudgetExceeded(AdapterError):
 
 def vendor_of(provider: str) -> str:
     if provider not in VENDOR:
-        raise AdapterError("unknown_provider:%s" % provider)
+        raise AdapterError("未知的模型提供方（unknown_provider）：%s" % provider)
     return VENDOR[provider]
 
 
@@ -102,5 +102,5 @@ class Budget:
 def call(caller: Callable, provider: str, model: str, prompt: str, system: str, max_tokens: int) -> dict:
     r = caller(provider, prompt, model=model, max_tokens=max_tokens, system=system)
     if not r or not r.get("ok"):
-        raise AdapterError("provider_call_failed:%s" % (r or {}).get("error", "no_response")[:200])
+        raise AdapterError("模型调用失败（provider_call_failed）：%s" % (r or {}).get("error", "no_response")[:200])
     return r

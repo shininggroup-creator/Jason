@@ -35,6 +35,7 @@ CLI: python3 -m tools.jib.core.bench_engine hash FILE
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import datetime as _dt
 import json
 import os
@@ -375,12 +376,12 @@ class BenchEngine:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Bench engine utilities (no answering from CLI).")
+    ap = argparse.ArgumentParser(description="测评引擎工具（命令行不负责作答）。")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    h = sub.add_parser("hash")
-    h.add_argument("file")
-    v = sub.add_parser("verify")
-    v.add_argument("config", nargs="?")
+    h = sub.add_parser("hash", help="计算文件哈希")
+    h.add_argument("file", help="文件")
+    v = sub.add_parser("verify", help="复核")
+    v.add_argument("config", nargs="?", help="配置文件")
     args = ap.parse_args(argv)
     if args.cmd == "hash":
         print(sha256_file(args.file))

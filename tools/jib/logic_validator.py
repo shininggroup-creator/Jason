@@ -15,6 +15,7 @@ CLI: python3 -m tools.jib.logic_validator file.md
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import re
 import sys
 from typing import List, Tuple
@@ -128,8 +129,8 @@ def validate_text(text: str) -> List[Issue]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Heuristic logic checks for Markdown.")
-    ap.add_argument("files", nargs="+")
+    ap = argparse.ArgumentParser(description="对 Markdown 文档做启发式逻辑检查。")
+    ap.add_argument("files", nargs="+", help="要检查的文件（可多个）")
     args = ap.parse_args(argv)
     reps = [issues_report(p, validate_text(read_text(p))) for p in args.files]
     dump_json(reps[0] if len(reps) == 1 else reps)

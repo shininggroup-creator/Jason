@@ -6,6 +6,7 @@ EXAM_DIR=<dir> python3 -m tools.jib.exam001.score grade --cap 3.0 [--dry-run]
 EXAM_DIR=<dir> python3 -m tools.jib.exam001.score report
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ from collections import defaultdict
 from tools.jib.bench002.adapters.common import Budget
 from tools.jib.bench002.adapters.rater import AskAdjudicator, AskRater
 from tools.jib.bench002.score_objective import score_item
+from tools.jib.zh_cli import zh_json
 
 SUBJECTS = ["LOG", "BIZ", "INF", "RSK", "INN"]
 # 2026-12-08 availability check: Gemini/OpenAI/Kimi/Grok/MiniMax out of credit, Ark/BytePlus keys invalid or
@@ -103,7 +105,7 @@ def anonymize():
     with open(D("sealed", "MAPPING.json"), "w", encoding="utf-8") as f:
         json.dump(mapping, f)
     os.chmod(D("sealed", "MAPPING.json"), 0o600)
-    print(json.dumps({"answers": len(rows), "missing": sum(r["missing"] for r in rows),
+    print(zh_json({"answers": len(rows), "missing": sum(r["missing"] for r in rows),
                       "mapping_sha256": sha(D("sealed", "MAPPING.json"))}))
 
 
@@ -128,7 +130,7 @@ def grade(cap, dry):
     adj = AskAdjudicator(ADJ[0], ADJ[1], ADJ[2], "heterogeneous", "claude", budget, max_tokens=1024)
     todo = [r for r in rows if r["anon_id"] not in done]
     if dry:
-        print(json.dumps({"todo": len(todo), "graders": [g[0] for g in GRADERS], "budget_left": round(budget.cap, 4)}))
+        print(zh_json({"todo": len(todo), "graders": [g[0] for g in GRADERS], "budget_left": round(budget.cap, 4)}))
         return
     with open(out_p, "a", encoding="utf-8") as f:
         for r in todo:
@@ -155,7 +157,7 @@ def grade(cap, dry):
             f.flush()
             with open(D("grading", "spent.json"), "w") as s:
                 json.dump(spent0 + budget.spent, s)
-    print(json.dumps({"graded": len(todo), "spent_usd_upper_bound": round(spent0 + budget.spent, 4), "calls": budget.calls}))
+    print(zh_json({"graded": len(todo), "spent_usd_upper_bound": round(spent0 + budget.spent, 4), "calls": budget.calls}))
 
 
 def regrade(cap, max_tokens=4000):
@@ -199,7 +201,7 @@ def regrade(cap, max_tokens=4000):
         wjl(D("grading", "grades.jsonl"), recs)
         with open(D("grading", "spent.json"), "w") as s:
             json.dump(spent0 + budget.spent, s)
-    print(json.dumps({"regraded": n, "spent_usd_upper_bound": round(spent0 + budget.spent, 4)}))
+    print(zh_json({"regraded": n, "spent_usd_upper_bound": round(spent0 + budget.spent, 4)}))
 
 
 def final_hits(rec, aid):
@@ -249,7 +251,7 @@ def report():
     summ = summarize(res, keys, agree)
     with open(D("score", "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summ, f, ensure_ascii=False, indent=1)
-    print(json.dumps(summ, ensure_ascii=False, indent=1))
+    print(zh_json(summ, ensure_ascii=False, indent=1))
 
 
 def summarize(res, keys, agree):
@@ -307,9 +309,9 @@ def sign_test(diffs):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["anonymize", "grade", "regrade", "report"])
-    ap.add_argument("--cap", type=float, default=0.0)
-    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("cmd", choices=["anonymize", "grade", "regrade", "report"], help="子命令")
+    ap.add_argument("--cap", type=float, default=0.0, help="预算上限（美元）")
+    ap.add_argument("--dry-run", action="store_true", help="只演练，不真正调用")
     ns = ap.parse_args()
     {"anonymize": anonymize, "grade": lambda: grade(ns.cap, ns.dry_run),
      "regrade": lambda: regrade(ns.cap), "report": report}[ns.cmd]()

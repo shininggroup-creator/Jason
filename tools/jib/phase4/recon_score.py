@@ -11,6 +11,7 @@ Per answer:
 Aggregated by condition (G0 no cards .. G4 full reconnaissance library) and by risk type.
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import re
 from collections import defaultdict
@@ -58,9 +59,9 @@ def aggregate(rows):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--keys", required=True)
-    ap.add_argument("--jobs", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--keys", required=True, help="答案键文件")
+    ap.add_argument("--jobs", required=True, help="作答任务文件")
+    ap.add_argument("--out", required=True, help="输出路径")
     ns = ap.parse_args()
     keys = {json.loads(l)["cid"]: json.loads(l) for l in open(ns.keys, encoding="utf-8")}
     rows, missing = [], []
@@ -88,8 +89,8 @@ def main():
     json.dump(out, open(ns.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for g, a in out["by_group"].items():
         print(g, json.dumps(a, ensure_ascii=False))
-    print("wrong:", out["wrong"])
-    print("missing:", missing)
+    print("答错：", out["wrong"])
+    print("缺答：", missing)
 
 
 if __name__ == "__main__":

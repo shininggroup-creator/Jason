@@ -20,6 +20,7 @@ CLI: python3 -m tools.jib.core.unified_index STORE_DIR OUT_DIR [--version v1.0]
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import csv
 import datetime as _dt
 import json
@@ -301,12 +302,12 @@ def build_from_store(store_dir: str, version: str = DEFAULT_VERSION, **kw) -> di
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Build the unified skill index from an import store.")
-    ap.add_argument("store")
-    ap.add_argument("out")
-    ap.add_argument("--version", default=DEFAULT_VERSION)
-    ap.add_argument("--near-threshold", type=float, default=0.8)
-    ap.add_argument("--ngram", type=int, default=3)
+    ap = argparse.ArgumentParser(description="从导入库生成统一技能索引。")
+    ap.add_argument("store", help="导入库目录")
+    ap.add_argument("out", help="输出路径")
+    ap.add_argument("--version", default=DEFAULT_VERSION, help="索引版本")
+    ap.add_argument("--near-threshold", type=float, default=0.8, help="近似重复阈值")
+    ap.add_argument("--ngram", type=int, default=3, help="n-gram 长度")
     args = ap.parse_args(argv)
     idx = build_from_store(args.store, args.version, near_threshold=args.near_threshold, ngram=args.ngram)
     write_index(idx, args.out)

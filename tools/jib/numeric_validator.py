@@ -18,6 +18,7 @@ CLI: python3 -m tools.jib.numeric_validator file.md [--tol-pct 0.5] [--tol-rel 0
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import re
 import sys
 from dataclasses import dataclass
@@ -459,14 +460,14 @@ def list_quantities(text: str) -> List[dict]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Check numeric statements in Markdown (zh/en).")
-    ap.add_argument("files", nargs="+")
-    ap.add_argument("--tol-pct", type=float, default=0.5, help="tolerance for rates, percentage points")
-    ap.add_argument("--tol-rel", type=float, default=0.01, help="relative tolerance for amounts")
-    ap.add_argument("--tol-sum", type=float, default=1.0, help="tolerance for percent sums")
-    ap.add_argument("--tol-bp", type=float, default=2.0, help="tolerance for basis points")
-    ap.add_argument("--normalize", action="store_true", help="also list all normalised quantities")
-    ap.add_argument("--fail-on-error", action="store_true", help="exit 1 if any error-level issue")
+    ap = argparse.ArgumentParser(description="检查 Markdown 文档中的数字表述（中英文）。")
+    ap.add_argument("files", nargs="+", help="要检查的文件（可多个）")
+    ap.add_argument("--tol-pct", type=float, default=0.5, help="比率容差（百分点）")
+    ap.add_argument("--tol-rel", type=float, default=0.01, help="金额相对容差")
+    ap.add_argument("--tol-sum", type=float, default=1.0, help="百分比合计容差")
+    ap.add_argument("--tol-bp", type=float, default=2.0, help="基点容差")
+    ap.add_argument("--normalize", action="store_true", help="同时列出所有规范化后的数量")
+    ap.add_argument("--fail-on-error", action="store_true", help="有错误级问题时返回 1")
     args = ap.parse_args(argv)
     cfg = Config(args.tol_pct, args.tol_rel, args.tol_sum, args.tol_bp)
     reports = []

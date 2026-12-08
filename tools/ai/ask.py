@@ -14,6 +14,13 @@
 花钱规则：每次调用都按 token 计费，批量或长文本调用前须 Jason 确认预算（AGENTS.md 第 8 条）。
 """
 import argparse
+import os
+import sys as _sys
+
+# 以脚本方式运行（python3 tools/ai/ask.py）时，把仓库根目录加入路径，以便使用中文提示模块
+_sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import tools.jib.zh_cli  # noqa: E402,F401  argparse 提示改为中文
+from tools.jib.zh_cli import zh_json  # noqa: E402
 import json
 import os
 import sys
@@ -94,10 +101,10 @@ def main():
     p = argparse.ArgumentParser(description="Jason AI 团队统一调用")
     p.add_argument("targets", help="list | all | 名称，逗号分隔：" + ",".join(TEAM_ORDER))
     p.add_argument("prompt", nargs="?", default=None, help="问题；'-' 表示从标准输入读")
-    p.add_argument("--model")
-    p.add_argument("--max-tokens", type=int, default=1024)
-    p.add_argument("--system")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--model", help="指定模型（只能和单个 AI 一起用）")
+    p.add_argument("--max-tokens", type=int, default=1024, help="回答的最大 token 数")
+    p.add_argument("--system", help="系统提示词")
+    p.add_argument("--json", action="store_true", help="以 JSON 输出")
     a = p.parse_args()
 
     if a.targets == "list":
@@ -115,13 +122,13 @@ def main():
     with ThreadPoolExecutor(max_workers=len(names)) as ex:
         results = list(ex.map(lambda n: ask(n, prompt, a.model, a.max_tokens, a.system), names))
     if a.json:
-        print(json.dumps(results, ensure_ascii=False, indent=2))
+        print(zh_json(results, ensure_ascii=False, indent=2))
         return
     for r in results:
         head = f"===== {r['name']} ({r.get('model', '')}) "
         if r["ok"]:
             u = r.get("usage") or {}
-            print(f"{head}{r['seconds']}s tokens={u.get('total_tokens', '?')}\n{r['answer']}\n")
+            print(f"{head}耗时 {r['seconds']} 秒，tokens {u.get('total_tokens', '?')}\n{r['answer']}\n")
             if r.get("citations"):
                 print("引用：", *r["citations"][:8], sep="\n  ")
         else:

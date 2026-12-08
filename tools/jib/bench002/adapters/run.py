@@ -9,6 +9,7 @@ tier}], adjudicator {...}?, rater_budget {cap_usd, price_in_per_1k, price_out_pe
 references_dir?, retrieval {backup_path, topic_id}?, retrieval_limit?, out_dir.
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import sys
 
@@ -20,6 +21,7 @@ from .answerer import AskAnswerer, build_prompt
 from .common import AdapterError, Budget
 from .rater import AskAdjudicator, AskRater
 from .retrieval import DirReferenceProvider, LocalRetriever, load_skills
+from tools.jib.zh_cli import zh_json
 
 
 def build(conf: dict, caller=None):
@@ -76,28 +78,28 @@ def estimate(cfg: RunConfig, builder: ContextBuilder, n_raters: int, rater_max_o
 
 def main(argv=None, caller=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", required=True)
-    ap.add_argument("--execute", action="store_true", help="really call providers (default: dry-run)")
-    ap.add_argument("--confirm-budget", type=float, default=None, help="USD approved by Jason for this run")
+    ap.add_argument("--config", required=True, help="配置文件")
+    ap.add_argument("--execute", action="store_true", help="真正调用各家模型（默认只演练、不调用）")
+    ap.add_argument("--confirm-budget", type=float, default=None, help="Jason 批准的本次预算（美元）")
     ns = ap.parse_args(argv)
     with open(ns.config, encoding="utf-8") as f:
         conf = json.load(f)
     cfg, answerer, builder, raters, adj, budget = build(conf, caller)
     est = estimate(cfg, builder, len(raters), max((r.max_tokens for r in raters), default=0), budget)
-    print(json.dumps({"mode": "execute" if ns.execute else "dry_run", "estimate": est}, ensure_ascii=False, indent=1))
+    print(zh_json({"mode": "execute" if ns.execute else "dry_run", "estimate": est}, ensure_ascii=False, indent=1))
     if not ns.execute:
         return 0
     if ns.confirm_budget is None:
-        raise AdapterError("execute_requires_confirm_budget")
+        raise AdapterError("真正执行前必须用 --confirm-budget 写明 Jason 批准的预算（execute_requires_confirm_budget）")
     cap = cfg.cost_cap_usd + budget.cap
     if ns.confirm_budget > cap + 1e-12:
-        raise AdapterError("confirm_budget_above_config_cap")
+        raise AdapterError("批准预算超过配置上限（confirm_budget_above_config_cap）")
     if est["total_usd_est"] > ns.confirm_budget + 1e-12:
-        raise AdapterError("estimate_exceeds_confirmed_budget: %.4f > %.4f" % (est["total_usd_est"], ns.confirm_budget))
+        raise AdapterError("估算费用超过批准预算（estimate_exceeds_confirmed_budget）：%.4f > %.4f" % (est["total_usd_est"], ns.confirm_budget))
     rec = Bench002Engine(cfg, answerer, builder, raters, adj).run(conf["out_dir"])
     rec_s = {"status": rec["status"], "rater_spent_usd": round(budget.spent, 4), "rater_calls": budget.calls,
              "refused_references": len(getattr(builder.references, "refused", []) or [])}
-    print(json.dumps(rec_s, ensure_ascii=False))
+    print(zh_json(rec_s, ensure_ascii=False))
     return 0
 
 

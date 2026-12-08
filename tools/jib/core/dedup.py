@@ -16,7 +16,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Sequence, Set, Tuple
 
 _PUNCT_MAP = str.maketrans({
     "，": ",", "。": ".", "；": ";", "：": ":", "！": "!", "？": "?", "、": ",",

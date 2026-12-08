@@ -1,0 +1,4 @@
+{"notes": [
+  {"id": "N-FAKE-501", "title": "虚构资料笔记一", "content": "这是一条虚构的资料笔记，讨论示例市场的定价方法。", "topics": [{"id": "KB_FORMAL_FAKE", "name": "虚构正式库"}], "updated_at": "2026-12-02"},
+  {"id": "N-FAKE-502", "title": "虚构资料笔记二", "content": "这是一条虚构的资料笔记，讨论示例市场的定价方法！", "topic_id": "KB_QUARANTINE_FAKE", "updated_at": "2026-12-02"}
+]}

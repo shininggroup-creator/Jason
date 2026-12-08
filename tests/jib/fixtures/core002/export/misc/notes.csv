@@ -1,0 +1,3 @@
+note_id,title,content,topics,updated_at
+N-FAKE-601,虚构 CSV 笔记,CSV 导入的虚构正文。,KB_FORMAL_FAKE,2026-12-03
+N-FAKE-602,无归属笔记,没有知识库归属的虚构正文。,,2026-12-03

@@ -1,0 +1,11 @@
+{
+  "formal_whitelist": ["KB_FORMAL_FAKE", "KB_FORMAL_FAKE_2"],
+  "quarantine": ["KB_QUARANTINE_FAKE"],
+  "test": ["KB_TEST_FAKE"],
+  "review_floor": "second_reviewed",
+  "below_floor_policy": "reject",
+  "validation_token_sha256": "e280ea228a6aa426403058ac7c0a040d02533146d316e710508e3a3636d18784",
+  "allow_authorized_flag": false,
+  "audit_log": null,
+  "audit_salt": "fixture-salt"
+}

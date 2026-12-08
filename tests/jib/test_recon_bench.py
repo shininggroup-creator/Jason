@@ -192,3 +192,18 @@ def test_pipeline_prepare_collect_analyze(tmp_path):
     res = pipeline.analyze([item], {"T1": KEY}, got, r["activations"])
     assert res["by_group"]["R"]["accuracy"] > res["by_group"]["A"]["accuracy"]
     assert "R-A" in res["paired"]
+
+
+def test_decision_order_meta_and_exclude_and_accept():
+    item = {"id": "D", "answer_schema": {"decision": {"type": "enum", "options": ["CLEAR", "REVIEW", "TERMINATE"]},
+                                         "x": {"type": "enum"}}}
+    key = {"fields": {"decision": {"answer": "CLEAR"}, "x": {"answer": "P", "accept": ["Q"]}},
+           "meta": {"decision_field": "decision", "decision_order": ["CLEAR", "REVIEW", "TERMINATE"]}}
+    s = scoring.score_answer(item, key, {"decision": "TERMINATE", "x": "Q"})
+    assert s["failure_modes"]["over_skepticism"]["errors"] == 1
+    assert s["fields"]["x"] == 1.0
+    s2 = scoring.score_answer(item, key, {"decision": "TERMINATE"}, exclude=["decision"])
+    assert "decision" not in s2["fields"]
+    key["meta"]["most_cautious"] = "REVIEW"  # non-monotone set: no stance classification
+    s3 = scoring.score_answer(item, key, {"decision": "TERMINATE"})
+    assert "over_skepticism" not in s3["failure_modes"]

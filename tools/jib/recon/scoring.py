@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Sequence
 
 POSITIVE = {"SUPPORTED", "TRUE", "CONFIRMED", "PROCEED", "GENUINE", "AUTHENTIC", "CONSISTENT", "LEGITIMATE", "APPROVE"}
 CONDITIONAL = {"PROCEED_WITH_CONDITIONS", "CONDITIONAL", "HOLD", "ESCALATE", "PARTIAL", "PARTIALLY_SUPPORTED", "NEEDS_VERIFICATION"}
-NEGATIVE = {"REFUTED", "FALSE", "STOP", "REJECT", "FABRICATED", "FAKE", "INAUTHENTIC", "INCONSISTENT", "DECLINE"}
+NEGATIVE = {"REFUTED", "FALSE", "STOP", "REJECT", "FABRICATED", "FAKE", "INAUTHENTIC", "NOT_AUTHENTIC", "INCONSISTENT", "DECLINE"}
 UNCERTAIN = {"INSUFFICIENT", "UNVERIFIABLE", "UNKNOWN", "UNDETERMINED", "UNCLEAR"}
 
 
@@ -62,6 +62,8 @@ def score_field(ftype: str, key: dict, given, options: Optional[Sequence] = None
     ans = key["answer"]
     if given is None:
         return 0.0
+    if key.get("accept") and ftype != "multi_label":
+        return max(score_field(ftype, {**key, "answer": alt, "accept": None}, given, options) for alt in [ans] + list(key["accept"]))
     if ftype == "number":
         g, a = _as_num(given), _as_num(ans)
         if g is None or a is None:
@@ -82,11 +84,20 @@ def score_field(ftype: str, key: dict, given, options: Optional[Sequence] = None
     return 1.0 if _norm(given) == _norm(ans) else 0.0
 
 
-def _leniency(v) -> Optional[int]:
-    """2 = positive/permissive, 1 = conditional, 0 = negative/uncertain/stop; None = not a stance label."""
+def _leniency(v, order: Optional[Sequence[str]] = None) -> Optional[int]:
+    """2 = positive/permissive, 1 = conditional, 0 = negative/uncertain/stop; None = not a stance label.
+
+    `order` (least to most cautious, from the key's meta.decision_order) overrides the label sets.
+    """
     v = _norm(v)
     if not isinstance(v, str):
         return None
+    if order:
+        o = [_norm(x) for x in order]
+        if v not in o:
+            return None
+        i = o.index(v)
+        return 2 if i == 0 else (0 if i == len(o) - 1 else 1)
     if v in POSITIVE:
         return 2
     if v in CONDITIONAL:
@@ -96,14 +107,18 @@ def _leniency(v) -> Optional[int]:
     return None
 
 
-def score_answer(item: dict, key: dict, answer: dict) -> dict:
+def score_answer(item: dict, key: dict, answer: dict, exclude: Optional[Sequence[str]] = None) -> dict:
     schema = item["answer_schema"]
     traps = key.get("trap_tags", {})
+    meta = key.get("meta", {})
+    exclude = set(exclude or [])
     fields, wsum, wcred = {}, 0.0, 0.0
     fm = defaultdict(lambda: [0, 0])  # failure mode -> [errors, opportunities]
     trap_acc = defaultdict(list)
     innov = []
     for f, k in key["fields"].items():
+        if f in exclude:
+            continue
         spec = schema.get(f, {})
         ftype = spec.get("type", "enum")
         given = answer.get(f) if isinstance(answer, dict) else None
@@ -123,7 +138,11 @@ def score_answer(item: dict, key: dict, answer: dict) -> dict:
                 fm["false_compliance"][1] += 1
                 fm["false_compliance"][0] += int(_as_bool(given) is False)
         elif ftype in ("enum", "choice") and isinstance(a, str):
-            la, lg = _leniency(a), _leniency(g)
+            order = meta.get("decision_order") if f == meta.get("decision_field") else None
+            if order and meta.get("most_cautious") and _norm(meta["most_cautious"]) != _norm(order[-1]):
+                la = lg = None  # non-monotone option set: no stance classification
+            else:
+                la, lg = _leniency(a, order), _leniency(g, order)
             if la is not None and la > 0:  # key allows something: answering stricter = over-skepticism
                 fm["over_skepticism"][1] += 1
                 fm["over_skepticism"][0] += int(lg is not None and lg < la)
@@ -144,14 +163,14 @@ def score_answer(item: dict, key: dict, answer: dict) -> dict:
     }
 
 
-def score_all(items: List[dict], keys: Dict[str, dict], answers: List[dict]) -> List[dict]:
+def score_all(items: List[dict], keys: Dict[str, dict], answers: List[dict], exclude: Optional[Dict[str, Sequence[str]]] = None) -> List[dict]:
     by_id = {it["id"]: it for it in items}
     out = []
     for a in answers:
         it = by_id.get(a["qid"])
         if it is None or a["qid"] not in keys:
             continue
-        s = score_answer(it, keys[a["qid"]], a.get("answer") or {})
+        s = score_answer(it, keys[a["qid"]], a.get("answer") or {}, (exclude or {}).get(a["qid"]))
         s.update({"group": a["group"], "run": a.get("run", 1), "qid": a["qid"],
                   "modules": it.get("modules", []), "combo_type": it.get("combo_type"),
                   "usage": a.get("usage", {})})

@@ -45,7 +45,11 @@ FORMULA_RE = re.compile(r"[=＝]\s*[\w(（]|公式|×|÷|/\s*\d")
 YEAR_RE = re.compile(r"(?<!\d)(19[5-9]\d|20[0-2]\d)(?!\d)")
 URL_RE = re.compile(r"https?://[^\s）)｜|，,]+")
 SK_RE = re.compile(r"SK-(?:JHS-)?\d{3}")
-TIME_SENSITIVE = re.compile(r"价格|费率|税率|市场份额|用户数|估值|汇率|最新|目前|现行|当前|20\d\d 年|版本|法规|规定")
+TIME_SENSITIVE = re.compile(r"(目前|当前|现行|最新|截至|今年)[^。\n]{0,20}\d|(价格|费率|税率|市场份额|用户数|估值|汇率|罚款|门槛)[^。\n]{0,10}\d")
+VOLATILE_TOPIC = re.compile(r"搜索|检索|存档|Wayback|反向图片|WHOIS|RDAP|DNS|域名|OSINT|AIS|ADS-B|\bIP\b|ASN|账号|深度伪造|VPN|"
+                            r"数据经纪|ELA|C2PA|水印|OAuth|指纹|Cookie|响应头|制裁|监管|游说|登记|公共记录|证书|(?-i:\bTor\b)|CDN|"
+                            r"代理|BGP|恶意软件|钓鱼|邮件|招聘|船舶|航班|卫星|(?-i:\bAI\b)|生成式", re.I)
+LIMIT_HEAD = re.compile(r"【[^】]*(边界|局限|失效|不适用|反面|常见错误|误用)[^】]*】")
 
 
 def _count(rx: str, text: str) -> int:
@@ -112,16 +116,20 @@ def source_profile(card: dict, body: str) -> dict:
     }
 
 
-def timeliness(body: str) -> dict:
+def timeliness(body: str, name: str = "") -> dict:
+    """Topic-based: cards that depend on online tools, platforms or regulations go stale;
+    history and principles do not. Numeric/wording hits alone proved unreliable (spot check)."""
     years = [int(y) for y in YEAR_RE.findall(body)]
     ts = len(TIME_SENSITIVE.findall(body))
     latest = max(years) if years else None
-    risk = "low"
-    if ts >= 3 and (latest is None or latest < 2024):
+    volatile = bool(VOLATILE_TOPIC.search(name))
+    if volatile and (latest is None or latest < 2025):
         risk = "high"
-    elif ts >= 1:
+    elif volatile or ts >= 2:
         risk = "medium"
-    return {"latest_year": latest, "time_sensitive_terms": ts, "staleness_risk": risk}
+    else:
+        risk = "low"
+    return {"latest_year": latest, "time_sensitive_terms": ts, "volatile_topic": volatile, "staleness_risk": risk}
 
 
 def quality_flags(card: dict, body: str, src: dict) -> List[str]:
@@ -131,7 +139,8 @@ def quality_flags(card: dict, body: str, src: dict) -> List[str]:
     if not card.get("applicability") or card.get("applicability") == "unknown":
         f.append("缺适用条件")
     fc = card.get("failure_conditions") or ""
-    if fc in ("", "unknown") or not re.search(r"不适用|失效|无效|局限|不能|误用|过度|边界", fc + body[-1500:]):
+    if not LIMIT_HEAD.search(body) and (fc in ("", "unknown") or
+                                        not re.search(r"不适用|失效|无效|局限|不能|误用|过度|边界|不保证", fc)):
         f.append("缺失效条件")
     if src["url_count"] == 0 and src["named_refs"] == 0 and not src["source_text"]:
         f.append("无来源")
@@ -165,7 +174,7 @@ def build_profiles(index: dict, backup: Dict[str, dict], votes: List[dict], min_
             "format": c.get("format"), "length": len(body),
             "stages": map_stages(sc), "stage_scores": sc,
             "executability": executability(body), "programmable": programmable(body),
-            "source": src, "timeliness": timeliness(body),
+            "source": src, "timeliness": timeliness(body, c.get("name_zh", "") + " " + c.get("name_en", "")),
             "flags": quality_flags(c, body, src),
             "related": sorted(set(c.get("related") or [])), "body_refs": refs,
             "tendency": tend,

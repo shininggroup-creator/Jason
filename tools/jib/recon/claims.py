@@ -21,14 +21,17 @@ KINDS = ("fact", "reported", "inference", "speculation")
 KIND_ZH = {"fact": "事实", "reported": "转述", "inference": "推断", "speculation": "推测"}
 
 
+def classify_why(text: str) -> tuple:
+    """(kind, marker). marker is the matched wording, or '' when the kind is only a default."""
+    for kind, rx in (("speculation", SPEC), ("inference", INFER), ("reported", REPORT)):
+        m = rx.search(text)
+        if m:
+            return kind, m.group(0)
+    return ("fact" if DATUM.search(text) else "inference"), ""
+
+
 def classify(text: str) -> str:
-    if SPEC.search(text):
-        return "speculation"
-    if INFER.search(text):
-        return "inference"
-    if REPORT.search(text):
-        return "reported"
-    return "fact" if DATUM.search(text) else "inference"
+    return classify_why(text)[0]
 
 
 def check_kinds(case: dict) -> List[dict]:
@@ -37,14 +40,16 @@ def check_kinds(case: dict) -> List[dict]:
     issues = []
     rel = {s["id"]: (s.get("reliability") or "F").upper()[:1] for s in case.get("sources", [])}
     for e in case.get("evidence", []):
-        auto = classify(e.get("claim", ""))
+        auto, marker = classify_why(e.get("claim", ""))
         if not e.get("kind"):
             e["kind"] = auto
             e["kind_auto"] = True
             continue
-        if e["kind"] == "fact" and auto in ("speculation", "inference"):
+        # flag only on explicit wording; a plain statement without numbers is not evidence of inference
+        # (pilot false positive: a plain registry rule was flagged)
+        if e["kind"] == "fact" and auto in ("speculation", "inference") and marker:
             issues.append({"evidence": e["id"], "type": "事实标注存疑",
-                           "message": f"标为事实，但措辞像{KIND_ZH[auto]}：{e['claim'][:40]}"})
+                           "message": f"标为事实，但措辞像{KIND_ZH[auto]}（“{marker}”）：{e['claim'][:40]}"})
         if e["kind"] == "fact" and rel.get(e.get("source"), "F") in ("E", "F"):
             issues.append({"evidence": e["id"], "type": "低可靠来源的事实",
                            "message": "来源可靠性为 E/F 或未评级，不宜直接当作事实"})

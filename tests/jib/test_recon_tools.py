@@ -104,6 +104,12 @@ class TestClaims(unittest.TestCase):
         e2 = c["evidence"][1]
         self.assertTrue(e2.get("kind_auto"))
 
+    def test_plain_rule_statement_not_flagged(self):
+        c = {"sources": [{"id": "S1", "url": "https://reg.example/q", "reliability": "A"}],
+             "evidence": [{"id": "E1", "source": "S1", "kind": "fact", "claim": "许可证按门店分别核发，分店需单独申请"}]}
+        model.register(c)
+        self.assertEqual(claims.check_kinds(c), [])
+
 
 class TestContradictionTimeliness(unittest.TestCase):
     def test_ledger(self):

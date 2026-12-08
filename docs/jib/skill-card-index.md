@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 419 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 444 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -408,6 +408,31 @@
 | SK-412 | Bass 扩散模型：新品采用曲线与销量峰值预测 ｜ Bass Diffusion Model for New Product Adoption | P2-Batch-08（A级） |
 | SK-413 | NPS 净推荐值：计算、置信区间与争议 ｜ Net Promoter Score: Calculation, Uncertainty and Criticism | P2-Batch-08（B级） |
 | SK-414 | 营销与增长体检清单：从市场到实验的停止条件 ｜ Marketing and Growth Health Checklist | P2-Batch-08（B级） |
+| SK-415 | 商业机会验证 20 步总流程 ｜ 20-Step Business Opportunity Validation Process | P2-Batch-13（B级） |
+| SK-416 | 客户开发四步法：从发现到公司建设 ｜ Customer Development (Steve Blank) | P2-Batch-13（A级） |
+| SK-417 | 问题访谈：Mom Test 原则与操作 ｜ Customer Problem Interviews: The Mom Test | P2-Batch-13（B级） |
+| SK-418 | 待办任务理论 JTBD：客户"雇用"产品完成什么 ｜ Jobs to Be Done | P2-Batch-13（B级） |
+| SK-419 | 假设清单与优先级排序：致命程度×不确定性 ｜ Assumption Mapping and Riskiest-Assumption-First | P2-Batch-13（B级） |
+| SK-420 | 最小可行产品 MVP 与构建-测量-学习循环 ｜ MVP and the Build-Measure-Learn Loop | P2-Batch-13（A级） |
+| SK-421 | 烟雾测试、落地页与预售：判断标准与置信区间 ｜ Smoke Tests, Landing Pages and Pre-sales | P2-Batch-13（B级） |
+| SK-422 | PMF 调查：Sean Ellis 40% 测试及其局限 ｜ Sean Ellis 40% PMF Survey and Its Limits | P2-Batch-13（B级） |
+| SK-423 | 留存曲线是否趋平：PMF 的行为证据 ｜ Retention Curve Flattening as PMF Evidence | P2-Batch-13（B级） |
+| SK-424 | 竞争格局扫描与差异化：竞品、替代品与"什么都不做" ｜ Competitive Landscape Scan and Differentiation | P2-Batch-13（B级） |
+| SK-425 | 单位经济可行性闸门：验证阶段怎么用 S06 公式 ｜ Unit Economics Feasibility Gate for Validation | P2-Batch-13（B级） |
+| SK-426 | 中国开业监管与资质检查清单 ｜ China Regulatory and Licensing Checklist for New Ventures | P2-Batch-13（B级） |
+| SK-427 | 美国开业监管与资质检查清单 ｜ US Regulatory and Licensing Checklist for New Ventures | P2-Batch-13（B级） |
+| SK-428 | 创始团队与执行风险评估 ｜ Founding Team and Execution Risk Assessment | P2-Batch-13（B级） |
+| SK-429 | 资金需求与里程碑规划：融到下一个可证明的节点 ｜ Funding Needs and Milestone Planning | P2-Batch-13（B级） |
+| SK-430 | 创业失败原因统计：CB Insights 报告与偏差解读 ｜ Startup Failure Reasons: CB Insights Data and Its Biases | P2-Batch-13（B级） |
+| SK-431 | 基础失败率：BLS 企业机构存活率数据 ｜ Base Rates of Business Survival (BLS BED) | P2-Batch-13（A级） |
+| SK-432 | 进入时机与"为什么是现在" ｜ Market Timing and "Why Now" | P2-Batch-13（B级） |
+| SK-433 | 小规模试点设计与扩张门槛 ｜ Pilot Design and Scale-Up Gates | P2-Batch-13（B级） |
+| SK-434 | 停止或转型决策：pivot 类型与评审流程 ｜ Pivot or Stop: Pivot Types and Decision Process | P2-Batch-13（B级） |
+| SK-435 | 商业机会评分模型：加权打分＋一票否决＋权重敏感性 ｜ Opportunity Scoring Model with Knockouts and Weight Sensitivity | P2-Batch-13（B级） |
+| SK-436 | 创业验证中的确认偏差：证伪优先的操作规则 ｜ Confirmation Bias in Startup Validation | P2-Batch-13（B级） |
+| SK-437 | 沉没成本与创业停止决策：只看前瞻增量 ｜ Sunk Costs in Startup Kill Decisions | P2-Batch-13（B级） |
+| SK-438 | 规划谬误与参考类预测：创业工期和预算的外部视角修正 ｜ Planning Fallacy and Reference Class Forecasting for Startups | P2-Batch-13（B级） |
+| SK-439 | 真伪 PMF 判定：增长、留存、盈利缺一不可 ｜ Real vs False Product-Market Fit | P2-Batch-13（B级） |
 | SK-470 | 三表勾稽：利润表、资产负债表、现金流量表如何互相校验 ｜ Three-Statement Linkage and Tie-out Checks | P2-Batch-11（A级） |
 | SK-471 | 自由现金流 FCFF 与 FCFE：口径、计算与常见混用 ｜ Free Cash Flow to the Firm (FCFF) vs Free Cash Flow to Equity (FCFE) | P2-Batch-11（A级） |
 | SK-472 | WACC 估计：无风险利率、ERP、beta 与权重 ｜ Estimating WACC: Risk-free Rate, ERP, Beta and Weights | P2-Batch-11（A级） |

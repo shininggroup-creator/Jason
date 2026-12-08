@@ -1,0 +1,198 @@
+"""Gateway configuration: loading, validation and hashing helpers.
+
+The real config (with real knowledge-base ids) lives OUTSIDE the repository:
+path from env ``JIB_GATEWAY_CONFIG``, default ``~/.jib/gateway.json``.
+The repository only ships ``config/gateway.example.json`` with placeholders.
+
+Schema (all keys optional except ``formal_whitelist``)::
+
+    {
+      "formal_whitelist": ["KB_FORMAL_FAKE"],      # topics allowed in formal mode
+      "quarantine": ["KB_QUARANTINE_FAKE"],        # candidate / isolation libraries
+      "test": ["KB_TEST_FAKE"],                    # confidential test libraries
+      "review_floor": "second_reviewed",           # minimum review level in formal mode
+      "below_floor_policy": "reject",              # reject | flag
+      "validation_token_sha256": "<hex>",          # sha256 of the validation token
+      "allow_authorized_flag": false,              # allow authorized=True without token
+      "audit_log": "~/.jib/gateway_audit.jsonl",   # null -> in-memory only
+      "audit_salt": "",                            # optional salt for id hashes
+      "hook_extra_blocked_tools": []               # extra GetNote tool names the hook blocks
+    }
+
+Validation is fail-closed: overlapping formal/quarantine/test lists, unknown review
+levels or unknown policies raise ``ConfigError``.
+"""
+
+import hashlib
+import hmac
+import json
+import os
+from typing import Any, Dict, FrozenSet, Iterable, Optional
+
+ENV_VAR = "JIB_GATEWAY_CONFIG"
+DEFAULT_PATH = os.path.join("~", ".jib", "gateway.json")
+
+# Account-level / unscoped GetNote tools: never allowed through the gateway or the hook.
+ACCOUNT_LEVEL_TOOLS: FrozenSet[str] = frozenset({
+    "search_account_content", "list_notes", "list_sprouts", "get_sprout",
+    "user_notes", "sprouts",
+})
+# Read tools that take a topic_id and must be checked against the whitelist.
+TOPIC_READ_TOOLS: FrozenSet[str] = frozenset({
+    "search_knowledge_base", "list_knowledge_base_notes", "list_knowledge_base_directories",
+    "list_knowledge_base_bloggers", "list_knowledge_base_blogger_contents",
+    "list_knowledge_base_lives",
+})
+
+# Review ladder (standards.md §5). Higher = more trusted. Unknown is always below any floor.
+REVIEW_LEVELS: Dict[str, int] = {
+    "withdrawn": -2,         # 已下架: always rejected in formal mode
+    "unknown": -1,
+    "candidate": 0,          # 候选
+    "needs_update": 0,       # 待更新 (overlay status: treated as candidate level)
+    "possibly_outdated": 0,  # 可能过时 (overlay status)
+    "same_source_reviewed": 1,  # 同源复核 (does NOT count as second review)
+    "second_reviewed": 2,    # 已二审
+    "deployed": 3,           # 已部署
+}
+REVIEW_ALIASES = [
+    # order matters: first match wins
+    ("已下架", "withdrawn"), ("withdrawn", "withdrawn"),
+    ("待更新", "needs_update"), ("可能过时", "possibly_outdated"),
+    ("已部署", "deployed"), ("deployed", "deployed"),
+    ("已二审", "second_reviewed"), ("二审通过", "second_reviewed"),
+    ("second_reviewed", "second_reviewed"),
+    ("同源复核", "same_source_reviewed"), ("same_source_reviewed", "same_source_reviewed"),
+    ("已审", "same_source_reviewed"), ("初审", "same_source_reviewed"),
+    ("候选", "candidate"), ("candidate", "candidate"),
+]
+POLICIES = ("reject", "flag")
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def normalize_review(status: Optional[str]) -> str:
+    """Map free-text review status to a ladder key. Anything unrecognised -> 'unknown'."""
+    if not status or not isinstance(status, str):
+        return "unknown"
+    s = status.strip()
+    if s in REVIEW_LEVELS:
+        return s
+    for needle, key in REVIEW_ALIASES:
+        if needle in s:
+            return key
+    return "unknown"
+
+
+def review_rank(status: Optional[str]) -> int:
+    return REVIEW_LEVELS[normalize_review(status)]
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def id_hash(value: Any, salt: str = "") -> str:
+    """Short, non-reversible id fingerprint for audit logs (never log raw ids)."""
+    return hashlib.sha256((salt + "\x00" + str(value)).encode("utf-8")).hexdigest()[:16]
+
+
+def token_matches(token: Optional[str], expected_sha256: Optional[str]) -> bool:
+    if not token or not expected_sha256:
+        return False
+    return hmac.compare_digest(sha256_text(token), str(expected_sha256).lower())
+
+
+def _str_list(cfg: dict, key: str) -> FrozenSet[str]:
+    val = cfg.get(key, [])
+    if val is None:
+        return frozenset()
+    if not isinstance(val, list) or not all(isinstance(x, str) and x.strip() for x in val):
+        raise ConfigError("%s 必须是非空字符串列表" % key)
+    return frozenset(x.strip() for x in val)
+
+
+class GatewayConfig:
+    """Validated, immutable view of the gateway config."""
+
+    def __init__(self, raw: Dict[str, Any]):
+        if not isinstance(raw, dict):
+            raise ConfigError("配置必须是 JSON 对象")
+        self.formal_whitelist = _str_list(raw, "formal_whitelist")
+        if not self.formal_whitelist:
+            raise ConfigError("formal_whitelist 不能为空")
+        self.quarantine = _str_list(raw, "quarantine")
+        self.test = _str_list(raw, "test")
+        isolated = self.quarantine | self.test
+        overlap = self.formal_whitelist & isolated
+        if overlap:
+            raise ConfigError("formal_whitelist 与 quarantine/test 重叠（%d 个）" % len(overlap))
+        floor = raw.get("review_floor", "second_reviewed")
+        if normalize_review(floor) == "unknown" or REVIEW_LEVELS[normalize_review(floor)] < 0:
+            raise ConfigError("review_floor 无效")
+        self.review_floor = normalize_review(floor)
+        policy = raw.get("below_floor_policy", "reject")
+        if policy not in POLICIES:
+            raise ConfigError("below_floor_policy 只能是 reject 或 flag")
+        self.below_floor_policy = policy
+        tok = raw.get("validation_token_sha256")
+        if tok is not None and (not isinstance(tok, str) or len(tok) != 64):
+            raise ConfigError("validation_token_sha256 必须是 64 位十六进制")
+        self.validation_token_sha256 = tok.lower() if tok else None
+        self.allow_authorized_flag = bool(raw.get("allow_authorized_flag", False))
+        log = raw.get("audit_log")
+        self.audit_log = os.path.expanduser(log) if log else None
+        self.audit_salt = str(raw.get("audit_salt", "") or "")
+        self.hook_extra_blocked_tools = _str_list(raw, "hook_extra_blocked_tools")
+
+    @property
+    def isolated(self) -> FrozenSet[str]:
+        return self.quarantine | self.test
+
+    @property
+    def known_topics(self) -> FrozenSet[str]:
+        return self.formal_whitelist | self.quarantine | self.test
+
+
+def config_path(path: Optional[str] = None) -> str:
+    return os.path.expanduser(path or os.environ.get(ENV_VAR) or DEFAULT_PATH)
+
+
+def load_config(path: Optional[str] = None) -> GatewayConfig:
+    p = config_path(path)
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except FileNotFoundError:
+        raise ConfigError("找不到网关配置文件（检查 %s 或 ~/.jib/gateway.json）" % ENV_VAR)
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise ConfigError("网关配置文件无法解析：%s" % e.__class__.__name__)
+    return GatewayConfig(raw)
+
+
+def as_topic_list(topic_id: Any) -> Optional[list]:
+    """Normalise topic_id argument: str -> [str]; list of str -> list; else None."""
+    if isinstance(topic_id, str):
+        return [topic_id] if topic_id.strip() else None
+    if isinstance(topic_id, (list, tuple)) and topic_id and all(isinstance(t, str) and t.strip() for t in topic_id):
+        return list(topic_id)
+    return None
+
+
+def iter_unique(xs: Iterable[str]) -> list:
+    seen, out = set(), []
+    for x in xs:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out

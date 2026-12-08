@@ -44,6 +44,8 @@ class Steps:
 
 
 def _short(res):
+    if isinstance(res, tuple):
+        return {"items": len(res[0]) if res and isinstance(res[0], list) else len(res)}
     if isinstance(res, dict) and len(res) > 12:
         return {"items": len(res)}
     if isinstance(res, dict):

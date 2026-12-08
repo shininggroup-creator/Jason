@@ -111,8 +111,10 @@ def title_checks(prop_type: str, parcel_info: dict | None, shape: dict | None, l
     out = []
     plan = (parcel_info or {}).get("plan_number") or ""
     commons = (parcel_info or {}).get("common_property", False)
-    if plan.startswith("PS") and (commons or prop_type in ("townhouse", "apartment")):
-        out.append({"item": "产权类型", "status": "风险", "detail": f"地块在分割图 {plan} 上，可能是分层产权、有共有财产，须查业主委员会规则"})
+    if plan.startswith("PS") and commons:
+        out.append({"item": "产权类型", "status": "风险", "detail": f"分割图 {plan} 上有共有财产（common property），须查业主委员会规则和费用"})
+    elif plan.startswith("PS") and prop_type in ("townhouse", "apartment"):
+        out.append({"item": "产权类型", "status": "待核", "detail": f"地块在分割图 {plan} 上（联排常见），未查到共有财产地块；须看 Section 32 确认业主委员会和费用"})
     elif plan and (parcel_info or {}).get("parcels", 1) > 1:
         out.append({"item": "产权类型", "status": "待核", "detail": f"由 {parcel_info['parcels']} 个地块组成（{'、'.join(parcel_info.get('spi') or [])}），须确认全部在同一产权证内出售"})
     elif plan:

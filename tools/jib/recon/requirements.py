@@ -9,7 +9,8 @@ produces an ordered collection plan. Method: RFI fields (SK-100), requirement-fi
   "as_of": "YYYY-MM-DD", "requester": str,
   "sub_questions": [{
      "id": "Q1", "text": str,
-     "decision_link": {"<option or 'yes'/'no'>": "what the answer changes", ...} | str,
+     "decision_link": {"<option>": "what this answer means for that option", ...} | str,
+        # option key = full option text, a short form contained in it, a letter (A, B...) or a number (1 / O1)
      "hypotheses": [str, str], "indicators": [observable evidence], "sources": [source types],
      "knockout": bool,            # a bad answer alone rules out the main option
      "impact": 1-5, "uncertainty": 1-5, "cost": 1-5
@@ -62,6 +63,23 @@ def _issue(out, code, target, detail=""):
     out.append({"code": code, "target": target, "fix": FIX[code], "detail": detail})
 
 
+def _option_covered(i: int, option: str, subs: List[dict]) -> bool:
+    """An option counts as covered when a decision_link key names it by full text, by a short form
+    (the key is contained in the option text, >= 2 chars), by letter (A, B, ...), or by number (1 / O1)."""
+    full = normalize_text(option)
+    aliases = {full, chr(65 + i).lower(), str(i + 1), f"o{i + 1}"}
+    for q in subs:
+        link = q.get("decision_link")
+        keys = list(link.keys()) if isinstance(link, dict) else []
+        for k in keys:
+            nk = normalize_text(str(k))
+            if nk in aliases or (len(nk) >= 2 and nk in full):
+                return True
+        if full[:6] and full[:6] in normalize_text(_text(link)):
+            return True
+    return False
+
+
 def priority(q: dict) -> dict:
     i, u, c = (int(q.get(k) or 0) for k in ("impact", "uncertainty", "cost"))
     risk = i * u
@@ -102,7 +120,6 @@ def check(req: dict) -> List[dict]:
         _issue(out, "R10", "stop", "缺证据足够标准或预算")
 
     grams = []
-    covered = " ".join(_text(q.get("decision_link")) for q in subs)
     for idx, q in enumerate(subs):
         qid = q.get("id") or f"Q{idx + 1}"
         t = q.get("text", "")
@@ -128,9 +145,8 @@ def check(req: dict) -> List[dict]:
         grams.append((qid, g))
     if VAGUE.search(req.get("question", "")) and not subs:
         _issue(out, "R03", "question", req["question"][:40])
-    for o in opts:
-        key = normalize_text(o)[:6]
-        if key and key not in normalize_text(covered):
+    for i, o in enumerate(opts):
+        if not _option_covered(i, o, subs):
             _issue(out, "R09", "options", f"没有子问题指向选项：{o}")
 
     # user-written order (list position) vs computed order: a knockout or I=5/R>=15 item listed after a minor one

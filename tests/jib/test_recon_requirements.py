@@ -74,6 +74,16 @@ class RequirementTests(unittest.TestCase):
         self.assertIn("R09", codes)
         self.assertIn("R11", codes)
 
+    def test_option_aliases_letter_and_short_form(self):
+        r = copy.deepcopy(GOOD)
+        r["options"] = ["按原条件签约预付", "小批量试单", "放弃合作"]
+        r["sub_questions"][0]["decision_link"] = {"A": "否则放弃"}
+        r["sub_questions"][2]["decision_link"] = {"试单": "不能保障则只做试单"}
+        r["sub_questions"][3]["decision_link"] = {"3": "无价差则放弃"}
+        self.assertNotIn("R09", {i["code"] for i in rq.check(r)})
+        r["sub_questions"][3]["decision_link"] = {"是": "继续"}
+        self.assertIn("R09", {i["code"] for i in rq.check(r)})
+
     def test_cli_req(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "case.json")

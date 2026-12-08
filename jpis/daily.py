@@ -44,6 +44,8 @@ class Steps:
 
 
 def _short(res):
+    if isinstance(res, dict) and len(res) > 12:
+        return {"items": len(res)}
     if isinstance(res, dict):
         return {k: (v if not isinstance(v, (list, dict)) else (len(v) if isinstance(v, list) else _short(v))) for k, v in list(res.items())[:12]}
     if isinstance(res, list):
@@ -203,7 +205,8 @@ def analyze_all(c: sqlite3.Connection, sub_of, neighbour_of, budget: float, fina
     return out, skip
 
 
-def coverage_lines(col: dict | None, steps: Steps, skip: dict, n_ranked: int, target_suburbs: int | None) -> list[str]:
+def coverage_lines(col: dict | None, steps: Steps, skip: dict, n_ranked: int, target_suburbs: int | None,
+                   max_pages: int = 300) -> list[str]:
     L = []
     if col:
         L.append(f"- 搜索范围：{target_suburbs or '全部'} 个目标郊区，四家中介官网（Jellis Craig、Barry Plant、Fletchers、Buxton）。")
@@ -218,7 +221,7 @@ def coverage_lines(col: dict | None, steps: Steps, skip: dict, n_ranked: int, ta
     L.append(f"- 数据更新成功率：{ok}/{len(steps.items)} 步成功" + (f"；失败：{'、'.join(x['step'] for x in steps.failed)}" if steps.failed else "") + "。")
     L.append(f"- 进入估值排名 {n_ranked} 套；未评：" + ("，".join(f"{k} {v}" for k, v in skip.items()) or "无") + "。")
     L += ["- **未覆盖**：realestate.com.au、domain.com.au（网站禁止抓取；Domain API 待 Jason 注册）；其他中介品牌（Ray White、Biggin & Scott、Harcourts、Noel Jones、Woodards 等）；目标郊区以外的地区。",
-          "- 采集是增量的（每家每天最多 300 个详情页），不是全市场完整清单。"]
+          f"- 采集是增量的（每家每天最多 {max_pages} 个详情页），不是全市场完整清单。"]
     return L
 
 

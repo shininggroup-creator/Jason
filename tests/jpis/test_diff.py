@@ -26,3 +26,9 @@ class TestDiff(unittest.TestCase):
 
     def test_render_baseline(self):
         self.assertIn("基线", "\n".join(diff.render({}, [], [], None)))
+
+
+class TestNoChange(unittest.TestCase):
+    def test_no_change_line(self):
+        cmp_ = diff.compare_rankings([A("a")], [A("a")])
+        self.assertIn("没有变化", "\n".join(diff.render(cmp_, [], [], "2026-12-08")))

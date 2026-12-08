@@ -72,6 +72,8 @@ def render(cmp: dict, changes: list[dict], alerts: list[str], prev_day: str | No
             L.append(f"  - {addr}：第 {a} → 第 {b} 名")
     for x in changes:
         L.append(f"- 价格变动：{x['address']} 指导价上限 {x['from']:,.0f} → {x['to']:,.0f}（{x['pct']:+}%）")
+    if len(L) == 1:
+        L.append("- 与上一期相比，房源、排名和价格都没有变化。")
     L.append("### 重大机会提醒")
     L += [f"- {x}" for x in alerts] or ["- 今天没有达到提醒标准的房源。"]
     return L

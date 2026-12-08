@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 494 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 499 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -508,3 +508,8 @@
 | SK-492 | 汇率风险对冲基础：远期定价、自然对冲与期权 ｜ FX Risk Hedging Basics: Forwards, Natural Hedges and Options | P2-Batch-11（A级） |
 | SK-493 | 中国会计准则与美国 GAAP 的主要差异及其对数字的影响 ｜ Key Differences between China Accounting Standards (CAS) and US GAAP | P2-Batch-11（B级） |
 | SK-494 | 基本面增长率：再投资率×ROIC 与增长一致性检查 ｜ Fundamental Growth: Reinvestment Rate × ROIC | P2-Batch-11（A级） |
+| SK-495 | StatQuest·方法论综合 ｜ StatQuest Methodology Synthesis: Intuition for Model Evaluation | P2-Blogger（B级） |
+| SK-496 | Marginal Revolution University·方法论综合 ｜ MRU Methodology Synthesis: Price Signals, Selection Effects and Macro Measurement | P2-Blogger（B级） |
+| SK-497 | Patrick Boyle·方法论综合 ｜ Patrick Boyle Methodology Synthesis: Reading Markets and Corporate Finance Skeptically | P2-Blogger（B级） |
+| SK-498 | Asianometry·方法论综合 ｜ Asianometry Methodology Synthesis: Semiconductor and Asian Industry History as Supply-Chain Case Law | P2-Blogger（B级） |
+| SK-499 | The Modern MBA·方法论综合 ｜ The Modern MBA Methodology Synthesis: Finding Where a Business Really Makes Money | P2-Blogger（B级） |

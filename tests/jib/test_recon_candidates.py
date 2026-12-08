@@ -26,6 +26,25 @@ class CandidateGuard(unittest.TestCase):
             self.assertNotIn(bad, src)
 
 
+class StandaloneRecon(unittest.TestCase):
+    """SECURITY-001：正式允许清单为空或网关未配置时，侦察工具仍可独立运行，但不加载未认证技能卡。"""
+
+    def test_recon_runs_without_gateway_and_loads_no_candidates(self):
+        from unittest import mock
+        from tools.jib.recon import activation, depth
+        with mock.patch.dict(os.environ, {"JIB_GATEWAY_CONFIG": "/nonexistent/gateway.json"}):
+            d = depth.decide({"triage": {"stake": 100, "reversible": True, "evidence": "充分",
+                                         "red_flags": [], "critical_unknowns": [], "compliance_gaps": []}})
+            act = activation.activate("核实供应商 竞争性假设 C-ACH-001", activation.load_config(), max_cards=8)
+        self.assertEqual(d["level"], "轻量")
+        self.assertFalse([c for c in act.cards if str(c).startswith("C-")])
+
+    def test_empty_formal_whitelist_rejected_by_gateway_config(self):
+        from tools.jib.core.config import ConfigError, GatewayConfig
+        with self.assertRaises(ConfigError):
+            GatewayConfig({"formal_whitelist": []})
+
+
 if __name__ == "__main__":
     unittest.main()
 

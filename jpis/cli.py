@@ -34,6 +34,8 @@ def main(argv=None) -> int:
     a = sp.add_parser("growth"); a.add_argument("region"); a.add_argument("--type", default="house")
     a.add_argument("--series", default="median"); a.add_argument("--freq", default="Q"); a.add_argument("--until")
     a = sp.add_parser("report"); a.add_argument("--day")
+    a = sp.add_parser("enrich"); a.add_argument("--only", help="只处理地址包含此文字的房源")
+    a = sp.add_parser("import-soi"); a.add_argument("file"); a.add_argument("address"); a.add_argument("--url")
     args = ap.parse_args(argv)
     cfg = config.load(args.private_dir)
     c = db.connect(cfg.db_path)
@@ -57,6 +59,29 @@ def main(argv=None) -> int:
                          ensure_ascii=False, indent=1, default=str))
     elif args.cmd == "report":
         print(report.write_daily(c, cfg, args.day))
+    elif args.cmd == "enrich":
+        from . import enrich, listings as L
+        from .adapters import schools
+        zp = schools.download(cfg.private_dir / "cache")
+        zones = schools.SchoolZones(zp)
+        c.execute("INSERT INTO job_runs(job, started_at, status) VALUES('enrich', ?, 'running')", (db.now_utc(),))
+        n = {"ok": 0, "other": 0}
+        for p in L.active_properties(c):
+            if args.only and args.only.lower() not in p["address"].lower():
+                continue
+            r = enrich.enrich_property(c, p["property_id"], p["address"], p.get("land_sqm"), zones)
+            n["ok" if r["status"] == "ok" else "other"] += 1
+            print(p["address"], r["status"], (r.get("planning") or {}).get("overlays"), (r.get("schools") or {}).get("primary"))
+        print(n)
+    elif args.cmd == "import-soi":
+        from . import enrich
+        from .listings import property_id
+        pid = property_id(args.address)
+        row = c.execute("SELECT land_sqm FROM properties WHERE property_id=?", (pid,)).fetchone()
+        if not row:
+            print("找不到该房源（先导入房源）"); return 1
+        d = enrich.import_soi(c, pid, args.file, args.url, row["land_sqm"])
+        print(json.dumps({"comparables": d["comparables"], "estimate": d["estimate"]}, ensure_ascii=False, indent=1))
     elif args.cmd == "tick":
         print(json.dumps(pipeline.tick(c, cfg), ensure_ascii=False, indent=1, default=str))
     elif args.cmd == "status":

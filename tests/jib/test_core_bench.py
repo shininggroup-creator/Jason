@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from _core_fixtures import FIX, FORMAL, QUAR, TEST, FakeBackend, config, note, registry_all
+from _core_fixtures import FIX, FORMAL, QUAR, TEST, FakeBackend, config, ledger_config, note, registry_all
 from tools.jib.core import bench_engine as be
 from tools.jib.core.config import sha256_file
 from tools.jib.core.gateway import RetrievalGateway
@@ -50,7 +50,7 @@ def cfg(**over):
 
 
 def gateway(items):
-    return RetrievalGateway(config(), FakeBackend(items), registry_all(ids=("N1", "N2", "NQ", "NT")))
+    return RetrievalGateway(ledger_config(ids=("N1", "N2", "NQ", "NT")), FakeBackend(items))
 
 
 class TestLocking(unittest.TestCase):

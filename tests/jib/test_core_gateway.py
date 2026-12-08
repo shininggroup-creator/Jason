@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from _core_fixtures import (FORMAL, GATEWAY_CFG_PATH, QUAR, TEST, TOKEN, FakeBackend, config,
-                            note, raw_config, registry_all)
+                            note, raw_config, registry_all, ledger_config)
 from tools.jib.core import config as cfgmod
 from tools.jib.core.config import ConfigError, GatewayConfig, load_config, normalize_review
 from tools.jib.core.gateway import GatewayDenied, Registry, RetrievalGateway
@@ -110,28 +110,31 @@ class TestReviewFloor(unittest.TestCase):
         return [note("N-OK", [FORMAL]), note("N-LOW", [FORMAL]), note("N-UNK", [FORMAL]),
                 note("N-WD", [FORMAL]), dict(note("N-SELF", [FORMAL]), review_status="已部署")]
 
-    def reg(self):
-        return Registry(by_note={"N-OK": "已二审", "N-LOW": "候选", "N-WD": "已下架"})
+    def cfg(self, **over):
+        # SECURITY-002：审核状态只来自已固定哈希的审核台账
+        return ledger_config(entries=[{"note_id": "N-OK", "status": "已二审", "version": "v1"},
+                                      {"note_id": "N-LOW", "status": "候选", "version": "v1"},
+                                      {"note_id": "N-WD", "status": "已下架", "version": "v1"}], **over)
 
     def test_default_reject(self):
-        res = RetrievalGateway(config(), FakeBackend(self.items()), self.reg()).search("q", FORMAL)
+        res = RetrievalGateway(self.cfg(), FakeBackend(self.items())).search("q", FORMAL)
         self.assertEqual([i["note_id"] for i in res.accepted], ["N-OK"])
         reasons = sorted(r["reason"] for r in res.rejected)
         self.assertEqual(reasons, ["review_below_floor:candidate", "review_below_floor:unknown",
                                    "review_below_floor:unknown", "review_withdrawn"])
 
     def test_flag_policy(self):
-        g = RetrievalGateway(config(below_floor_policy="flag"), FakeBackend(self.items()), self.reg())
+        # SECURITY-002：正式模式强制拒绝策略，配置成 flag 也不放行低于门槛的知识（原测试断言的是可放宽的旧行为）
+        g = RetrievalGateway(self.cfg(below_floor_policy="flag"), FakeBackend(self.items()))
         res = g.search("q", FORMAL)
-        self.assertEqual(sorted(i["note_id"] for i in res.accepted), ["N-LOW", "N-OK", "N-SELF", "N-UNK"])
-        self.assertEqual(len(res.flagged), 3)
-        self.assertEqual([r["reason"] for r in res.rejected], ["review_withdrawn"])  # always rejected
-        unk = next(i for i in res.accepted if i["note_id"] == "N-UNK")
-        self.assertEqual(unk["_flags"], ["review_below_floor:unknown"])
+        self.assertEqual([i["note_id"] for i in res.accepted], ["N-OK"])
+        self.assertEqual(res.flagged, [])
+        self.assertIn("review_withdrawn", [r["reason"] for r in res.rejected])  # always rejected
 
     def test_lower_floor(self):
-        g = RetrievalGateway(config(review_floor="候选"), FakeBackend(self.items()), self.reg())
-        self.assertEqual(sorted(i["note_id"] for i in g.search("q", FORMAL).accepted), ["N-LOW", "N-OK"])
+        # SECURITY-002：正式模式门槛不低于 second_reviewed，配置只能调高不能调低
+        g = RetrievalGateway(self.cfg(review_floor="候选"), FakeBackend(self.items()))
+        self.assertEqual(sorted(i["note_id"] for i in g.search("q", FORMAL).accepted), ["N-OK"])
 
     def test_registry_from_index_and_skill_lookup(self):
         with tempfile.TemporaryDirectory() as d:
@@ -154,7 +157,7 @@ class TestAuditLog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             log = os.path.join(d, "sub", "audit.jsonl")
             be = FakeBackend([note("N-SECRET-1", [FORMAL]), note("N-SECRET-2", [TEST])])
-            g = RetrievalGateway(config(audit_log=log), be, registry_all(ids=("N-SECRET-1",)))
+            g = RetrievalGateway(ledger_config(ids=("N-SECRET-1",), audit_log=log), be)
             g.search("机密查询词", FORMAL)
             with self.assertRaises(GatewayDenied):
                 g.search("机密查询词", TEST)

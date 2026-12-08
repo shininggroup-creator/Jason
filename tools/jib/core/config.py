@@ -21,7 +21,10 @@ Schema (all keys optional except ``formal_whitelist``)::
       "share_token_sha256": "<hex>",               # sha256 of Jason's share authorization (share_note only)
       "review_ledger": "~/.jib/review_ledger.json", # trusted review records (outside the repo)
       "review_ledger_sha256": "<hex>",             # pin of the ledger file: any change must be re-approved
-      "require_version_match": true                # formal items need a recorded, matching version
+      "require_version_match": true,               # (formal mode always enforces it since SECURITY-002)
+      "writable_note_ids_file": "~/.jib/writable_notes.json", # notes Jason confirmed as his own non-formal notes
+      "writable_topics": ["KB_QUARANTINE_FAKE"],   # topics writes may target (never a test library)
+      "share_grants": [{"note_id": "N", "share_exclude_audio": true}]  # exact share_note calls Jason approved
     }
 
 Validation is fail-closed: overlapping formal/quarantine/test lists, unknown review
@@ -224,6 +227,29 @@ class GatewayConfig:
         self.review_ledger = os.path.expanduser(led) if led else None
         self.review_ledger_sha256 = (raw.get("review_ledger_sha256") or "").lower() or None
         self.require_version_match = bool(raw.get("require_version_match", False))
+        # SECURITY-002: a write token authorizes the operation, not the target. Targets need their own lists.
+        wn = raw.get("writable_note_ids_file")
+        self.writable_note_ids_file = os.path.expanduser(wn) if wn else None
+        self.writable_topics = _str_list(raw, "writable_topics")
+        if self.writable_topics & self.test:
+            raise ConfigError("writable_topics 不得包含测试库")
+        if self.writable_topics - self.known_topics:
+            raise ConfigError("writable_topics 含未登记的知识库")
+        self.share_grants = _share_grants(raw.get("share_grants"))
+
+    def writable_note_ids(self) -> Optional[FrozenSet[str]]:
+        """Notes Jason confirmed as writable. None = ownership cannot be confirmed (no file / unreadable)."""
+        if not self.writable_note_ids_file:
+            return None
+        try:
+            with open(self.writable_note_ids_file, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return None
+        ids = data.get("note_ids") if isinstance(data, dict) else None
+        if not isinstance(ids, list):
+            return None
+        return frozenset(str(x) for x in ids if isinstance(x, (str, int)) and str(x).strip())
 
     def formal_note_ids(self) -> FrozenSet[str]:
         """Allowlist of note ids that may enter a formal context (built by phase4.build_note_allowlist).
@@ -245,6 +271,27 @@ class GatewayConfig:
     @property
     def known_topics(self) -> FrozenSet[str]:
         return self.formal_whitelist | self.quarantine | self.test
+
+
+SHARE_GRANT_KEYS = ("note_id", "share_exclude_audio")
+
+
+def _share_grants(val) -> tuple:
+    """``[{"note_id": str, "share_exclude_audio": bool}]``: each grant fixes the target AND the scope."""
+    if val is None:
+        return ()
+    if not isinstance(val, list):
+        raise ConfigError("share_grants 必须是列表")
+    out = []
+    for g in val:
+        if not isinstance(g, dict) or set(g) != set(SHARE_GRANT_KEYS):
+            raise ConfigError("share_grants 每一条必须且只能包含 note_id 和 share_exclude_audio")
+        if not isinstance(g["note_id"], str) or not g["note_id"].strip():
+            raise ConfigError("share_grants 的 note_id 必须是非空字符串")
+        if not isinstance(g["share_exclude_audio"], bool):
+            raise ConfigError("share_grants 的 share_exclude_audio 必须是 true 或 false")
+        out.append((g["note_id"].strip(), g["share_exclude_audio"]))
+    return tuple(out)
 
 
 def config_path(path: Optional[str] = None) -> str:

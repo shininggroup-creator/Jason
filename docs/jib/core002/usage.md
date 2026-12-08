@@ -114,20 +114,32 @@ class MyBackend:
 | 账号级读取 | `search_account_content`、`list_notes`、`list_sprouts`、`get_sprout`、`list_reference_resources` | 一律拦截（不需要配置也拦截） |
 | 按库检索、按编号读取 | `search_knowledge_base`、`list_knowledge_base_*`、`get_note`、`batch_get_notes`、`read_note_section` 等 | **正式模式一律拦截**：Hook 只能在调用前放行或拒绝，无法逐条过滤结果（审核状态、版本、混合来源），正式检索必须经 `tools.jib.core.gateway`。设了验证令牌 `JIB_HOOK_VALIDATION_TOKEN` 时才放行，且只限已登记的库 |
 | 无法过滤的检索 | `search_workplace_knowledge` | 正式模式拦截，只在验证模式放行 |
-| 创建、修改、写入、上传 | `save_note`、`create_topic`、`create_topic_directory`、`update_note`、`add_note_tags`、`batch_add_notes_to_topic`、`update_topic_directory`、`follow_topic_*`、`upload_*`、`get_*upload_token` | 须 Jason 的写入授权 `JIB_HOOK_WRITE_TOKEN`（与 `write_token_sha256` 匹配）；验证令牌不能代替；`learning_safe_mode` 开启时不得改动正式库；不得写入测试库 |
-| 分享 | `share_note` | 须单独的分享授权 `JIB_HOOK_SHARE_TOKEN`（与 `share_token_sha256` 匹配）；没配置分享规则就一律拦截；其他令牌都不能代替 |
+| 创建、修改、写入、上传 | `save_note`、`create_topic`、`create_topic_directory`、`update_note`、`add_note_tags`、`batch_add_notes_to_topic`、`update_topic_directory`、`follow_topic_*`、`upload_*`、`get_*upload_token` | 须 Jason 的写入授权 `JIB_HOOK_WRITE_TOKEN`（与 `write_token_sha256` 匹配）；验证令牌不能代替。**写入令牌只代表操作授权，不代表目标归属**（SECURITY-002）：涉及的每条已有笔记（`note_id`、`note_ids`、`save_note` 的 `parent_id`）都须在 `writable_note_ids_file` 清单里，清单缺失或读不到一律拒绝；按库写入的工具缺 `topic_id`、为空或格式不对一律拒绝，目标库须在 `writable_topics` 里；测试库永远不可写（配置里写了也报错）；`learning_safe_mode` 开启时不得改动正式库和正式笔记 |
+| 分享 | `share_note` | 须单独的分享授权 `JIB_HOOK_SHARE_TOKEN`（与 `share_token_sha256` 匹配），**并且**请求必须与 `share_grants` 里某一条完全一致（笔记编号 + `share_exclude_audio`；不写 `share_exclude_audio` 视为含录音的更大范围；多带参数也拒绝）；其他令牌都不能代替 |
 | 删除 | `delete_*`、`remove_note_from_topic` | 一律拦截 |
 | 元信息读取 | `list_knowledge_bases`、`get_quota`、`get_upload_config` 等 | 放行（不含笔记内容、无副作用） |
 | 未分类 | 新出现的工具 | 默认拒绝 |
 
 另外：`Bash` 命令里出现任何得到大脑接口路径 `/open/api/v…/` 都拦截（直接调用会绕过网关）；配置读不到、无效、输入不是 JSON 时，得到大脑工具一律拦截。
 
-正式检索（`RetrievalGateway`）的审核状态只认**可信审核台账**：`review_ledger` 指向仓库外的台账文件，`review_ledger_sha256` 固定其哈希，台账被改动就整体不予信任。由技能索引（卡片自述的“审核”字段）生成的登记表在正式模式下一律拒绝；不再按标题借用审核状态；台账记录了版本时必须与笔记版本一致，`require_version_match: true` 时没有记录版本也拒绝。
+正式检索（`RetrievalGateway`）的审核状态只认**可信审核台账**（SECURITY-002 强制）：
 
-是否已完整启用，用只读检查确认（未全部通过时会明确输出“不得宣称已安全部署”）：
+- `review_ledger` 指向仓库外的台账文件，`review_ledger_sha256` 固定其哈希；台账格式 `{"valid_until": "YYYY-MM-DD", "entries": [{"note_id", "status", "version"}]}`。
+- 正式模式**每次调用（包括缓存命中）**都重新读取并核对台账：未配置、未固定哈希、文件缺失、哈希不符、无法解析、同一笔记重复登记、没有或超过 `valid_until`，一律拒绝全部条目。长时间运行的网关实例在 Jason 改写台账（撤销审核）后，旧哈希不再匹配，立即全部拒绝。
+- 正式模式**不使用**传入网关的登记表（`Registry` 直接构造时默认不可信；手工标成可信也没用），不采信卡片自述、不按标题借用审核状态。传入的登记表只在验证（模拟）模式使用，验证模式的结果都带 `_validation_only` 标记。
+- 门槛至少 second_reviewed、低于门槛一律拒绝、台账必须记录版本且与笔记版本一致——这三条在正式模式下强制执行，配置写成 `flag`、`候选` 或 `require_version_match: false` 都不会放宽。
+
+是否已完整启用，用只读检查确认。它分四个阶段分别报告，只有四项都通过才输出“已安全部署”，否则明确输出“不得宣称已安全部署”：
+
+1. **配置检查**：门槛、拒绝策略、版本校验、学习安全模式、台账（哈希、有效期）。
+2. **Hook 实际运行验证**：按 settings 里登记的命令真的启动 Hook，用 8 条虚构请求确认该拦的拦（账号级检索、直接调用接口、删除、无授权分享和修改、正式模式直接读取）、该放的放（元信息读取、普通命令）。Hook 跑不起来、全放行或全拦截都不通过；matcher 必须真能匹配 `mcp__Get_GetNote_MCP__...` 和 `Bash`（区分大小写）。
+3. **正式检索网关验证**：用真实配置和台账、模拟后端走一遍正式检索：台账中已二审且版本一致的条目必须放行；未审核、冒名标题、版本不符、混入隔离库的模拟条目必须拒绝；账号级检索和非白名单库必须拒绝。不调用真实接口。
+4. **Jason 部署授权**：授权记录（默认 `~/.jib/deployment_approval.json`）里的配置、台账、settings 三个哈希必须与当前文件一致；授权后任何一个文件改动，授权就失效。
 
 ```bash
 python3 -m tools.jib.core.security_status --settings .claude/settings.json
+python3 -m tools.jib.core.security_status --settings .claude/settings.json --print-approval-template
+# 第二条只打印授权记录模板（approved_by 留空），须 Jason 本人核对后填写并保存到 ~/.jib/deployment_approval.json
 ```
 
 **启用方法**（本任务没有修改 `.claude/settings.json`；需要启用时由 Jason 或主会话手动加入）。在项目的 `.claude/settings.json`（或个人的 `~/.claude/settings.json`）中加入：
@@ -150,7 +162,7 @@ python3 -m tools.jib.core.security_status --settings .claude/settings.json
 }
 ```
 
-- MCP 服务器名以 Claude Code 里实际显示的工具名为准（本环境是 `mcp__Get_GetNote_MCP__...`）；hook 本身按"服务器名含 getnote（不区分大小写）"识别，不依赖确切前缀。
+- MCP 服务器名以 Claude Code 里实际显示的工具名为准（本环境是 `mcp__Get_GetNote_MCP__...`）；hook 本身按"服务器名含 getnote（不区分大小写）"识别，但 settings 里的 matcher 是区分大小写的正则，`security_status` 会实际检验它能否匹配。
 - 真实配置放 `~/.jib/gateway.json`，或在 shell 环境里设 `JIB_GATEWAY_CONFIG`。
 - 手动自测（不调用任何真实接口）：
 

@@ -17,7 +17,11 @@ class TestHookPhase4(unittest.TestCase):
         self.allow = os.path.join(d, "ids.json")
         json.dump({"note_ids": ["N1"]}, open(self.allow, "w"))
         self.cfg = os.path.join(d, "g.json")
+        # SECURITY-002：写入令牌只代表操作授权；目标笔记和目标库须在 Jason 确认的可写清单里
+        writable = os.path.join(d, "writable.json")
+        json.dump({"note_ids": ["N9"]}, open(writable, "w"))
         json.dump({"formal_whitelist": ["TF"], "test": ["TT"], "quarantine": ["TQ"], "formal_note_ids_file": self.allow,
+                   "writable_note_ids_file": writable, "writable_topics": ["TQ"],
                    "validation_token_sha256": __import__("hashlib").sha256(b"tok").hexdigest(),
                    "write_token_sha256": __import__("hashlib").sha256(b"wtok").hexdigest()}, open(self.cfg, "w"))
 

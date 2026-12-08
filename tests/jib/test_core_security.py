@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from _core_fixtures import (EXPORT, FORMAL, FORMAL2, GATEWAY_CFG_PATH, QUAR, TEST, TOKEN,
-                            FakeBackend, config, note, registry_all)
+                            FakeBackend, config, ledger_config, note, registry_all)
 from cards_fixture import V1_GOOD, V1_TITLE, V2_GOOD
 from tools.jib.core import claude_hook, importer
 from tools.jib.core.card_schema import PromotionError, parse_card, promote
@@ -17,7 +17,8 @@ from tools.jib.core.gateway import GatewayDenied, RetrievalGateway
 
 
 def gw(backend, ids=("N1", "N2", "N3", "NQ", "NT"), **cfg):
-    return RetrievalGateway(config(**cfg), backend, registry_all(ids=ids))
+    # SECURITY-002：正式模式只认配置里的可信审核台账；传入的登记表只用于验证（模拟）模式
+    return RetrievalGateway(ledger_config(ids=ids, **cfg), backend, registry_all(ids=ids))
 
 
 def tree_hashes(root):
@@ -129,7 +130,7 @@ class TestBypassPaths(unittest.TestCase):
     def test_validation_cache_never_leaks_to_formal(self):
         be = FakeBackend(per_topic={QUAR: [note("NQ", [QUAR])], FORMAL: [note("N1", [FORMAL])]})
         shared = {}
-        g = RetrievalGateway(config(), be, registry_all(ids=("N1", "NQ")), cache=shared)
+        g = RetrievalGateway(ledger_config(ids=("N1",)), be, registry_all(ids=("N1", "NQ")), cache=shared)
         v = g.search("q", QUAR, mode="validation", token=TOKEN)
         self.assertEqual([i["note_id"] for i in v.accepted], ["NQ"])
         with self.assertRaises(GatewayDenied):

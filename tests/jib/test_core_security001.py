@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from _core_fixtures import FORMAL, QUAR, TEST, TOKEN, FakeBackend, config, note, raw_config
+from _core_fixtures import ledger_file as _ledger_file
 from tools.jib.core import claude_hook as hook
 from tools.jib.core import config as C
 from tools.jib.core.gateway import FORMAL as M_FORMAL, GatewayDenied, Registry, RetrievalGateway
@@ -64,7 +65,9 @@ class ToolClassification(unittest.TestCase):
 
 class HookAuthorization(unittest.TestCase):
     def setUp(self):
-        self.p = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK))
+        # SECURITY-002：分享还须绑定具体笔记和范围（share_grants）
+        self.p = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK),
+                          share_grants=[{"note_id": "N1", "share_exclude_audio": False}])
 
     def test_unauthorized_create_upload_blocked(self):
         for t, inp in (("save_note", {"title": "x"}), ("create_topic", {"name": "x"}), ("upload_image", {}),
@@ -124,14 +127,17 @@ class HookAuthorization(unittest.TestCase):
 
 
 def ledger_file(entries):
-    d = tempfile.mkdtemp()
-    p = os.path.join(d, "ledger.json")
-    json.dump({"entries": entries}, open(p, "w"))
-    return p, hashlib.sha256(open(p, "rb").read()).hexdigest()
+    # SECURITY-002：台账必须带有效期（valid_until）
+    return _ledger_file(entries)
 
 
 class FormalRetrieval(unittest.TestCase):
-    def gw(self, items, registry, **cfg_over):
+    def gw(self, items, registry, ledger=None, **cfg_over):
+        # SECURITY-002：正式模式只认配置里固定哈希的台账；传入的 registry 在正式模式下被忽略
+        if ledger is None and getattr(registry, "_ledger", None):
+            ledger = registry._ledger
+        if ledger:
+            cfg_over.update(review_ledger=ledger[0], review_ledger_sha256=ledger[1])
         return RetrievalGateway(config(**cfg_over), FakeBackend(per_topic={FORMAL: items}), registry, mode=M_FORMAL)
 
     def test_self_declared_review_status_not_trusted(self):
@@ -140,13 +146,14 @@ class FormalRetrieval(unittest.TestCase):
         json.dump({"cards": [{"note_id": "N1", "skill_id": "SK-001", "review_status": "已二审"}]}, open(idx, "w"))
         res = self.gw([note("N1", [FORMAL])], Registry.from_index(idx)).search("q", FORMAL)
         self.assertEqual(res.accepted, [])
-        self.assertIn("review_record_untrusted", [r["reason"] for r in res.rejected])
+        # SECURITY-002：没有可信台账时理由改为 review_ledger_unconfigured（自述状态从不被采信）
+        self.assertIn("review_ledger_unconfigured", [r["reason"] for r in res.rejected])
 
     def test_trusted_ledger_second_reviewed_accepted(self):
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": "v3"}])
         reg = Registry.from_ledger(p, h)
         item = dict(note("N1", [FORMAL]), version="v3")
-        self.assertEqual(len(self.gw([item], reg).search("q", FORMAL).accepted), 1)
+        self.assertEqual(len(self.gw([item], reg, (p, h)).search("q", FORMAL).accepted), 1)
 
     def test_ledger_tampered_rejected(self):
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
@@ -160,7 +167,7 @@ class FormalRetrieval(unittest.TestCase):
                             {"note_id": "N3", "status": "same_source_reviewed"}])
         reg = Registry.from_ledger(p, h)
         items = [note(n, [FORMAL]) for n in ("N1", "N2", "N3", "N4")]
-        res = self.gw(items, reg).search("q", FORMAL)
+        res = self.gw(items, reg, (p, h)).search("q", FORMAL)
         self.assertEqual(res.accepted, [])
         self.assertEqual(len(res.rejected), 4)
 
@@ -174,21 +181,22 @@ class FormalRetrieval(unittest.TestCase):
     def test_version_mismatch_rejected(self):
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": "v3"}])
         reg = Registry.from_ledger(p, h)
-        for item in (dict(note("N1", [FORMAL]), version="v4"), note("N1", [FORMAL])):
-            res = self.gw([item], reg).search("q", FORMAL)
+        for item in (dict(note("N1", [FORMAL]), version="v4"), note("N1", [FORMAL], version=None)):
+            res = self.gw([item], reg, (p, h)).search("q", FORMAL)
             self.assertEqual(res.accepted, [], item)
 
     def test_version_unrecorded_rejected_when_required(self):
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
         reg = Registry.from_ledger(p, h)
-        res = self.gw([dict(note("N1", [FORMAL]), version="v1")], reg, require_version_match=True).search("q", FORMAL)
+        res = self.gw([dict(note("N1", [FORMAL]), version="v1")], reg, (p, h)).search("q", FORMAL)
         self.assertEqual(res.accepted, [])
 
     def test_withdrawn_after_cache_not_served(self):
-        reg = Registry(by_note={"N1": "second_reviewed"})
-        g = self.gw([note("N1", [FORMAL])], reg)
+        # SECURITY-002：撤销通过改写台账完成；旧实例的缓存命中也必须重新按台账过滤
+        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": "v1"}])
+        g = self.gw([note("N1", [FORMAL])], None, (p, h))
         self.assertEqual(len(g.search("q", FORMAL).accepted), 1)
-        reg._by_note["N1"] = "withdrawn"
+        json.dump({"valid_until": "2099-12-31", "entries": [{"note_id": "N1", "status": "withdrawn"}]}, open(p, "w"))
         self.assertEqual(g.search("q", FORMAL).accepted, [])
 
     def test_quarantine_candidate_via_get_note_rejected(self):
@@ -214,6 +222,7 @@ class DeploymentStatus(unittest.TestCase):
         self.assertTrue(any("Hook" in x for x in r["blockers"]))
 
     def test_enabled_only_when_everything_in_place(self):
+        # SECURITY-002：配置齐全且 Hook 已登记仍不够，还须 Hook 实际运行、网关验证和 Jason 授权（见 test_core_security002）
         from tools.jib.core import security_status as S
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": "v1"}])
         cp = cfg_file(review_ledger=p, review_ledger_sha256=h, require_version_match=True)
@@ -222,8 +231,10 @@ class DeploymentStatus(unittest.TestCase):
         json.dump({"hooks": {"PreToolUse": [{"matcher": "mcp__.*getnote.*|Bash",
                                               "hooks": [{"type": "command", "command": "python3 -m tools.jib.core.claude_hook"}]}]}},
                   open(sp, "w"))
-        r = S.check(config_path=cp, settings_path=sp)
-        self.assertTrue(r["enabled"], r["blockers"])
+        r = S.check(config_path=cp, settings_path=sp, approval_path="/nonexistent-approval.json")
+        self.assertTrue(r["stages"]["config"]["ok"], r["blockers"])
+        self.assertTrue(r["stages"]["gateway"]["ok"], r["blockers"])
+        self.assertFalse(r["enabled"])  # 无 Jason 授权记录、Hook 命令未在本目录实际跑通
 
 
 if __name__ == "__main__":

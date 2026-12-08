@@ -12,6 +12,12 @@ Blocks:
   * Bash commands that call the account-level REST recall endpoint
     (``/open/api/v1/resource/recall`` not followed by ``/knowledge``).
 
+SECURITY-002: a write token authorizes the operation only. Every note a write touches (note_id, note_ids,
+parent_id, ...) must be in Jason's ``writable_note_ids_file`` (missing file -> blocked), every topic it targets
+in ``writable_topics`` (never a test library; formal ones only with learning_safe_mode off), and topic-scoped
+writes without a usable topic_id are blocked. share_note must match a ``share_grants`` entry exactly (note and
+share_exclude_audio).
+
 PHASE-004 additions (default deny):
   * read-by-id tools (get_note, batch_get_notes, read_note_section, ...) are allowed only when every
     id is in the formal note allowlist (``formal_note_ids_file``); with a valid validation token any id
@@ -111,35 +117,91 @@ def decide(payload: dict, config_path: Optional[str] = None, env=None) -> Tuple[
             return True, ""
         return False, "%s 的结果无法逐条过滤，正式模式下关闭" % tool
     if tool in SHARE_TOOLS:
-        if not cfg.share_token_sha256:
-            return False, "未配置分享授权规则（share_token_sha256），分享一律拦截"
-        if not share_ok:
-            return False, "分享须 Jason 单独授权（%s）；验证令牌和写入授权都不能代替" % SHARE_ENV
-        return True, ""
+        return _decide_share(tool_input, cfg, share_ok)
     if tool in PERMISSION_TOOLS:
         return False, "权限变更工具 %s 一律拦截（须 Jason 本人操作）" % tool
     if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS | MODIFY_TOOLS | CREATE_TOOLS | UPLOAD_TOOLS:
         if not cfg.write_token_sha256 or not write_ok:
             return False, "%s 会写入或修改数据，须 Jason 的写入授权（%s）；验证令牌不能代替" % (tool, WRITE_ENV)
-        topics = as_topic_list(tool_input.get("topic_id")) or []
-        if cfg.learning_safe_mode and any(t in cfg.formal_whitelist for t in topics):
-            return False, "LEARNING-SAFE-MODE：不得改动正式知识库（%s）" % tool
-        if any(t in cfg.test for t in topics):
-            return False, "不得向测试库写入（%s）" % tool
-        if any(t not in cfg.known_topics for t in topics):
-            return False, "%s 的 topic_id 未登记，拒绝" % tool
-        if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS:
-            ids = _ids(tool_input)
-            if not ids and tool in NOTE_WRITE_TOOLS:
-                return False, "%s 缺少笔记编号，拒绝" % tool
-            if tool in TOPIC_WRITE_TOOLS and not topics:
-                return False, "%s 缺少 topic_id，拒绝" % tool
-            if cfg.learning_safe_mode and set(ids) & cfg.formal_note_ids():
-                return False, "LEARNING-SAFE-MODE：不得修改正式知识库笔记（%s）" % tool
-        return True, ""
+        return _decide_write_target(tool, tool_input, cfg)
     if tool in META_TOOLS:
         return True, ""
     return False, "未分类的 GetNote 工具 %s，按默认拒绝处理" % tool
+
+
+# Tools whose target is a topic: a missing / empty topic_id must not slip past the formal / test checks.
+TOPIC_REQUIRED_TOOLS = TOPIC_WRITE_TOOLS | MODIFY_TOOLS | frozenset({"create_topic_directory"})
+# Arguments that point at an EXISTING note (save_note's parent_id attaches the new note under it).
+NOTE_TARGET_KEYS = ID_KEYS + ("parent_id",)
+
+
+def _decide_write_target(tool: str, tool_input: dict, cfg) -> Tuple[bool, str]:
+    """SECURITY-002: the write token authorizes the operation; the target must be confirmed separately.
+    Unconfirmable ownership -> blocked."""
+    if tool in TOPIC_REQUIRED_TOOLS or "topic_id" in tool_input:
+        topics = as_topic_list(tool_input.get("topic_id"))
+        if not topics:
+            return False, "%s 缺少 topic_id 或格式不对，无法确认写入目标，拒绝" % tool
+        topics = [t.strip() for t in topics]
+        if any(t in cfg.test for t in topics):
+            return False, "不得向测试库写入（%s）" % tool
+        if cfg.learning_safe_mode and any(t in cfg.formal_whitelist for t in topics):
+            return False, "LEARNING-SAFE-MODE：不得改动正式知识库（%s）" % tool
+        if any(t not in cfg.writable_topics for t in topics):
+            return False, "%s 的目标知识库不在 Jason 确认的可写清单（writable_topics）里，拒绝" % tool
+    ids, malformed = _note_targets(tool_input)
+    if malformed:
+        return False, "%s 的笔记编号格式不对，拒绝" % tool
+    if not ids and tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS:
+        return False, "%s 缺少笔记编号，拒绝" % tool
+    if ids:
+        if cfg.learning_safe_mode and set(ids) & cfg.formal_note_ids():
+            return False, "LEARNING-SAFE-MODE：不得修改正式知识库笔记（%s）" % tool
+        writable = cfg.writable_note_ids()
+        if writable is None:
+            return False, "无法确认目标笔记归属（未配置或读不到 writable_note_ids_file），按默认拒绝处理"
+        if not set(ids) <= writable:
+            return False, "%s 的目标笔记不在 Jason 确认归属的可写清单里，拒绝" % tool
+    return True, ""
+
+
+def _decide_share(tool_input: dict, cfg, share_ok: bool) -> Tuple[bool, str]:
+    """share_note needs the share token AND a grant naming exactly this note and this scope."""
+    if not cfg.share_token_sha256:
+        return False, "未配置分享授权规则（share_token_sha256），分享一律拦截"
+    if not share_ok:
+        return False, "分享须 Jason 单独授权（%s）；验证令牌和写入授权都不能代替" % SHARE_ENV
+    if not cfg.share_grants:
+        return False, "未配置分享授权清单（share_grants），分享一律拦截"
+    extra = set(tool_input) - {"note_id", "share_exclude_audio"}
+    if extra:
+        return False, "分享请求带有授权范围以外的参数，拒绝"
+    nid = tool_input.get("note_id")
+    if not isinstance(nid, (str, int)) or isinstance(nid, bool) or not str(nid).strip():
+        return False, "分享缺少单个笔记编号，拒绝"
+    excl = tool_input.get("share_exclude_audio", False)  # omitted = audio included (the wider scope)
+    if not isinstance(excl, bool):
+        return False, "share_exclude_audio 必须是 true 或 false"
+    if (str(nid).strip(), excl) not in cfg.share_grants:
+        return False, "这次分享的笔记或范围不在 Jason 的分享授权清单（share_grants）里，拒绝"
+    return True, ""
+
+
+def _note_targets(tool_input: dict) -> Tuple[list, bool]:
+    """(ids, malformed): a present-but-empty or non-id value counts as malformed (fail closed)."""
+    out, bad = [], False
+    for k in NOTE_TARGET_KEYS:
+        if k not in tool_input:
+            continue
+        v = tool_input[k]
+        if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v).strip():
+            out.append(str(v).strip())
+        elif isinstance(v, list) and v and all(isinstance(x, (str, int)) and not isinstance(x, bool)
+                                               and str(x).strip() for x in v):
+            out += [str(x).strip() for x in v]
+        else:
+            bad = True
+    return out, bad
 
 
 def _ids(tool_input: dict) -> list:

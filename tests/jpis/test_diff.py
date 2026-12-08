@@ -19,7 +19,8 @@ class TestDiff(unittest.TestCase):
     def test_price_change_and_alerts(self):
         ch = diff.price_changes([A("a", 1_000_000)], [A("a", 950_000)])
         self.assertEqual(ch[0]["pct"], -5.0)
-        al = diff.major_alerts([A("a", tags=[diff.MAJOR_TAG], comps_value=1.2e6, suggested_max=1.0e6),
+        al = diff.major_alerts([A("a", tags=[diff.MAJOR_TAG], comps_value=1.2e6, suggested_max=1.0e6, expected_sale=1.05e6, walk_away=1.1e6),
+                                A("v", tags=[diff.MAJOR_TAG], comps_value=1.28e6, suggested_max=1.18e6, expected_sale=1.31e6, walk_away=1.255e6),
                                 A("b", tags=["降价 5% 后性价比明显提高"], expected_sale=9e5, suggested_max=9.5e5),
                                 A("c", gh=2e6, tags=[diff.MAJOR_TAG], comps_value=3e6, suggested_max=2e6)], 1_250_000)
         self.assertEqual(len(al), 2)

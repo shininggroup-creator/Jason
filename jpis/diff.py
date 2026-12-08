@@ -50,8 +50,9 @@ def major_alerts(cur: list[dict], budget: float) -> list[str]:
         tags = a.get("tags") or []
         if (pr.get("guide_low") or 0) > budget:
             continue
-        if MAJOR_TAG in tags:
-            out.append(f"{a['address']}：可比成交价值约 {pr.get('comps_value'):,.0f}，高于建议买入上限 {pr.get('suggested_max'):,.0f}（已独立核对）")
+        exp, walk = pr.get("expected_sale"), pr.get("walk_away") or pr.get("fair_mid")
+        if MAJOR_TAG in tags and exp and walk and exp <= walk:
+            out.append(f"{a['address']}：可比成交价值约 {pr.get('comps_value'):,.0f}，高于建议买入上限 {pr.get('suggested_max'):,.0f}，预计成交 {exp:,.0f} 不高于建议放弃价 {walk:,.0f}（已独立核对）")
         elif any(t.startswith("降价") for t in tags) and pr.get("expected_sale") and pr.get("suggested_max") \
                 and pr["expected_sale"] <= pr["suggested_max"]:
             out.append(f"{a['address']}：降价后预计成交 {pr['expected_sale']:,.0f} ≤ 建议买入上限 {pr['suggested_max']:,.0f}")

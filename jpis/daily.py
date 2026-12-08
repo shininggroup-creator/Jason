@@ -111,6 +111,9 @@ def fetch_sois(c: sqlite3.Connection, cache_dir: Path, day: str, limit: int = 12
             enrich.import_soi(c, pid, f, url, row["land_sqm"] if row else None, text)
             d = SOI.parse(text)
             Q.save_document(c, pid, "soi", url, f, d.get("date_prepared") or day)
+            letters = sum(ch.isalpha() for ch in text)
+            if letters < 0.3 * max(1, len(text.strip())) or "Comparable" not in text:
+                out["failed"].append(f"{addr}：价格说明 PDF 文字无法读取（字体编码），可比成交未导入")
             out["imported"] += 1
         except Exception as e:  # noqa: BLE001
             out["failed"].append(f"{addr}：{type(e).__name__}: {e}")
@@ -137,6 +140,17 @@ def enrich_new(c: sqlite3.Connection, cache_dir: Path, limit: int = 150, only_id
         r = enrich.enrich_property(c, p["property_id"], p["address"], p.get("land_sqm"), zones)
         n["ok" if r["status"] == "ok" else "other"] += 1
     return n
+
+
+def enrich_ranked(c: sqlite3.Connection, cache_dir: Path, analyses: list[dict], budget: float, top: int = 100, limit: int = 150) -> dict:
+    """按排名先后补政府数据：排名前 top 的房源里还没查过的先查（山火、洪水等风险要在推荐前查出来）。"""
+    order = [a["property_id"] for a in V.rank(analyses) if V.eligible(a, budget)][:top]
+    done = {r[0] for r in c.execute("SELECT DISTINCT property_id FROM property_geo")}
+    todo = [p for p in order if p not in done][:limit]
+    r = enrich_new(c, cache_dir, limit=len(todo), only_ids=set(todo)) if todo else {"ok": 0, "other": 0, "already": len(order)}
+    r["top_checked"] = sum(1 for p in order if p in done) + r.get("ok", 0)
+    r["top"] = len(order)
+    return r
 
 
 def parcel_cache(c: sqlite3.Connection, cache_dir: Path) -> dict:

@@ -308,6 +308,11 @@ def suburb_score(sub: dict, median_pct: float) -> dict:
     return {"sub": s, "score": r, "mid": round(sum(r["range"]) / 2, 1)}
 
 
+def has_evidence(a: dict) -> bool:
+    """进入推荐前 10 的门槛：至少 2 笔可比成交（模型估值不看房屋本身，单靠模型容易高估小旧房）。"""
+    return ((a.get("fair") or {}).get("comps") or {}).get("n", 0) >= 2
+
+
 def eligible(a: dict, budget: float) -> bool:
     return a["price_est"] is not None and a["price_est"] <= budget * 1.05 and a["score"].get("status") != "否决"
 
@@ -336,7 +341,8 @@ def rank(analyses: list[dict]) -> list[dict]:
     return sorted([a for a in analyses if a["score"].get("status") != "否决"], key=lambda a: -(a["mid"] or 0))
 
 
-def sensitivity(analyses: list[dict], n: int = 500) -> dict:
+def sensitivity(analyses: list[dict], n: int = 500, top: int = 40) -> dict:
+    analyses = rank(analyses)[:top]
     items = {a["address"]: {"sub": a["subscores"], "conf": CONF} for a in analyses}
     return sc.sensitivity(items, n=n, weights=WEIGHTS_V2)
 
@@ -364,7 +370,7 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
          "净收益按现金买入计，已扣税费、持有成本、3% 出售成本和 3% 通胀；未计省下的房租和贷款利息。", ""]
     if coverage:
         L += ["### 搜索覆盖与数据状态", *coverage, ""]
-    six = answer_six([a for a in analyses if a["prop_type"] in ("house", "townhouse")], budget)
+    six = answer_six([a for a in analyses if a["prop_type"] in ("house", "townhouse") and has_evidence(a)], budget)
     L += ["### 今日六问（独立屋和联排）"]
     if not six:
         L.append("今天预算内没有可评的房源。")
@@ -384,7 +390,7 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
               "（须查 Melbourne Water 洪水高程、保险报价）。产权（Section 32）和房屋结构都还没查。", ""]
     ranked = [a for a in rank(analyses) if eligible(a, budget)]
     # 最值得关注的 3 套：独立屋+联排综合排名前 3，优先独立核对通过、证据较充分的
-    pool = [a for a in ranked if a["prop_type"] in ("house", "townhouse")][:10]
+    pool = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and has_evidence(a)][:10]
     top3 = sorted(pool, key=lambda a: (not (a.get("cross_check") or {}).get("independent"), pool.index(a)))[:3]
     L += ["### 最值得关注的 3 套（从前 10 名中选，独立核对通过的优先）"]
     for i, a in enumerate(top3, 1):
@@ -396,8 +402,8 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
         L.append("今天没有符合条件的房源。")
     L.append("")
     for t in ("house", "townhouse", "apartment"):
-        xs = [a for a in ranked if a["prop_type"] == t][:top_n]
-        L += [f"### {TYPE_LABEL[t]} 前 {len(xs)} 名", ""]
+        xs = [a for a in ranked if a["prop_type"] == t and has_evidence(a)][:top_n]
+        L += [f"### {TYPE_LABEL[t]} 前 {len(xs)} 名（至少 2 笔可比成交）", ""]
         if not xs:
             L += ["今天没有符合条件的房源（或本类型尚未采集）。", ""]
             continue
@@ -412,7 +418,14 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
                      f"{_m(r10['gain'])} | {_m(a['stress'][1]['loss_if_sold'])} | {a['score']['range'][0]}–{a['score']['range'][1]} | "
                      f"{'；'.join(a.get('tags') or []) or '—'} |")
         L.append("")
-    top = [a for a in ranked if a["prop_type"] in ("house", "townhouse")][:top_n]
+    top = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and has_evidence(a)][:top_n]
+    weak = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and not has_evidence(a)][:top_n]
+    if weak:
+        L += ["### 模型高分但缺成交证据（须人工核实，不进入推荐）", "",
+              "| 地址 | 指导价 | 模型区间 | 土地 m² | 原因 |", "|---|---|---|---|---|"]
+        L += [f"| {a['address']} | {a['guide_text']} | {_rng(a, 'fair_low', 'fair_high')} | {int(a['land_sqm'] or 0)} | "
+              f"可比成交 {((a['fair'].get('comps') or {}).get('n', 0))} 笔；模型不看房屋大小和状况 |" for a in weak]
+        L.append("")
     if top and top[0].get("loan"):
         lv = top[0]["loan"]
         L += [f"### 自住 + {int(lv['lvr'] * 100)}% 贷款视角（利率 {lv['rate_pct']}%，30 年本息）", "",

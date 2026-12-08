@@ -5,6 +5,7 @@ from jpis import value as V
 
 SUB = {"suburb": "Testville", "median": 1_000_000, "cagr10": 5.0, "maxdd": -10.0, "train": "Y", "years": "2016-2026",
        "growth": 0.8, "infra": 0.4, "resilience": 0.6, "liquidity": 0.7, "yield_cost": 0.5}
+COMPS = lambda p: {'n': 3, 'expected': p, 'low': p * 0.9, 'high': p * 1.1, 'spread': 5.0, 'median': p}
 RICH = dict(SUB, suburb="Richville", median=1_400_000)
 
 
@@ -79,9 +80,15 @@ class TestValue(unittest.TestCase):
         self.assertIn("缺可比成交", a["flags"])
         self.assertIsNone(a["score"]["score"])  # 可信度不足 0.6 只给区间
 
+    def test_no_comps_goes_to_weak_list(self):
+        a = V.analyze(lst(), SUB)
+        md = V.render([a], 1_250_000, "2026-12-08")
+        self.assertIn("缺成交证据", md)
+        self.assertIn("前 0 名", md)
+
     def test_answer_six_and_render(self):
         xs = [V.analyze(lst(address=f"{i} Fake St, Testville", lo=p, hi=p, land_sqm=str(l), land_pct=i / 5), SUB,
-                        neighbour=("Richville", 1_400_000), vetoes={"planning": "verify"})
+                        neighbour=("Richville", 1_400_000), vetoes={"planning": "verify"}, comps=COMPS(p))
               for i, (p, l) in enumerate([(850_000, 700), (1_000_000, 600), (1_180_000, 800), (1_400_000, 650)], 1)]
         six = V.answer_six(xs, 1_250_000)
         self.assertEqual(len(six), 6)
@@ -127,7 +134,8 @@ class TestLoanView(unittest.TestCase):
         self.assertIn("LMI", V.loan_view(1e6, 1.06e6, 1e4, 1.5e6, 0.9)["lmi"])
 
     def test_analyze_with_finance_and_budget(self):
-        a = V.analyze(lst(lo=1_200_000, hi=1_200_000), dict(SUB, rent=600), finance={"lvr": 0.8, "rate_pct": 7.0}, budget=1_250_000)
+        a = V.analyze(lst(lo=1_200_000, hi=1_200_000), dict(SUB, rent=600), finance={"lvr": 0.8, "rate_pct": 7.0}, budget=1_250_000,
+                      comps=COMPS(1_200_000))
         self.assertFalse(a["fits_all_in"])
         self.assertIsNotNone(a["loan"])
         md = V.render([a], 1_250_000, "2026-12-08")

@@ -28,6 +28,8 @@ re-checked anyway, so a poisoned cache cannot leak isolated items.
 
 import copy
 import datetime as _dt
+import hashlib
+import hmac
 import json
 import os
 from typing import Any, Callable, Dict, Iterable, List, Optional
@@ -56,45 +58,77 @@ class GatewayDenied(PermissionError):
 class Registry:
     """Maps note_id and/or skill_id -> review status text (normalised on lookup).
 
-    SECURITY-001: review status must come from a TRUSTED review record.
-      * ``Registry.from_ledger`` (Jason's review ledger outside the repo, pinned by sha256) -> trusted;
-      * ``Registry.from_index`` copies ``review_status`` from the card text itself (a self-declaration) ->
-        NOT trusted: in formal mode every item is rejected with ``review_record_untrusted``;
-      * a Registry built directly in code is trusted (the caller vouches for the source).
+    SECURITY-002: in formal mode the ONLY trusted source of review status is Jason's review ledger,
+    loaded with ``Registry.from_ledger`` and pinned by sha256 in the gateway config
+    (``review_ledger_sha256``). The gateway re-hashes the ledger file on every formal call; a changed,
+    missing or unpinned ledger means every item is rejected (``review_record_untrusted`` /
+    ``review_ledger_changed``).
+      * ``Registry(...)`` built in code is UNTRUSTED (no hash, cannot admit anything in formal mode);
+      * ``Registry.from_index`` copies the card's own self-declared status -> UNTRUSTED.
     Formal mode looks up by note_id only: a title such as "SK-001 已二审" never lends its status to another note.
     """
 
     def __init__(self, by_note: Optional[Dict[str, str]] = None,
-                 by_skill: Optional[Dict[str, str]] = None, trusted: bool = True,
+                 by_skill: Optional[Dict[str, str]] = None, trusted: bool = False,
                  versions: Optional[Dict[str, str]] = None):
         self._by_note = {str(k): v for k, v in (by_note or {}).items()}
         self._by_skill = dict(by_skill or {})
         self._versions = {str(k): str(v) for k, v in (versions or {}).items() if v not in (None, "")}
+        # ``trusted`` alone is not enough for formal mode: ledger_sha256/ledger_path must be set by from_ledger.
         self.trusted = trusted
+        self.ledger_sha256: Optional[str] = None
+        self.ledger_path: Optional[str] = None
 
     @classmethod
     def from_ledger(cls, path: str, expected_sha256: Optional[str]) -> "Registry":
         """Load Jason's review ledger ``{"entries": [{"note_id", "status", "version", ...}]}``.
-        The file must match the pinned sha256; any mismatch or unreadable file raises ConfigError."""
-        if not expected_sha256:
+        The bytes are read ONCE, hashed and parsed from the same buffer (no check-then-reopen race).
+        Any hash mismatch, unreadable file, malformed entry or conflicting duplicate raises ConfigError."""
+        if not expected_sha256 or len(str(expected_sha256)) != 64:
             raise ConfigError("审核台账未固定哈希（review_ledger_sha256），不予信任")
         try:
-            actual = sha256_file(path)
+            with open(path, "rb") as fh:
+                blob = fh.read()
         except OSError:
             raise ConfigError("找不到审核台账")
-        if actual != str(expected_sha256).lower():
+        actual = hashlib.sha256(blob).hexdigest()
+        if not hmac.compare_digest(actual, str(expected_sha256).lower()):
             raise ConfigError("审核台账内容与固定哈希不符（可能被改动），不予信任")
-        with open(path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+        try:
+            data = json.loads(blob.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ConfigError("审核台账无法解析")
+        entries = data.get("entries") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise ConfigError("审核台账缺少 entries 列表")
         by_note, versions = {}, {}
-        for e in data.get("entries", []) if isinstance(data, dict) else []:
-            nid = e.get("note_id")
-            if nid in (None, ""):
-                continue
-            by_note[str(nid)] = e.get("status", "unknown")
-            if e.get("version") not in (None, ""):
-                versions[str(nid)] = e["version"]
-        return cls(by_note, trusted=True, versions=versions)
+        for e in entries:
+            if not isinstance(e, dict) or e.get("note_id") in (None, "") or not isinstance(e.get("status"), str):
+                raise ConfigError("审核台账有格式错误的条目，整份不予信任")
+            nid = str(e["note_id"])
+            ver = e.get("version")
+            if nid in by_note and (by_note[nid] != e["status"] or versions.get(nid) != (str(ver) if ver not in (None, "") else None)):
+                raise ConfigError("审核台账中同一笔记有互相矛盾的记录，整份不予信任")
+            by_note[nid] = e["status"]
+            if ver not in (None, ""):
+                versions[nid] = str(ver)
+        reg = cls(by_note, trusted=True, versions=versions)
+        reg.ledger_sha256 = actual
+        reg.ledger_path = path
+        return reg
+
+    def verify(self, expected_sha256: Optional[str]) -> Optional[str]:
+        """Formal-mode trust check. Returns None when trusted, else a rejection reason."""
+        if not self.trusted or not self.ledger_sha256 or not self.ledger_path:
+            return "review_record_untrusted"
+        if not expected_sha256 or not hmac.compare_digest(self.ledger_sha256, str(expected_sha256).lower()):
+            return "review_record_untrusted"
+        try:
+            if sha256_file(self.ledger_path) != self.ledger_sha256:
+                return "review_ledger_changed"
+        except OSError:
+            return "review_ledger_changed"
+        return None
 
     @classmethod
     def from_index(cls, path: str) -> "Registry":
@@ -198,7 +232,21 @@ class RetrievalGateway:
         self._registry = registry or Registry()
         self.default_mode = mode
         self._cache = cache if cache is not None else {}
-        self.audit = audit or AuditLog(config.audit_log, config.audit_salt)
+        if audit is None:
+            path = config.audit_log
+            if path and mode == VALIDATION:
+                root, ext = os.path.splitext(path)
+                path = root + ".validation" + (ext or ".jsonl")
+            audit = AuditLog(path, config.audit_salt)
+        self.audit = audit
+
+    @classmethod
+    def formal_from_config(cls, config: GatewayConfig, backend, **kw) -> "RetrievalGateway":
+        """Production entry point: formal gateway whose review registry is the hash-pinned ledger."""
+        if not config.review_ledger:
+            raise ConfigError("正式网关必须配置可信审核台账（review_ledger）")
+        reg = Registry.from_ledger(config.review_ledger, config.review_ledger_sha256)
+        return cls(config, backend, reg, mode=FORMAL, **kw)
 
     # -- public API ---------------------------------------------------------
 
@@ -264,6 +312,10 @@ class RetrievalGateway:
     def _authorize(self, op: str, mode: str, topic_id: Any, token, authorized, **ids) -> List[str]:
         if mode not in MODES:
             self._deny(op, mode, topic_id, "invalid_mode", **ids)
+        if mode != self.default_mode:
+            # SECURITY-002: validation and formal run in separate gateway instances (own cache, own audit
+            # file); one instance never switches mode.
+            self._deny(op, mode, topic_id, "mode_switch_forbidden", **ids)
         topics = as_topic_list(topic_id)
         if topics is None:
             self._deny(op, mode, topic_id, "topic_id_missing", **ids)
@@ -331,6 +383,10 @@ class RetrievalGateway:
         res = GatewayResult(mode, topics)
         floor = REVIEW_LEVELS[self._cfg.review_floor]
         seen = set()
+        trust_reason = None
+        if mode == FORMAL:
+            verify = getattr(self._registry, "verify", None)
+            trust_reason = verify(self._cfg.review_ledger_sha256) if callable(verify) else "review_record_untrusted"
         for item in raw:
             reason = self._check_item(item, mode, topics, expect_note_id)
             nh = self.audit.h(item.get("note_id")) if isinstance(item, dict) else self.audit.h(None)
@@ -345,8 +401,8 @@ class RetrievalGateway:
             status = self._registry.status(item, by_title=(mode != FORMAL))
             out["_review_status"] = status
             if mode == FORMAL:
-                if not getattr(self._registry, "trusted", False):
-                    res.rejected.append({"note_hash": nh, "reason": "review_record_untrusted"})
+                if trust_reason:
+                    res.rejected.append({"note_hash": nh, "reason": trust_reason})
                     continue
                 want = self._registry.version(nid) if hasattr(self._registry, "version") else None
                 have = item.get("version")
@@ -358,6 +414,10 @@ class RetrievalGateway:
                     continue
                 if status == "withdrawn":
                     res.rejected.append({"note_hash": nh, "reason": "review_withdrawn"})
+                    continue
+                if status == "unknown":
+                    # not in the trusted ledger: never admitted in formal mode, whatever below_floor_policy says
+                    res.rejected.append({"note_hash": nh, "reason": "review_unrecorded"})
                     continue
                 if REVIEW_LEVELS[status] < floor:
                     if self._cfg.below_floor_policy == "reject":

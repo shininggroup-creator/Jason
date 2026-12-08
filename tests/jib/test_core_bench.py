@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from _core_fixtures import FIX, FORMAL, QUAR, TEST, FakeBackend, config, note, registry_all
+from _core_fixtures import FIX, FORMAL, QUAR, TEST, FakeBackend, config, gw_of, note, registry_all
 from tools.jib.core import bench_engine as be
 from tools.jib.core.config import sha256_file
 from tools.jib.core.gateway import RetrievalGateway
@@ -50,7 +50,7 @@ def cfg(**over):
 
 
 def gateway(items):
-    return RetrievalGateway(config(), FakeBackend(items), registry_all(ids=("N1", "N2", "NQ", "NT")))
+    return gw_of(FakeBackend(items), registry_all(ids=("N1", "N2", "NQ", "NT")))
 
 
 class TestLocking(unittest.TestCase):
@@ -164,7 +164,7 @@ class TestModesAndIsolation(unittest.TestCase):
         self.assertEqual(be.contamination_overlap(q, q, question=q, n=3), 0.0)
 
     def test_failures_recorded(self):
-        gw = RetrievalGateway(config(), FakeBackend([]), registry_all())
+        gw = gw_of(FakeBackend([]), registry_all())
         rec = be.BenchEngine(cfg(modes=["knowledge"], topic_id=QUAR), FakeAnswerer(), FakeGrader(), gw).run()
         self.assertTrue(all(r["failure_reason"] == "gateway_denied:topic_isolated" for r in rec["results"]))
         rec2 = be.BenchEngine(cfg(modes=["knowledge"]), FakeAnswerer(), FakeGrader(), None).run()

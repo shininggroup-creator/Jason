@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from _core_fixtures import (FORMAL, GATEWAY_CFG_PATH, QUAR, TEST, TOKEN, FakeBackend, config,
-                            note, raw_config, registry_all)
+                            note, raw_config, registry_all, gw_of, ledger_registry)
 from tools.jib.core import config as cfgmod
 from tools.jib.core.config import ConfigError, GatewayConfig, load_config, normalize_review
 from tools.jib.core.gateway import GatewayDenied, Registry, RetrievalGateway
@@ -65,7 +65,7 @@ class TestValidationMode(unittest.TestCase):
                                          FORMAL: [note("N1", [FORMAL])]})
 
     def test_requires_token(self):
-        g = RetrievalGateway(config(), self.be, registry_all(ids=("NQ",)))
+        g = RetrievalGateway(config(), self.be, registry_all(ids=("NQ",)), mode="validation")
         for kw in ({}, {"token": "wrong"}, {"token": ""}, {"authorized": True}):
             with self.assertRaises(GatewayDenied) as cm:
                 g.search("q", QUAR, mode="validation", **kw)
@@ -74,23 +74,23 @@ class TestValidationMode(unittest.TestCase):
         self.assertEqual(len(g.search("q", TEST, mode="validation", token=TOKEN).accepted), 1)
 
     def test_authorized_flag_only_when_configured(self):
-        g = RetrievalGateway(config(allow_authorized_flag=True), self.be)
+        g = RetrievalGateway(config(allow_authorized_flag=True), self.be, mode="validation")
         self.assertEqual(len(g.search("q", QUAR, mode="validation", authorized=True).accepted), 1)
         with self.assertRaises(GatewayDenied):
             g.search("q", QUAR, mode="validation", authorized="yes")  # must be exactly True
 
     def test_no_token_configured_means_no_validation(self):
-        g = RetrievalGateway(config(validation_token_sha256=None), self.be)
+        g = RetrievalGateway(config(validation_token_sha256=None), self.be, mode="validation")
         with self.assertRaises(GatewayDenied):
             g.search("q", QUAR, mode="validation", token=TOKEN)
 
     def test_unknown_topic_denied_and_items_checked(self):
-        g = RetrievalGateway(config(), self.be)
+        g = RetrievalGateway(config(), self.be, mode="validation")
         with self.assertRaises(GatewayDenied) as cm:
             g.search("q", "KB_UNKNOWN_FAKE", mode="validation", token=TOKEN)
         self.assertEqual(cm.exception.reason, "topic_unknown")
         be = FakeBackend([note("NX", [QUAR, "KB_UNKNOWN_FAKE"]), note("NY", [])])
-        res = RetrievalGateway(config(), be).search("q", QUAR, mode="validation", token=TOKEN)
+        res = RetrievalGateway(config(), be, mode="validation").search("q", QUAR, mode="validation", token=TOKEN)
         self.assertEqual(sorted(r["reason"] for r in res.rejected), ["source_empty", "source_mixed_unknown"])
 
     def test_account_level_denied_in_validation_too(self):
@@ -111,26 +111,29 @@ class TestReviewFloor(unittest.TestCase):
                 note("N-WD", [FORMAL]), dict(note("N-SELF", [FORMAL]), review_status="已部署")]
 
     def reg(self):
-        return Registry(by_note={"N-OK": "已二审", "N-LOW": "候选", "N-WD": "已下架"})
+        return ledger_registry({"N-OK": "已二审", "N-LOW": "候选", "N-WD": "已下架"})
 
     def test_default_reject(self):
-        res = RetrievalGateway(config(), FakeBackend(self.items()), self.reg()).search("q", FORMAL)
+        res = gw_of(FakeBackend(self.items()), self.reg()).search("q", FORMAL)
         self.assertEqual([i["note_id"] for i in res.accepted], ["N-OK"])
         reasons = sorted(r["reason"] for r in res.rejected)
-        self.assertEqual(reasons, ["review_below_floor:candidate", "review_below_floor:unknown",
-                                   "review_below_floor:unknown", "review_withdrawn"])
+        # SECURITY-002: notes absent from the trusted ledger (incl. self-declared 已部署) are review_unrecorded
+        self.assertEqual(reasons, ["review_below_floor:candidate", "review_unrecorded",
+                                   "review_unrecorded", "review_withdrawn"])
 
     def test_flag_policy(self):
-        g = RetrievalGateway(config(below_floor_policy="flag"), FakeBackend(self.items()), self.reg())
+        g = gw_of(FakeBackend(self.items()), self.reg(), below_floor_policy="flag")
         res = g.search("q", FORMAL)
-        self.assertEqual(sorted(i["note_id"] for i in res.accepted), ["N-LOW", "N-OK", "N-SELF", "N-UNK"])
-        self.assertEqual(len(res.flagged), 3)
-        self.assertEqual([r["reason"] for r in res.rejected], ["review_withdrawn"])  # always rejected
-        unk = next(i for i in res.accepted if i["note_id"] == "N-UNK")
-        self.assertEqual(unk["_flags"], ["review_below_floor:unknown"])
+        # flag only relaxes recorded-but-low items; unrecorded ones are still rejected in formal mode
+        self.assertEqual(sorted(i["note_id"] for i in res.accepted), ["N-LOW", "N-OK"])
+        self.assertEqual(len(res.flagged), 1)
+        self.assertEqual(sorted(r["reason"] for r in res.rejected),
+                         ["review_unrecorded", "review_unrecorded", "review_withdrawn"])
+        low = next(i for i in res.accepted if i["note_id"] == "N-LOW")
+        self.assertEqual(low["_flags"], ["review_below_floor:candidate"])
 
     def test_lower_floor(self):
-        g = RetrievalGateway(config(review_floor="候选"), FakeBackend(self.items()), self.reg())
+        g = gw_of(FakeBackend(self.items()), self.reg(), review_floor="候选")
         self.assertEqual(sorted(i["note_id"] for i in g.search("q", FORMAL).accepted), ["N-LOW", "N-OK"])
 
     def test_registry_from_index_and_skill_lookup(self):
@@ -154,17 +157,25 @@ class TestAuditLog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             log = os.path.join(d, "sub", "audit.jsonl")
             be = FakeBackend([note("N-SECRET-1", [FORMAL]), note("N-SECRET-2", [TEST])])
-            g = RetrievalGateway(config(audit_log=log), be, registry_all(ids=("N-SECRET-1",)))
+            g = gw_of(be, registry_all(ids=("N-SECRET-1",)), audit_log=log)
             g.search("机密查询词", FORMAL)
             with self.assertRaises(GatewayDenied):
                 g.search("机密查询词", TEST)
+            gv = RetrievalGateway(config(audit_log=log), be, mode="validation")
             with self.assertRaises(GatewayDenied):
-                g.search("机密查询词", QUAR, mode="validation", token="bad")
+                gv.search("机密查询词", QUAR, mode="validation", token="bad")
             with open(log, encoding="utf-8") as fh:
                 text = fh.read()
+            # SECURITY-002: validation runs write their own audit file
+            vlog = os.path.join(d, "sub", "audit.validation.jsonl")
+            with open(vlog, encoding="utf-8") as fh:
+                vtext = fh.read()
         lines = [json.loads(l) for l in text.splitlines()]
         self.assertEqual([(l["mode"], l["outcome"]) for l in lines],
-                         [("formal", "allowed"), ("formal", "denied"), ("validation", "denied")])
+                         [("formal", "allowed"), ("formal", "denied")])
+        vlines = [json.loads(l) for l in vtext.splitlines()]
+        self.assertEqual([(l["mode"], l["outcome"]) for l in vlines], [("validation", "denied")])
+        text += vtext
         self.assertEqual(lines[1]["reason"], "topic_isolated")
         for secret in ("N-SECRET", "机密查询词", FORMAL, TEST, QUAR, TOKEN):
             self.assertNotIn(secret, text)

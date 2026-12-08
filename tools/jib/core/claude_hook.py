@@ -115,31 +115,85 @@ def decide(payload: dict, config_path: Optional[str] = None, env=None) -> Tuple[
             return False, "未配置分享授权规则（share_token_sha256），分享一律拦截"
         if not share_ok:
             return False, "分享须 Jason 单独授权（%s）；验证令牌和写入授权都不能代替" % SHARE_ENV
+        ids = _ids(tool_input)
+        if not ids:
+            return False, "%s 缺少笔记编号，拒绝" % tool
+        owners, why = _attribute(cfg, ids)
+        if why:
+            return False, "%s：%s，按默认拒绝处理" % (tool, why)
+        if owners & cfg.isolated:
+            return False, "不得分享候选库或测试库中的笔记（%s）" % tool
         return True, ""
     if tool in PERMISSION_TOOLS:
         return False, "权限变更工具 %s 一律拦截（须 Jason 本人操作）" % tool
     if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS | MODIFY_TOOLS | CREATE_TOOLS | UPLOAD_TOOLS:
         if not cfg.write_token_sha256 or not write_ok:
             return False, "%s 会写入或修改数据，须 Jason 的写入授权（%s）；验证令牌不能代替" % (tool, WRITE_ENV)
-        topics = as_topic_list(tool_input.get("topic_id")) or []
-        if cfg.learning_safe_mode and any(t in cfg.formal_whitelist for t in topics):
-            return False, "LEARNING-SAFE-MODE：不得改动正式知识库（%s）" % tool
-        if any(t in cfg.test for t in topics):
-            return False, "不得向测试库写入（%s）" % tool
-        if any(t not in cfg.known_topics for t in topics):
-            return False, "%s 的 topic_id 未登记，拒绝" % tool
-        if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS:
-            ids = _ids(tool_input)
-            if not ids and tool in NOTE_WRITE_TOOLS:
-                return False, "%s 缺少笔记编号，拒绝" % tool
-            if tool in TOPIC_WRITE_TOOLS and not topics:
-                return False, "%s 缺少 topic_id，拒绝" % tool
-            if cfg.learning_safe_mode and set(ids) & cfg.formal_note_ids():
-                return False, "LEARNING-SAFE-MODE：不得修改正式知识库笔记（%s）" % tool
-        return True, ""
+        return _write_target_ok(cfg, tool, tool_input)
     if tool in META_TOOLS:
         return True, ""
     return False, "未分类的 GetNote 工具 %s，按默认拒绝处理" % tool
+
+
+# SECURITY-002: tools whose effect is not tied to an existing library (new library, upload credentials,
+# raw upload of bytes). The uploaded object only lands somewhere through save_note / upload_knowledge_file,
+# which are target-checked.
+TARGETLESS_WRITE_TOOLS = frozenset({"create_topic", "upload_image", "get_upload_token", "get_knowledge_file_upload_token"})
+
+
+def _attribute(cfg, ids) -> Tuple[frozenset, str]:
+    """Return (topics owning the notes, "" ) or (empty, reason) when any note's library cannot be determined."""
+    table = cfg.note_topics()
+    if table is None:
+        return frozenset(), "未配置或无法读取笔记归属表（note_topics_file），目标归属不明"
+    owners = set()
+    for i in ids:
+        ts = table.get(str(i))
+        if not ts:
+            return frozenset(), "目标笔记未在归属表中登记，归属不明"
+        if any(t not in cfg.known_topics for t in ts):
+            return frozenset(), "目标笔记属于未登记的知识库，归属不明"
+        owners |= ts
+    return frozenset(owners), ""
+
+
+def _write_target_ok(cfg, tool: str, tool_input: dict) -> Tuple[bool, str]:
+    """Default deny: every write must name a target whose library is registered and writable."""
+    if tool in TARGETLESS_WRITE_TOOLS:
+        return True, ""
+    raw_topic = tool_input.get("topic_id")
+    topics = as_topic_list(raw_topic)
+    if raw_topic not in (None, "") and topics is None:
+        return False, "%s 的 topic_id 格式无法识别，归属不明，拒绝" % tool
+    topics = topics or []
+    ids = _ids(tool_input)
+    parent = tool_input.get("parent_id") if tool == "save_note" else None
+    if parent not in (None, ""):
+        ids.append(str(parent))
+    if tool in NOTE_WRITE_TOOLS and not ids:
+        return False, "%s 缺少笔记编号，拒绝" % tool
+    if tool not in NOTE_WRITE_TOOLS and not topics:
+        return False, "%s 未指定 topic_id，写入目标归属不明，按默认拒绝处理" % tool
+    for t in topics:
+        if t not in cfg.known_topics:
+            return False, "%s 的 topic_id 未登记，归属不明，拒绝" % tool
+        if t in cfg.test:
+            return False, "不得向测试库写入（%s）" % tool
+        if cfg.learning_safe_mode and t in cfg.formal_whitelist:
+            return False, "LEARNING-SAFE-MODE：不得改动正式知识库（%s）" % tool
+        if t not in cfg.writable_topics:
+            return False, "%s 的目标库不在可写范围，拒绝" % tool
+    if ids:
+        owners, why = _attribute(cfg, ids)
+        if why:
+            return False, "%s：%s，按默认拒绝处理" % (tool, why)
+        if owners & cfg.test:
+            return False, "不得改动测试库中的笔记（%s）" % tool
+        if cfg.learning_safe_mode and (owners & cfg.formal_whitelist or set(ids) & cfg.formal_note_ids()):
+            return False, "LEARNING-SAFE-MODE：不得修改正式知识库笔记（%s）" % tool
+        if not owners <= cfg.writable_topics:
+            return False, "%s 的目标笔记不在可写范围，拒绝" % tool
+    return True, ""
 
 
 def _ids(tool_input: dict) -> list:

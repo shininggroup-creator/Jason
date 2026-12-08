@@ -21,7 +21,8 @@ Schema (all keys optional except ``formal_whitelist``)::
       "share_token_sha256": "<hex>",               # sha256 of Jason's share authorization (share_note only)
       "review_ledger": "~/.jib/review_ledger.json", # trusted review records (outside the repo)
       "review_ledger_sha256": "<hex>",             # pin of the ledger file: any change must be re-approved
-      "require_version_match": true                # formal items need a recorded, matching version
+      "require_version_match": true,               # formal items need a recorded, matching version
+      "note_topics_file": "~/.jib/note_topics.json" # SECURITY-002: note_id -> topics map for write/share targets
     }
 
 Validation is fail-closed: overlapping formal/quarantine/test lists, unknown review
@@ -224,6 +225,38 @@ class GatewayConfig:
         self.review_ledger = os.path.expanduser(led) if led else None
         self.review_ledger_sha256 = (raw.get("review_ledger_sha256") or "").lower() or None
         self.require_version_match = bool(raw.get("require_version_match", False))
+        nt = raw.get("note_topics_file")
+        self.note_topics_file = os.path.expanduser(nt) if nt else None
+
+    def note_topics(self) -> Optional[Dict[str, FrozenSet[str]]]:
+        """SECURITY-002: attribution map ``{"notes": {"<note_id>": ["<topic_id>", ...]}}`` used to decide
+        which library a write/share target belongs to. Missing or unreadable or malformed file -> None, and
+        the hook treats every note-targeted write/share as "attribution unknown" (deny)."""
+        if not self.note_topics_file:
+            return None
+        try:
+            with open(self.note_topics_file, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return None
+        notes = data.get("notes") if isinstance(data, dict) else None
+        if not isinstance(notes, dict):
+            return None
+        out = {}
+        for k, v in notes.items():
+            if not isinstance(v, list) or not v or not all(isinstance(t, str) and t.strip() for t in v):
+                return None  # one malformed entry poisons the whole map (fail closed)
+            out[str(k)] = frozenset(t.strip() for t in v)
+        return out
+
+    @property
+    def writable_topics(self) -> FrozenSet[str]:
+        """Libraries a write may target: quarantine (candidate) libraries; formal ones only with safe mode off.
+        The test library is never writable."""
+        w = set(self.quarantine)
+        if not self.learning_safe_mode:
+            w |= self.formal_whitelist
+        return frozenset(w)
 
     def formal_note_ids(self) -> FrozenSet[str]:
         """Allowlist of note ids that may enter a formal context (built by phase4.build_note_allowlist).

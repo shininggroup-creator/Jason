@@ -12,6 +12,8 @@ from tools.jib.core import config as C
 from tools.jib.core.gateway import FORMAL as M_FORMAL, GatewayDenied, Registry, RetrievalGateway
 
 P = "mcp__Get_GetNote_MCP__"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+REPO_SETTINGS = os.path.join(ROOT, ".claude", "settings.json")
 WRITE_TOK, SHARE_TOK = "fake-write-token", "fake-share-token"
 sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
 
@@ -64,7 +66,11 @@ class ToolClassification(unittest.TestCase):
 
 class HookAuthorization(unittest.TestCase):
     def setUp(self):
-        self.p = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK))
+        d = tempfile.mkdtemp()
+        self.owners = os.path.join(d, "note_topics.json")
+        json.dump({"notes": {"N1": [FORMAL], "NQ1": [QUAR], "NT1": [TEST]}}, open(self.owners, "w"))
+        self.p = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK),
+                          note_topics_file=self.owners)
 
     def test_unauthorized_create_upload_blocked(self):
         for t, inp in (("save_note", {"title": "x"}), ("create_topic", {"name": "x"}), ("upload_image", {}),
@@ -74,7 +80,35 @@ class HookAuthorization(unittest.TestCase):
             self.assertFalse(allowed(t, inp, self.p, {hook.TOKEN_ENV: TOKEN}), t + "（验证令牌不能授权写入）")
 
     def test_write_token_allows_non_formal_create(self):
-        self.assertTrue(allowed("save_note", {"title": "x"}, self.p, {hook.WRITE_ENV: WRITE_TOK}))
+        w = {hook.WRITE_ENV: WRITE_TOK}
+        self.assertTrue(allowed("save_note", {"title": "x", "topic_id": QUAR}, self.p, w))
+        self.assertTrue(allowed("update_note", {"note_id": "NQ1"}, self.p, w))
+        self.assertTrue(allowed("create_topic", {"name": "x"}, self.p, w))  # 新建库，不涉及已有数据
+
+    def test_write_target_unknown_denied(self):
+        # SECURITY-002：写入目标归属不明时默认拒绝
+        w = {hook.WRITE_ENV: WRITE_TOK}
+        self.assertFalse(allowed("save_note", {"title": "x"}, self.p, w))                         # 无 topic_id
+        self.assertFalse(allowed("save_note", {"title": "x", "topic_id": "KB_UNKNOWN"}, self.p, w))
+        self.assertFalse(allowed("save_note", {"title": "x", "topic_id": QUAR, "parent_id": "N-UNREG"}, self.p, w))
+        self.assertFalse(allowed("save_note", {"title": "x", "topic_id": QUAR, "parent_id": "N1"}, self.p, w))
+        self.assertFalse(allowed("save_note", {"title": "x", "topic_id": {"id": QUAR}}, self.p, w))  # 格式无法识别
+        self.assertFalse(allowed("update_note", {"note_id": "N-UNREG"}, self.p, w))
+        self.assertFalse(allowed("add_note_tags", {"note_id": "NT1", "tags": ["x"]}, self.p, w))     # 测试库笔记
+        self.assertFalse(allowed("update_note", {"note_id": "N1"}, self.p, w))                      # 正式笔记
+        self.assertFalse(allowed("upload_knowledge_file", {"directory_id": "d"}, self.p, w))       # 无 topic_id
+        self.assertFalse(allowed("follow_topic_live", {"topic_id": TEST, "link": "x"}, self.p, w))
+        p2 = cfg_file(write_token_sha256=sha(WRITE_TOK))  # 未配置归属表
+        self.assertFalse(allowed("update_note", {"note_id": "NQ1"}, p2, w))
+
+    def test_share_target_unknown_or_isolated_denied(self):
+        s = {hook.SHARE_ENV: SHARE_TOK}
+        self.assertFalse(allowed("share_note", {"note_id": "N-UNREG"}, self.p, s))
+        self.assertFalse(allowed("share_note", {"note_id": "NT1"}, self.p, s))
+        self.assertFalse(allowed("share_note", {"note_id": "NQ1"}, self.p, s))
+        self.assertFalse(allowed("share_note", {}, self.p, s))
+        p2 = cfg_file(share_token_sha256=sha(SHARE_TOK))  # 未配置归属表
+        self.assertFalse(allowed("share_note", {"note_id": "N1"}, p2, s))
 
     def test_formal_structure_not_modified_even_with_write_token(self):
         self.assertFalse(allowed("update_topic_directory", {"topic_id": FORMAL}, self.p, {hook.WRITE_ENV: WRITE_TOK}))
@@ -132,7 +166,55 @@ def ledger_file(entries):
 
 class FormalRetrieval(unittest.TestCase):
     def gw(self, items, registry, **cfg_over):
-        return RetrievalGateway(config(**cfg_over), FakeBackend(per_topic={FORMAL: items}), registry, mode=M_FORMAL)
+        pin = {"review_ledger_sha256": getattr(registry, "ledger_sha256", None),
+               "review_ledger": getattr(registry, "ledger_path", None)}
+        pin.update(cfg_over)
+        return RetrievalGateway(config(**pin), FakeBackend(per_topic={FORMAL: items}), registry, mode=M_FORMAL)
+
+    def test_in_code_registry_never_trusted(self):
+        # SECURITY-002：代码里直接构造的 Registry，即使声明 trusted=True，也没有哈希，不能放行
+        reg = Registry(by_note={"N1": "second_reviewed"}, trusted=True)
+        res = self.gw([note("N1", [FORMAL])], reg).search("q", FORMAL)
+        self.assertEqual(res.accepted, [])
+        self.assertEqual([r["reason"] for r in res.rejected], ["review_record_untrusted"])
+
+    def test_ledger_not_pinned_in_config_rejected(self):
+        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
+        reg = Registry.from_ledger(p, h)
+        for over in ({"review_ledger_sha256": None}, {"review_ledger_sha256": "0" * 64}):
+            res = self.gw([note("N1", [FORMAL])], reg, **over).search("q", FORMAL)
+            self.assertEqual(res.accepted, [], over)
+            self.assertEqual(res.rejected[0]["reason"], "review_record_untrusted")
+
+    def test_ledger_changed_after_load_rejected(self):
+        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
+        reg = Registry.from_ledger(p, h)
+        g = self.gw([note("N1", [FORMAL])], reg)
+        self.assertEqual(len(g.search("q", FORMAL).accepted), 1)
+        json.dump({"entries": [{"note_id": "N1", "status": "deployed"}, {"note_id": "N2", "status": "deployed"}]},
+                  open(p, "w"))
+        res = g.search("q2", FORMAL)
+        self.assertEqual(res.accepted, [])
+        self.assertEqual(res.rejected[0]["reason"], "review_ledger_changed")
+        os.remove(p)
+        self.assertEqual(g.search("q3", FORMAL).accepted, [])
+
+    def test_malformed_or_conflicting_ledger_refused(self):
+        for entries in ([{"note_id": "N1"}], [{"status": "second_reviewed"}], ["N1"],
+                        [{"note_id": "N1", "status": "second_reviewed"}, {"note_id": "N1", "status": "candidate"}]):
+            p, h = ledger_file(entries)
+            with self.assertRaises(C.ConfigError, msg=entries):
+                Registry.from_ledger(p, h)
+
+    def test_formal_from_config_loads_pinned_ledger(self):
+        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
+        be = FakeBackend(per_topic={FORMAL: [note("N1", [FORMAL])]})
+        g = RetrievalGateway.formal_from_config(config(review_ledger=p, review_ledger_sha256=h), be)
+        self.assertEqual(len(g.search("q", FORMAL).accepted), 1)
+        with self.assertRaises(C.ConfigError):
+            RetrievalGateway.formal_from_config(config(review_ledger=p, review_ledger_sha256="f" * 64), be)
+        with self.assertRaises(C.ConfigError):
+            RetrievalGateway.formal_from_config(config(review_ledger=None), be)
 
     def test_self_declared_review_status_not_trusted(self):
         d = tempfile.mkdtemp()
@@ -185,7 +267,8 @@ class FormalRetrieval(unittest.TestCase):
         self.assertEqual(res.accepted, [])
 
     def test_withdrawn_after_cache_not_served(self):
-        reg = Registry(by_note={"N1": "second_reviewed"})
+        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
+        reg = Registry.from_ledger(p, h)
         g = self.gw([note("N1", [FORMAL])], reg)
         self.assertEqual(len(g.search("q", FORMAL).accepted), 1)
         reg._by_note["N1"] = "withdrawn"
@@ -217,13 +300,66 @@ class DeploymentStatus(unittest.TestCase):
         from tools.jib.core import security_status as S
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": "v1"}])
         cp = cfg_file(review_ledger=p, review_ledger_sha256=h, require_version_match=True)
+        r = S.check(config_path=cp, settings_path=REPO_SETTINGS, probe=True)
+        self.assertTrue(r["enabled"], r["blockers"])
+        self.assertEqual(r["probes"], {"hook": [], "gateway": []})
+
+    def test_matcher_must_really_match(self):
+        # SECURITY-002：旧示例 "mcp__.*getnote.*" 区分大小写，匹配不到 mcp__Get_GetNote_MCP__*，Hook 实际不会被调用
+        from tools.jib.core import security_status as S
         d = tempfile.mkdtemp()
         sp = os.path.join(d, "settings.json")
         json.dump({"hooks": {"PreToolUse": [{"matcher": "mcp__.*getnote.*|Bash",
                                               "hooks": [{"type": "command", "command": "python3 -m tools.jib.core.claude_hook"}]}]}},
                   open(sp, "w"))
-        r = S.check(config_path=cp, settings_path=sp)
-        self.assertTrue(r["enabled"], r["blockers"])
+        self.assertFalse(S._hook_registered(sp))
+        self.assertTrue(any("matcher 不覆盖" in f for f in S.probe_hook(sp, project_dir=ROOT)))
+
+
+class RealExecutionPath(unittest.TestCase):
+    """SECURITY-002：按 Claude Code 的方式实际执行仓库 .claude/settings.json 里注册的 Hook 命令（子进程、
+    stdin 传 JSON、CLAUDE_PROJECT_DIR），而不是只读配置文件。"""
+
+    def run_hook(self, payload, cfgp=None, extra_env=None):
+        import subprocess
+        settings = json.load(open(REPO_SETTINGS, encoding="utf-8"))
+        cmd = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("JIB_")}
+        env["CLAUDE_PROJECT_DIR"] = ROOT
+        if cfgp:
+            env["JIB_GATEWAY_CONFIG"] = cfgp
+        env.update(extra_env or {})
+        r = subprocess.run(["bash", "-c", cmd], input=json.dumps(payload), capture_output=True, text=True,
+                           env=env, cwd=tempfile.gettempdir(), timeout=30)
+        return r.returncode, r.stderr
+
+    def test_probes_pass_without_config(self):
+        from tools.jib.core import security_status as S
+        self.assertEqual(S.probe_hook(REPO_SETTINGS, project_dir=ROOT, config_path="/nonexistent.json"), [])
+
+    def test_probes_pass_with_config(self):
+        from tools.jib.core import security_status as S
+        self.assertEqual(S.probe_hook(REPO_SETTINGS, project_dir=ROOT, config_path=cfg_file()), [])
+
+    def test_write_and_share_tokens_through_subprocess(self):
+        d = tempfile.mkdtemp()
+        owners = os.path.join(d, "note_topics.json")
+        json.dump({"notes": {"NQ1": [QUAR], "N1": [FORMAL]}}, open(owners, "w"))
+        cp = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK), note_topics_file=owners)
+        w = {"JIB_HOOK_WRITE_TOKEN": WRITE_TOK}
+        code, err = self.run_hook({"tool_name": P + "save_note", "tool_input": {"title": "x"}}, cp, w)
+        self.assertEqual(code, 2)
+        self.assertIn("归属不明", err)
+        self.assertEqual(self.run_hook({"tool_name": P + "save_note", "tool_input": {"title": "x", "topic_id": QUAR}}, cp, w)[0], 0)
+        self.assertEqual(self.run_hook({"tool_name": P + "update_note", "tool_input": {"note_id": "N-UNREG"}}, cp, w)[0], 2)
+        self.assertEqual(self.run_hook({"tool_name": P + "share_note", "tool_input": {"note_id": "N1"}}, cp, w)[0], 2)
+        s = {"JIB_HOOK_SHARE_TOKEN": SHARE_TOK}
+        self.assertEqual(self.run_hook({"tool_name": P + "share_note", "tool_input": {"note_id": "N1"}}, cp, s)[0], 0)
+        self.assertEqual(self.run_hook({"tool_name": P + "share_note", "tool_input": {"note_id": "NQ1"}}, cp, s)[0], 2)
+
+    def test_gateway_probe(self):
+        from tools.jib.core import security_status as S
+        self.assertEqual(S.probe_gateway(), [])
 
 
 if __name__ == "__main__":

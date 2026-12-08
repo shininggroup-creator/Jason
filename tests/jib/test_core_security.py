@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from _core_fixtures import (EXPORT, FORMAL, FORMAL2, GATEWAY_CFG_PATH, QUAR, TEST, TOKEN,
-                            FakeBackend, config, note, registry_all)
+                            FakeBackend, config, gw_of, note, registry_all)
 from cards_fixture import V1_GOOD, V1_TITLE, V2_GOOD
 from tools.jib.core import claude_hook, importer
 from tools.jib.core.card_schema import PromotionError, parse_card, promote
@@ -17,7 +17,7 @@ from tools.jib.core.gateway import GatewayDenied, RetrievalGateway
 
 
 def gw(backend, ids=("N1", "N2", "N3", "NQ", "NT"), **cfg):
-    return RetrievalGateway(config(**cfg), backend, registry_all(ids=ids))
+    return gw_of(backend, registry_all(ids=ids), **cfg)
 
 
 def tree_hashes(root):
@@ -129,9 +129,14 @@ class TestBypassPaths(unittest.TestCase):
     def test_validation_cache_never_leaks_to_formal(self):
         be = FakeBackend(per_topic={QUAR: [note("NQ", [QUAR])], FORMAL: [note("N1", [FORMAL])]})
         shared = {}
-        g = RetrievalGateway(config(), be, registry_all(ids=("N1", "NQ")), cache=shared)
-        v = g.search("q", QUAR, mode="validation", token=TOKEN)
+        reg = registry_all(ids=("N1", "NQ"))
+        g = gw_of(be, reg, cache=shared)
+        gv = gw_of(be, reg, mode="validation", cache=shared)  # even a shared cache dict stays keyed by mode
+        v = gv.search("q", QUAR, mode="validation", token=TOKEN)
         self.assertEqual([i["note_id"] for i in v.accepted], ["NQ"])
+        with self.assertRaises(GatewayDenied) as cm:  # SECURITY-002: one instance never switches mode
+            g.search("q", QUAR, mode="validation", token=TOKEN)
+        self.assertEqual(cm.exception.reason, "mode_switch_forbidden")
         with self.assertRaises(GatewayDenied):
             g.search("q", QUAR, mode="formal")
         f = g.search("q", FORMAL, mode="formal")

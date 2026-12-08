@@ -21,5 +21,6 @@
   "review_ledger": "~/.jib/review_ledger.json",
   "review_ledger_sha256": null,
   "require_version_match": true,
-  "learning_safe_mode": true
+  "learning_safe_mode": true,
+  "note_topics_file": "~/.jib/note_topics.json"
 }

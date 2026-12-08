@@ -100,6 +100,19 @@ class TestV1(unittest.TestCase):
         t = V1_GOOD.replace("1. 第一步。\n2. 第二步。", "先做第一步，再做第二步。")
         self.assertEqual(codes(cv.validate_card(t, KNOWN, title=V1_TITLE)), ["no_numbered_steps"])
 
+    def test_step_heading_aliases(self):
+        import re as _re
+        for h in ("【步骤】", "【步骤（识别清单）】", "【执行步骤】"):
+            t = _re.sub(r"【步骤\s*/\s*执行方法】", h, V1_GOOD)
+            self.assertNotEqual(t, V1_GOOD)
+            r = cv.validate_card(t, KNOWN, title=V1_TITLE)
+            self.assertTrue(r["ok"], (h, r))
+
+    def test_v1_with_core_section_stays_v1(self):
+        t = V1_GOOD + "\n【核心原理】\n补充说明。\n"
+        r = cv.validate_card(t, KNOWN, title=V1_TITLE)
+        self.assertEqual(r["template"], "v1")
+
     def test_tags(self):
         r = cv.validate_card(V1_GOOD, KNOWN, title=V1_TITLE, tags=["技能卡", "a", "b", "c", "d"])
         self.assertEqual(codes(r), ["too_many_tags"])

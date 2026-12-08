@@ -101,12 +101,27 @@ def count_steps(body: str) -> int:
 def detect_template(text: str, title: str = "") -> str:
     lines = [l for l in text.splitlines() if l.strip()]
     first = lines[0] if lines else ""
-    if V2_LINE1.match(first) or "【核心原理】" in text:
+    if V2_LINE1.match(first):
         return "v2"
+    # v1 signals win over section names: some v1 cards also contain 【核心原理】.
     if V1_TITLE.match(first) or V1_TITLE.match(title or "") or re.search(r"^\s*英文名[：:]", text, re.M) \
             or "【步骤 / 执行方法】" in text or "【步骤/执行方法】" in text:
         return "v1"
+    if "【核心原理】" in text:
+        return "v2"
     return "unknown"
+
+
+def _alias_v1_steps(sections: Dict[str, str]) -> Dict[str, str]:
+    """Early v1 cards title the steps section 【步骤】, 【步骤（…）】 or 【执行步骤】; treat these as 【步骤 / 执行方法】."""
+    if "步骤/执行方法" in sections:
+        return sections
+    for k in sections:
+        if k in ("步骤", "执行步骤") or re.match(r"^步骤[（(]", k):
+            out = dict(sections)
+            out["步骤/执行方法"] = sections[k]
+            return out
+    return sections
 
 
 class _Result:
@@ -219,7 +234,7 @@ def validate_v1(text: str, known: Optional[Set[str]] = None, title: str = "",
         for f in V1_LINE2_FIELDS:
             if f not in meta:
                 res.err("meta_field", "元信息行缺少“%s”" % f)
-    sections = split_sections(text)
+    sections = _alias_v1_steps(split_sections(text))
     for name in V1_REQUIRED:
         if name not in sections:
             res.err("missing_section", "缺少【%s】" % name.replace("/", " / "))

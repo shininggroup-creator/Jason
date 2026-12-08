@@ -142,9 +142,12 @@ def enrich_new(c: sqlite3.Connection, cache_dir: Path, limit: int = 150, only_id
     return n
 
 
-def enrich_ranked(c: sqlite3.Connection, cache_dir: Path, analyses: list[dict], budget: float, top: int = 100, limit: int = 150) -> dict:
-    """按排名先后补政府数据：排名前 top 的房源里还没查过的先查（山火、洪水等风险要在推荐前查出来）。"""
-    order = [a["property_id"] for a in V.rank(analyses) if V.eligible(a, budget)][:top]
+def enrich_ranked(c: sqlite3.Connection, cache_dir: Path, analyses: list[dict], budget: float, top: int = 100, limit: int = 150,
+                  townhouse_top: int = 30) -> dict:
+    """按排名先后补政府数据：独立屋排名前 top、联排排名前 townhouse_top（联排单独排名）里还没查过的先查。"""
+    ranked = [a for a in V.rank(analyses) if V.eligible(a, budget)]
+    order = [a["property_id"] for a in ranked if a["prop_type"] != "townhouse"][:top]
+    order += [a["property_id"] for a in ranked if a["prop_type"] == "townhouse"][:townhouse_top]
     done = {r[0] for r in c.execute("SELECT DISTINCT property_id FROM property_geo")}
     todo = [p for p in order if p not in done][:limit]
     r = enrich_new(c, cache_dir, limit=len(todo), only_ids=set(todo)) if todo else {"ok": 0, "other": 0, "already": len(order)}
@@ -249,6 +252,6 @@ def coverage_lines(col: dict | None, steps: Steps, skip: dict, n_ranked: int, ta
 
 def rank_ids(analyses: list[dict], budget: float) -> list[dict]:
     """供次日比较保存的精简排名。"""
-    keep = ("property_id", "address", "prop_type", "prices", "tags", "class", "ratio", "url")
+    keep = ("property_id", "address", "prop_type", "prices", "tags", "class", "ratio", "url", "a_list", "b_list", "confidence_label")
     return [{k: a.get(k) for k in keep} | {"score_mid": a.get("mid")}
             for a in V.rank(analyses) if V.eligible(a, budget)]

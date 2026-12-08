@@ -65,6 +65,35 @@ class FakeBackend:
         return [note("N-LEAK", [TEST])]
 
 
-def registry_all(status="second_reviewed", ids=()):
+def ledger_registry(by_note=None, versions=None):
+    """SECURITY-002: a trusted registry exists only as a hash-pinned ledger file."""
+    import hashlib
+    import tempfile
     from tools.jib.core.gateway import Registry
-    return Registry(by_note={i: status for i in ids})
+    entries = []
+    for nid, st in (by_note or {}).items():
+        e = {"note_id": nid, "status": st}
+        if versions and nid in versions:
+            e["version"] = versions[nid]
+        entries.append(e)
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "review_ledger.json")
+    with open(p, "w", encoding="utf-8") as fh:
+        json.dump({"entries": entries}, fh, ensure_ascii=False)
+    h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+    return Registry.from_ledger(p, h)
+
+
+def registry_all(status="second_reviewed", ids=()):
+    return ledger_registry({i: status for i in ids})
+
+
+def pinned_config(reg, **over) -> GatewayConfig:
+    """Config whose review_ledger_sha256 pins ``reg``'s ledger file."""
+    return config(review_ledger=reg.ledger_path, review_ledger_sha256=reg.ledger_sha256, **over)
+
+
+def gw_of(backend, reg=None, mode="formal", cache=None, **over):
+    from tools.jib.core.gateway import RetrievalGateway
+    reg = reg if reg is not None else registry_all()
+    return RetrievalGateway(pinned_config(reg, **over), backend, reg, mode=mode, cache=cache)

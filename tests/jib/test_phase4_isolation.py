@@ -16,8 +16,11 @@ class TestHookPhase4(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.allow = os.path.join(d, "ids.json")
         json.dump({"note_ids": ["N1"]}, open(self.allow, "w"))
+        self.owners = os.path.join(d, "note_topics.json")
+        json.dump({"notes": {"N1": ["TF"], "N9": ["TQ"]}}, open(self.owners, "w"))
         self.cfg = os.path.join(d, "g.json")
         json.dump({"formal_whitelist": ["TF"], "test": ["TT"], "quarantine": ["TQ"], "formal_note_ids_file": self.allow,
+                   "note_topics_file": self.owners,
                    "validation_token_sha256": __import__("hashlib").sha256(b"tok").hexdigest(),
                    "write_token_sha256": __import__("hashlib").sha256(b"wtok").hexdigest()}, open(self.cfg, "w"))
 
@@ -57,6 +60,12 @@ class TestHookPhase4(unittest.TestCase):
         self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TF", "note_ids": ["N9"]}))
         self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N9"]}))  # 无写入授权
         self.assertTrue(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N9"]}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
+        # SECURITY-002：目标归属不明（未登记的笔记 N7）一律拒绝
+        self.assertFalse(self.ok("update_note", {"note_id": "N7"}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
+        self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N9", "N7"]}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
+        self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N1"]}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
+        os.remove(self.owners)  # 归属表丢失：所有按笔记的写入都拒绝
+        self.assertFalse(self.ok("update_note", {"note_id": "N9"}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
 
     def test_account_level_and_unclassified(self):
         self.assertFalse(self.ok("list_reference_resources", {}))

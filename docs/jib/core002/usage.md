@@ -124,20 +124,26 @@ class MyBackend:
 
 正式检索（`RetrievalGateway`）的审核状态只认**可信审核台账**：`review_ledger` 指向仓库外的台账文件，`review_ledger_sha256` 固定其哈希，台账被改动就整体不予信任。由技能索引（卡片自述的“审核”字段）生成的登记表在正式模式下一律拒绝；不再按标题借用审核状态；台账记录了版本时必须与笔记版本一致，`require_version_match: true` 时没有记录版本也拒绝。
 
-是否已完整启用，用只读检查确认（未全部通过时会明确输出“不得宣称已安全部署”）：
+**SECURITY-002 补充（2026-12-08）**
+
+- 台账必须经哈希验证：代码里直接构造的 `Registry(...)` 一律不可信（即使写 `trusted=True`）；只有 `Registry.from_ledger` 读入、且哈希与配置里 `review_ledger_sha256` 一致的台账才能放行。网关每次正式调用都重新计算台账文件哈希，文件被改动或删除后立即全部拒绝（`review_ledger_changed`）。台账里没有记录的笔记，不论 `below_floor_policy` 设成什么，正式模式下都拒绝（`review_unrecorded`）。正式入口：`RetrievalGateway.formal_from_config(cfg, backend)`。
+- 写入和分享的目标归属不明时默认拒绝：新增配置 `note_topics_file`（仓库外，格式 `{"notes": {"<笔记ID>": ["<知识库ID>"]}}`）。按笔记编号写入或分享时，编号不在归属表、归属表缺失或格式错误、属于未登记的库，一律拒绝；写入只能进入候选库（`quarantine`），正式库在 `learning_safe_mode` 开启时只读，测试库永远不可写；`save_note` 等不带 `topic_id` 的写入视为归属不明，拒绝；候选库和测试库的笔记不得分享。`create_topic`、`upload_image`、两个上传凭证工具不落到已有数据，只需写入授权。
+- 验证模式与正式模式隔离：一个网关实例只能用创建时的模式，调用时切换模式会被拒绝（`mode_switch_forbidden`）；验证模式的审计日志写到单独的 `*.validation.jsonl`。
+
+是否已完整启用，用检查确认（未全部通过时会明确输出“不得宣称已安全部署”）。`--probe` 会**实际执行**设置文件里注册的 Hook 命令（子进程、stdin 传 JSON，与 Claude Code 相同）和网关代码路径，而不是只看配置：
 
 ```bash
-python3 -m tools.jib.core.security_status --settings .claude/settings.json
+python3 -m tools.jib.core.security_status --settings .claude/settings.json --probe
 ```
 
-**启用方法**（本任务没有修改 `.claude/settings.json`；需要启用时由 Jason 或主会话手动加入）。在项目的 `.claude/settings.json`（或个人的 `~/.claude/settings.json`）中加入：
+**启用方法**：本仓库的 `.claude/settings.json` 已注册（SECURITY-002）。matcher 是区分大小写的正则，必须真正匹配 `mcp__Get_GetNote_MCP__...`；旧写法 `mcp__.*getnote.*` 匹配不到，Hook 不会被调用（`--probe` 会报出）。
 
 ```json
 {
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__Get_GetNote_MCP__.*|Bash",
+        "matcher": "mcp__.*[Gg]et[Nn]ote.*|Bash",
         "hooks": [
           {
             "type": "command",

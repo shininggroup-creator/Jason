@@ -35,7 +35,10 @@ TOPIC_WORDS = {
     "scam_warning": r"诈骗|骗局|卷款",
 }
 SUBJECT_WORDS = r"对方提供|对方官网|官网|新闻稿|宣传|报价单|样品|委托人提供|自述|对方"
-JUR_WORDS = {"AU": r"澳洲|澳大利亚|Australia|AU\b|ASIC|ABN|CEC|ACCC|PPSR", "CN": r"中国|深圳|国内|大陆|工商|统一社会信用"}
+JUR_WORDS = {"AU": r"澳洲|澳大利亚|Australia|AU\b|ASIC|ABN|CEC|ACCC|PPSR", "CN": r"中国|深圳|国内|大陆|工商|统一社会信用",
+             "VN": r"越南|Vietnam|平阳|胡志明|河内"}
+# jurisdictions whose words appear in a sub-question override the case-level ones; a foreign jurisdiction with
+# no channel in the registry yields no suggestion ("需人工补充") instead of falling back to AU channels.
 JUR_BOUND_TOPICS = {"compliance", "litigation", "enforcement", "entity_existence", "ownership", "ip_trademark", "security_interest"}
 FAMILY = {"commercial_aggregator": "official", "official": "official", "industry_body": "official",
           "media": "subject", "subject": "subject", "user_generated": "user"}

@@ -37,6 +37,13 @@ class SourceMapTests(unittest.TestCase):
         r = req([{"id": "Q1", "text": "供应商口碑", "sources": ["新闻与行业媒体", "对方官网新闻稿"]}])
         self.assertIn("S03", {i["code"] for i in sm.check(r)})
 
+    def test_foreign_entity_not_given_au_registry(self):
+        # T1 (RECON-002 R3-5 test) found ABN/ASIC suggested for a Vietnamese factory
+        s = [c["id"] for c in sm.suggest(sm.topics_of("工厂主体是否存续"), sm.jurisdictions_of("越南平阳的工厂主体是否存续"))]
+        self.assertIn("VN-NBR", s)
+        self.assertNotIn("AU-ABN", s)
+        self.assertFalse([c for c in sm.suggest(["entity_existence"], ["XX"]) if c["kind"] == "official"])
+
     def test_limits_reported(self):
         r = req([{"id": "Q1", "text": "深圳供应商是否涉诉", "sources": ["中国裁判文书网"]}])
         sm.check(r)

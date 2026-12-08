@@ -3,26 +3,304 @@
  "checked": "2026-12-08",
  "note": "候选来源地图。url_status 只是 2026-12-08 从云端容器发 HEAD/GET 请求得到的状态码（403 多为反爬或代理限制，不代表网站失效）；可查字段、收费和局限依据训练知识与 SK-069/081，未逐项核对官网，执行前要复核。",
  "channels": [
-  {"id": "AU-ABN", "name": "ABN Lookup（澳洲商业登记）", "jur": "AU", "kind": "official", "topics": ["entity_existence"], "access": "free", "url": "https://abr.business.gov.au/", "url_status": 200, "limits": "只有 ABN、实体类型、GST 登记状态和历史名称，没有股东信息"},
-  {"id": "AU-ASIC", "name": "ASIC 公司与组织登记查询", "jur": "AU", "kind": "official", "topics": ["entity_existence", "ownership"], "access": "partial", "url": "https://connectonline.asic.gov.au", "url_status": 403, "limits": "基本信息免费；公司摘要、历史摘要和文件要收费（需 Jason 批准）"},
-  {"id": "AU-PPSR", "name": "PPSR 动产担保登记", "jur": "AU", "kind": "official", "topics": ["security_interest"], "access": "paid", "url": "https://www.ppsr.gov.au", "url_status": 0, "limits": "按次收费；容器内连接失败，未核实"},
-  {"id": "AU-TENDER", "name": "AusTender 联邦政府采购", "jur": "AU", "kind": "official", "topics": ["procurement"], "access": "free", "url": "https://www.tenders.gov.au", "url_status": 403, "limits": "只有联邦层面，州政府采购要另外查"},
-  {"id": "AU-COURT", "name": "Commonwealth Courts Portal 联邦法院案件", "jur": "AU", "kind": "official", "topics": ["litigation"], "access": "free", "url": "https://www.comcourts.gov.au", "url_status": 302, "limits": "只有联邦法院和联邦巡回法院，州法院要另外查；查不到不等于没有涉诉"},
-  {"id": "AU-RECALL", "name": "ACCC 产品安全召回", "jur": "AU", "kind": "official", "topics": ["product_recall", "compliance"], "access": "free", "url": "https://www.productsafety.gov.au", "url_status": 403, "limits": "只收录已经公告的召回"},
-  {"id": "AU-CEC", "name": "Clean Energy Council 认可产品清单（电池、逆变器、光伏板）", "jur": "AU", "kind": "industry_body", "topics": ["compliance"], "access": "free", "url": "https://www.cleanenergycouncil.org.au", "url_status": 308, "limits": "只适用于户用新能源产品；清单规则会变"},
-  {"id": "AU-EESS", "name": "EESS 电气设备安全注册", "jur": "AU", "kind": "official", "topics": ["compliance"], "access": "free", "url": "https://www.eess.gov.au", "url_status": 200, "limits": "查的是责任供应商和设备注册；具体哪些品类必须注册要查现行规则"},
-  {"id": "AU-TM", "name": "IP Australia 商标检索", "jur": "AU", "kind": "official", "topics": ["ip_trademark"], "access": "free", "url": "https://search.ipaustralia.gov.au", "url_status": 302, "limits": "未注册但已在使用的商标权利查不到"},
-  {"id": "AU-SCAM", "name": "Scamwatch 诈骗预警", "jur": "AU", "kind": "official", "topics": ["scam_warning"], "access": "free", "url": "https://www.scamwatch.gov.au", "url_status": 403, "limits": "只有趋势和典型案例，不是黑名单"},
-  {"id": "CN-GSXT", "name": "国家企业信用信息公示系统", "jur": "CN", "kind": "official", "topics": ["entity_existence", "ownership", "enforcement"], "access": "free", "url": "https://www.gsxt.gov.cn", "url_status": 403, "limits": "股东是登记信息，不一定是实际控制人；有验证码，查询频率受限"},
-  {"id": "CN-WENSHU", "name": "中国裁判文书网", "jur": "CN", "kind": "official", "topics": ["litigation"], "access": "free", "url": "https://wenshu.court.gov.cn", "url_status": 200, "limits": "需要注册登录；不公开或撤下的文书查不到，近年公开数量下降"},
-  {"id": "CN-ZXGK", "name": "中国执行信息公开网（被执行人、失信、限高）", "jur": "CN", "kind": "official", "topics": ["enforcement"], "access": "free", "url": "https://zxgk.court.gov.cn", "url_status": 403, "limits": "已经履行完毕的记录可能被移除"},
-  {"id": "CN-CREDIT", "name": "信用中国（行政处罚、严重失信名单）", "jur": "CN", "kind": "official", "topics": ["enforcement"], "access": "free", "url": "https://www.creditchina.gov.cn", "url_status": 521, "limits": "处罚信息到期后会被修复撤下"},
-  {"id": "CN-CUSTOMS", "name": "中国海关企业进出口信用信息公示平台", "jur": "CN", "kind": "official", "topics": ["trade_record"], "access": "free", "url": "https://credit.customs.gov.cn", "url_status": 403, "limits": "只能看到备案和信用等级，看不到出口金额和客户"},
-  {"id": "CN-CNCA", "name": "全国认证认可信息公共服务平台（认证证书查询）", "jur": "CN", "kind": "official", "topics": ["compliance"], "access": "free", "url": "http://cx.cnca.cn", "url_status": 521, "limits": "只能查中国认证，查不到澳洲准入"},
-  {"id": "CN-COMMERCIAL", "name": "企查查、天眼查等商业聚合平台", "jur": "CN", "kind": "commercial_aggregator", "topics": ["entity_existence", "ownership", "litigation", "enforcement"], "access": "partial", "url": "", "url_status": null, "limits": "数据转录自官方渠道，与官方渠道不独立；深度功能收费（需 Jason 批准）"},
-  {"id": "GL-BL", "name": "提单与贸易数据库（ImportGenius、Panjiva 等）", "jur": "GLOBAL", "kind": "commercial_aggregator", "topics": ["trade_record"], "access": "paid", "url": "", "url_status": null, "limits": "收费；各国海关公开程度不同，澳洲提单基本不公开"},
-  {"id": "GL-MEDIA", "name": "新闻与行业媒体", "jur": "GLOBAL", "kind": "media", "topics": ["reputation", "entity_existence"], "access": "free", "url": "", "url_status": null, "limits": "常常转载新闻稿，与对方自述不独立"},
-  {"id": "GL-REVIEW", "name": "B2B 平台评价、论坛与社交媒体", "jur": "GLOBAL", "kind": "user_generated", "topics": ["reputation"], "access": "free", "url": "", "url_status": null, "limits": "可能被刷评；匿名，无法核实"},
-  {"id": "SELF", "name": "对方自述（官网、新闻稿、宣传册、报价单、对方提供的证书）", "jur": "ANY", "kind": "subject", "topics": ["entity_existence", "compliance", "financials", "trade_record", "reputation"], "access": "free", "url": "", "url_status": null, "limits": "由对方控制，只能作为线索；对方提供的证书要回到发证机构核验"}
+  {
+   "id": "AU-ABN",
+   "name": "ABN Lookup（澳洲商业登记）",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "entity_existence"
+   ],
+   "access": "free",
+   "url": "https://abr.business.gov.au/",
+   "url_status": 200,
+   "limits": "只有 ABN、实体类型、GST 登记状态和历史名称，没有股东信息"
+  },
+  {
+   "id": "AU-ASIC",
+   "name": "ASIC 公司与组织登记查询",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "entity_existence",
+    "ownership"
+   ],
+   "access": "partial",
+   "url": "https://connectonline.asic.gov.au",
+   "url_status": 403,
+   "limits": "基本信息免费；公司摘要、历史摘要和文件要收费（需 Jason 批准）"
+  },
+  {
+   "id": "AU-PPSR",
+   "name": "PPSR 动产担保登记",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "security_interest"
+   ],
+   "access": "paid",
+   "url": "https://www.ppsr.gov.au",
+   "url_status": 0,
+   "limits": "按次收费；容器内连接失败，未核实"
+  },
+  {
+   "id": "AU-TENDER",
+   "name": "AusTender 联邦政府采购",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "procurement"
+   ],
+   "access": "free",
+   "url": "https://www.tenders.gov.au",
+   "url_status": 403,
+   "limits": "只有联邦层面，州政府采购要另外查"
+  },
+  {
+   "id": "AU-COURT",
+   "name": "Commonwealth Courts Portal 联邦法院案件",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "litigation"
+   ],
+   "access": "free",
+   "url": "https://www.comcourts.gov.au",
+   "url_status": 302,
+   "limits": "只有联邦法院和联邦巡回法院，州法院要另外查；查不到不等于没有涉诉"
+  },
+  {
+   "id": "AU-RECALL",
+   "name": "ACCC 产品安全召回",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "product_recall",
+    "compliance"
+   ],
+   "access": "free",
+   "url": "https://www.productsafety.gov.au",
+   "url_status": 403,
+   "limits": "只收录已经公告的召回"
+  },
+  {
+   "id": "AU-CEC",
+   "name": "Clean Energy Council 认可产品清单（电池、逆变器、光伏板）",
+   "jur": "AU",
+   "kind": "industry_body",
+   "topics": [
+    "compliance"
+   ],
+   "access": "free",
+   "url": "https://www.cleanenergycouncil.org.au",
+   "url_status": 308,
+   "limits": "只适用于户用新能源产品；清单规则会变"
+  },
+  {
+   "id": "AU-EESS",
+   "name": "EESS 电气设备安全注册",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "compliance"
+   ],
+   "access": "free",
+   "url": "https://www.eess.gov.au",
+   "url_status": 200,
+   "limits": "查的是责任供应商和设备注册；具体哪些品类必须注册要查现行规则"
+  },
+  {
+   "id": "AU-TM",
+   "name": "IP Australia 商标检索",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "ip_trademark"
+   ],
+   "access": "free",
+   "url": "https://search.ipaustralia.gov.au",
+   "url_status": 302,
+   "limits": "未注册但已在使用的商标权利查不到"
+  },
+  {
+   "id": "AU-SCAM",
+   "name": "Scamwatch 诈骗预警",
+   "jur": "AU",
+   "kind": "official",
+   "topics": [
+    "scam_warning"
+   ],
+   "access": "free",
+   "url": "https://www.scamwatch.gov.au",
+   "url_status": 403,
+   "limits": "只有趋势和典型案例，不是黑名单"
+  },
+  {
+   "id": "CN-GSXT",
+   "name": "国家企业信用信息公示系统",
+   "jur": "CN",
+   "kind": "official",
+   "topics": [
+    "entity_existence",
+    "ownership",
+    "enforcement"
+   ],
+   "access": "free",
+   "url": "https://www.gsxt.gov.cn",
+   "url_status": 403,
+   "limits": "股东是登记信息，不一定是实际控制人；有验证码，查询频率受限"
+  },
+  {
+   "id": "CN-WENSHU",
+   "name": "中国裁判文书网",
+   "jur": "CN",
+   "kind": "official",
+   "topics": [
+    "litigation"
+   ],
+   "access": "free",
+   "url": "https://wenshu.court.gov.cn",
+   "url_status": 200,
+   "limits": "需要注册登录；不公开或撤下的文书查不到，近年公开数量下降"
+  },
+  {
+   "id": "CN-ZXGK",
+   "name": "中国执行信息公开网（被执行人、失信、限高）",
+   "jur": "CN",
+   "kind": "official",
+   "topics": [
+    "enforcement"
+   ],
+   "access": "free",
+   "url": "https://zxgk.court.gov.cn",
+   "url_status": 403,
+   "limits": "已经履行完毕的记录可能被移除"
+  },
+  {
+   "id": "CN-CREDIT",
+   "name": "信用中国（行政处罚、严重失信名单）",
+   "jur": "CN",
+   "kind": "official",
+   "topics": [
+    "enforcement"
+   ],
+   "access": "free",
+   "url": "https://www.creditchina.gov.cn",
+   "url_status": 521,
+   "limits": "处罚信息到期后会被修复撤下"
+  },
+  {
+   "id": "CN-CUSTOMS",
+   "name": "中国海关企业进出口信用信息公示平台",
+   "jur": "CN",
+   "kind": "official",
+   "topics": [
+    "trade_record"
+   ],
+   "access": "free",
+   "url": "https://credit.customs.gov.cn",
+   "url_status": 403,
+   "limits": "只能看到备案和信用等级，看不到出口金额和客户"
+  },
+  {
+   "id": "CN-CNCA",
+   "name": "全国认证认可信息公共服务平台（认证证书查询）",
+   "jur": "CN",
+   "kind": "official",
+   "topics": [
+    "compliance"
+   ],
+   "access": "free",
+   "url": "http://cx.cnca.cn",
+   "url_status": 521,
+   "limits": "只能查中国认证，查不到澳洲准入"
+  },
+  {
+   "id": "VN-NBR",
+   "name": "越南国家企业登记门户（National Business Registration Portal）",
+   "jur": "VN",
+   "kind": "official",
+   "topics": [
+    "entity_existence",
+    "ownership"
+   ],
+   "access": "partial",
+   "url": "https://dangkykinhdoanh.gov.vn",
+   "url_status": 302,
+   "limits": "基本信息免费，详细档案可能收费；越南语界面；未核实可查字段"
+  },
+  {
+   "id": "CN-COMMERCIAL",
+   "name": "企查查、天眼查等商业聚合平台",
+   "jur": "CN",
+   "kind": "commercial_aggregator",
+   "topics": [
+    "entity_existence",
+    "ownership",
+    "litigation",
+    "enforcement"
+   ],
+   "access": "partial",
+   "url": "",
+   "url_status": null,
+   "limits": "数据转录自官方渠道，与官方渠道不独立；深度功能收费（需 Jason 批准）"
+  },
+  {
+   "id": "GL-BL",
+   "name": "提单与贸易数据库（ImportGenius、Panjiva 等）",
+   "jur": "GLOBAL",
+   "kind": "commercial_aggregator",
+   "topics": [
+    "trade_record"
+   ],
+   "access": "paid",
+   "url": "",
+   "url_status": null,
+   "limits": "收费；各国海关公开程度不同，澳洲提单基本不公开"
+  },
+  {
+   "id": "GL-MEDIA",
+   "name": "新闻与行业媒体",
+   "jur": "GLOBAL",
+   "kind": "media",
+   "topics": [
+    "reputation",
+    "entity_existence"
+   ],
+   "access": "free",
+   "url": "",
+   "url_status": null,
+   "limits": "常常转载新闻稿，与对方自述不独立"
+  },
+  {
+   "id": "GL-REVIEW",
+   "name": "B2B 平台评价、论坛与社交媒体",
+   "jur": "GLOBAL",
+   "kind": "user_generated",
+   "topics": [
+    "reputation"
+   ],
+   "access": "free",
+   "url": "",
+   "url_status": null,
+   "limits": "可能被刷评；匿名，无法核实"
+  },
+  {
+   "id": "SELF",
+   "name": "对方自述（官网、新闻稿、宣传册、报价单、对方提供的证书）",
+   "jur": "ANY",
+   "kind": "subject",
+   "topics": [
+    "entity_existence",
+    "compliance",
+    "financials",
+    "trade_record",
+    "reputation"
+   ],
+   "access": "free",
+   "url": "",
+   "url_status": null,
+   "limits": "由对方控制，只能作为线索；对方提供的证书要回到发证机构核验"
+  }
  ]
 }

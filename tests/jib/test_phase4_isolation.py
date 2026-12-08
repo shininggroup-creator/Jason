@@ -18,17 +18,19 @@ class TestHookPhase4(unittest.TestCase):
         json.dump({"note_ids": ["N1"]}, open(self.allow, "w"))
         self.cfg = os.path.join(d, "g.json")
         json.dump({"formal_whitelist": ["TF"], "test": ["TT"], "quarantine": ["TQ"], "formal_note_ids_file": self.allow,
-                   "validation_token_sha256": __import__("hashlib").sha256(b"tok").hexdigest()}, open(self.cfg, "w"))
+                   "validation_token_sha256": __import__("hashlib").sha256(b"tok").hexdigest(),
+                   "write_token_sha256": __import__("hashlib").sha256(b"wtok").hexdigest()}, open(self.cfg, "w"))
 
     def ok(self, tool, inp, env=None):
         return claude_hook.decide({"tool_name": P + tool, "tool_input": inp}, self.cfg, env or {})[0]
 
     def test_read_by_id(self):
-        self.assertTrue(self.ok("get_note", {"id": "N1"}))
+        # SECURITY-001：正式模式下直接按编号读取一律拦截（无法核对审核状态和版本），只有验证模式可以
+        self.assertFalse(self.ok("get_note", {"id": "N1"}))
         self.assertFalse(self.ok("get_note", {"id": "N9"}))
         self.assertFalse(self.ok("read_note_section", {"id": "N9", "offset": 0}))
         self.assertFalse(self.ok("batch_get_notes", {"ids": ["N1", "N9"]}))
-        self.assertTrue(self.ok("batch_get_notes", {"ids": ["N1"]}))
+        self.assertFalse(self.ok("batch_get_notes", {"ids": ["N1"]}))
         self.assertFalse(self.ok("get_note", {}))
         self.assertTrue(self.ok("get_note", {"id": "N9"}, {"JIB_HOOK_VALIDATION_TOKEN": "tok"}))
 
@@ -37,7 +39,8 @@ class TestHookPhase4(unittest.TestCase):
         self.assertFalse(self.ok("get_note", {"id": "N1"}))
 
     def test_topic_scoped_detail_tools(self):
-        self.assertTrue(self.ok("get_blogger_content_detail", {"topic_id": "TF", "post_id": "p"}))
+        self.assertFalse(self.ok("get_blogger_content_detail", {"topic_id": "TF", "post_id": "p"}))  # SECURITY-001
+        self.assertTrue(self.ok("get_blogger_content_detail", {"topic_id": "TF", "post_id": "p"}, {"JIB_HOOK_VALIDATION_TOKEN": "tok"}))
         self.assertFalse(self.ok("get_blogger_content_detail", {"topic_id": "TT", "post_id": "p"}))
         self.assertFalse(self.ok("get_live_detail", {"live_id": "x"}))
 
@@ -46,10 +49,14 @@ class TestHookPhase4(unittest.TestCase):
             self.assertFalse(self.ok(t, {"note_id": "N1", "topic_id": "TQ"}, {"JIB_HOOK_VALIDATION_TOKEN": "tok"}))
         self.assertFalse(self.ok("update_note", {"note_id": "N1"}, {"JIB_HOOK_VALIDATION_TOKEN": "tok"}))  # safe mode
         self.assertFalse(self.ok("update_note", {"note_id": "N9"}))  # unknown note without token
-        self.assertTrue(self.ok("update_note", {"note_id": "N9"}, {"JIB_HOOK_VALIDATION_TOKEN": "tok"}))
+        # SECURITY-001：验证令牌不能授权写入；须 Jason 的写入授权
+        self.assertFalse(self.ok("update_note", {"note_id": "N9"}, {"JIB_HOOK_VALIDATION_TOKEN": "tok"}))
+        self.assertTrue(self.ok("update_note", {"note_id": "N9"}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
+        self.assertFalse(self.ok("update_note", {"note_id": "N1"}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))  # 正式笔记
         self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TT", "note_ids": ["N9"]}))
         self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TF", "note_ids": ["N9"]}))
-        self.assertTrue(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N9"]}))
+        self.assertFalse(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N9"]}))  # 无写入授权
+        self.assertTrue(self.ok("batch_add_notes_to_topic", {"topic_id": "TQ", "note_ids": ["N9"]}, {"JIB_HOOK_WRITE_TOKEN": "wtok"}))
 
     def test_account_level_and_unclassified(self):
         self.assertFalse(self.ok("list_reference_resources", {}))

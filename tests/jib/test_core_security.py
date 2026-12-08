@@ -233,8 +233,9 @@ class TestHookSecurity(unittest.TestCase):
         for topic in (QUAR, TEST, "KB_UNKNOWN_FAKE", None, [FORMAL, TEST]):
             code, _ = self.run_hook({"tool_name": name, "tool_input": {"topic_id": topic, "query": "q"}})
             self.assertEqual(code, 2, topic)
+        # SECURITY-001：正式库也不能直接检索，必须经网关逐条过滤
         code, _ = self.run_hook({"tool_name": name, "tool_input": {"topic_id": FORMAL, "query": "q"}})
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

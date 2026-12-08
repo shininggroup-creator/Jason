@@ -34,10 +34,12 @@ class TestHook(unittest.TestCase):
             self.assertIn("账号级", err)
 
     def test_whitelisted_topics_allowed(self):
-        self.assertEqual(run({"tool_name": SKB, "tool_input": {"topic_id": FORMAL}})[0], 0)
-        self.assertEqual(run({"tool_name": SKB, "tool_input": {"topic_id": [FORMAL, FORMAL2]}})[0], 0)
+        # SECURITY-001：白名单不能单独放行检索结果；正式模式直接检索拦截，只有验证模式可以直接调用
+        self.assertEqual(run({"tool_name": SKB, "tool_input": {"topic_id": FORMAL}})[0], 2)
+        v = {hook.TOKEN_ENV: TOKEN}
+        self.assertEqual(run({"tool_name": SKB, "tool_input": {"topic_id": [FORMAL, FORMAL2]}}, env=v)[0], 0)
         lkn = "mcp__Get_GetNote_MCP__list_knowledge_base_notes"
-        self.assertEqual(run({"tool_name": lkn, "tool_input": {"topic_id": FORMAL}})[0], 0)
+        self.assertEqual(run({"tool_name": lkn, "tool_input": {"topic_id": FORMAL}})[0], 2)
         self.assertEqual(run({"tool_name": lkn, "tool_input": {"topic_id": TEST}})[0], 2)
 
     def test_missing_or_bad_topic(self):
@@ -81,9 +83,10 @@ class TestHook(unittest.TestCase):
 
     def test_bash_account_recall_endpoint(self):
         bad = "curl -s https://example.invalid/open/api/v1/resource/recall -d '{}'"
-        ok = "curl -s https://example.invalid/open/api/v1/resource/recall/knowledge -d '{}'"
+        # SECURITY-001：按库召回接口同样绕过网关的逐条过滤，也要拦截
+        kb = "curl -s https://example.invalid/open/api/v1/resource/recall/knowledge -d '{}'"
         self.assertEqual(run({"tool_name": "Bash", "tool_input": {"command": bad}})[0], 2)
-        self.assertEqual(run({"tool_name": "Bash", "tool_input": {"command": ok}})[0], 0)
+        self.assertEqual(run({"tool_name": "Bash", "tool_input": {"command": kb}})[0], 2)
         self.assertEqual(run({"tool_name": "Bash", "tool_input": {"command": "ls"}})[0], 0)
 
     def test_subprocess_entrypoint(self):
@@ -92,7 +95,9 @@ class TestHook(unittest.TestCase):
         for payload, want in (({"tool_name": "mcp__Get_GetNote_MCP__search_account_content",
                                 "tool_input": {"query": "x"}}, 2),
                               ({"tool_name": SKB, "tool_input": {"topic_id": TEST}}, 2),
-                              ({"tool_name": SKB, "tool_input": {"topic_id": FORMAL}}, 0)):
+                              # SECURITY-001：正式模式下直接检索也拦截（必须经网关逐条过滤）
+                              ({"tool_name": SKB, "tool_input": {"topic_id": FORMAL}}, 2),
+                              ({"tool_name": "mcp__Get_GetNote_MCP__get_quota", "tool_input": {}}, 0)):
             p = subprocess.run([sys.executable, "-m", "tools.jib.core.claude_hook"], input=json.dumps(payload),
                                capture_output=True, text=True, env=env, cwd=ROOT, timeout=30)
             self.assertEqual(p.returncode, want, p.stderr)

@@ -16,7 +16,12 @@ Schema (all keys optional except ``formal_whitelist``)::
       "allow_authorized_flag": false,              # allow authorized=True without token
       "audit_log": "~/.jib/gateway_audit.jsonl",   # null -> in-memory only
       "audit_salt": "",                            # optional salt for id hashes
-      "hook_extra_blocked_tools": []               # extra GetNote tool names the hook blocks
+      "hook_extra_blocked_tools": [],              # extra GetNote tool names the hook blocks
+      "write_token_sha256": "<hex>",               # sha256 of Jason's write authorization (create/modify/upload)
+      "share_token_sha256": "<hex>",               # sha256 of Jason's share authorization (share_note only)
+      "review_ledger": "~/.jib/review_ledger.json", # trusted review records (outside the repo)
+      "review_ledger_sha256": "<hex>",             # pin of the ledger file: any change must be re-approved
+      "require_version_match": true                # formal items need a recorded, matching version
     }
 
 Validation is fail-closed: overlapping formal/quarantine/test lists, unknown review
@@ -46,29 +51,51 @@ TOPIC_READ_TOOLS: FrozenSet[str] = frozenset({
     "get_blogger_content_detail", "get_live_detail",  # PHASE-004: both require topic_id (+ post_id / live_id)
 })
 
-# PHASE-004 hook classes. Every GetNote tool must be in exactly one class; unclassified -> blocked.
-# Read by id: the ids carry no topic, so they are checked against an allowlist of formal note ids.
+# Hook classes (JIB-RECON-SECURITY-001, checked against the 52 tools of the GetNote MCP on 2026-12-08).
+# Every GetNote tool is in exactly ONE class; anything unclassified is blocked.
+# Read by id: content reads. The hook cannot filter results, so in formal mode they are closed (use the gateway).
 ID_READ_TOOLS: FrozenSet[str] = frozenset({
     "get_note", "batch_get_notes", "read_note_section", "get_note_outline", "get_note_original",
     "get_note_transcript", "get_note_chapters", "get_note_marks", "get_note_timeline", "get_note_todos",
-    "get_note_quick_note", "get_note_attachments", "share_note",
+    "get_note_quick_note", "get_note_attachments",
 })
+# Content search outside the user's libraries (published workplace corpus): no per-item filtering possible.
+UNFILTERED_READ_TOOLS: FrozenSet[str] = frozenset({"search_workplace_knowledge"})
 # Deleting data needs Jason's confirmation (AGENTS.md rule 8): always blocked by the hook.
 DESTRUCTIVE_TOOLS: FrozenSet[str] = frozenset({
     "delete_note", "delete_note_tag", "delete_topic_directory", "remove_note_from_topic",
 })
-# Writes that change an existing note: blocked on formal notes while learning_safe_mode is on.
+# Writes that change an existing note.
 NOTE_WRITE_TOOLS: FrozenSet[str] = frozenset({"update_note", "add_note_tags"})
-# Writes into a topic: never into the test library; into formal topics only when safe mode is off.
+# Writes into a topic.
 TOPIC_WRITE_TOOLS: FrozenSet[str] = frozenset({"batch_add_notes_to_topic"})
-# No note content and no cross-library reach.
+# Other modifications of account state: directory structure, subscriptions.
+MODIFY_TOOLS: FrozenSet[str] = frozenset({"update_topic_directory", "follow_topic_blogger", "follow_topic_live"})
+# Create new notes / topics / directories.
+CREATE_TOOLS: FrozenSet[str] = frozenset({"save_note", "create_topic", "create_topic_directory"})
+# Uploads, including the issuing of upload credentials (a side effect in itself).
+UPLOAD_TOOLS: FrozenSet[str] = frozenset({
+    "upload_image", "upload_knowledge_file", "get_upload_token", "get_knowledge_file_upload_token",
+})
+# Sharing changes who can see a note: separate authorization, never implied by any other token.
+SHARE_TOOLS: FrozenSet[str] = frozenset({"share_note"})
+# Permission changes (none of the current 52 tools besides sharing; kept so new ones have a home).
+PERMISSION_TOOLS: FrozenSet[str] = frozenset()
+# No note content, no side effect, no cross-library reach.
 META_TOOLS: FrozenSet[str] = frozenset({
     "list_knowledge_bases", "list_subscribed_knowledge_bases", "get_quota", "get_upload_config",
-    "get_upload_operation", "get_upload_token", "get_knowledge_file_capabilities",
-    "get_knowledge_file_upload_operation", "get_knowledge_file_upload_token", "get_note_task_progress",
-    "search_workplace_knowledge", "save_note", "create_topic", "create_topic_directory",
-    "update_topic_directory", "follow_topic_blogger", "follow_topic_live", "upload_image", "upload_knowledge_file",
+    "get_upload_operation", "get_knowledge_file_capabilities", "get_knowledge_file_upload_operation",
+    "get_note_task_progress",
 })
+TOOL_CLASSES: Dict[str, FrozenSet[str]] = {
+    "account_read": ACCOUNT_LEVEL_TOOLS, "topic_read": TOPIC_READ_TOOLS, "id_read": ID_READ_TOOLS,
+    "unfiltered_read": UNFILTERED_READ_TOOLS, "create": CREATE_TOOLS, "note_write": NOTE_WRITE_TOOLS,
+    "topic_write": TOPIC_WRITE_TOOLS, "modify": MODIFY_TOOLS, "upload": UPLOAD_TOOLS, "share": SHARE_TOOLS,
+    "permission": PERMISSION_TOOLS, "delete": DESTRUCTIVE_TOOLS, "meta": META_TOOLS,
+}
+TOOL_CLASS_ZH = {"account_read": "账号级读取", "topic_read": "按库检索", "id_read": "按编号读取", "unfiltered_read": "无法过滤的检索",
+                 "create": "创建", "note_write": "修改笔记", "topic_write": "写入知识库", "modify": "修改结构或订阅",
+                 "upload": "上传", "share": "分享", "permission": "权限变更", "delete": "删除", "meta": "元信息读取"}
 # Argument names checked against the real GetNote MCP schemas (2026-12-08): get_note / read_note_section /
 # get_note_outline / get_note_original use "id"; batch_get_notes uses "ids"; share_note / update_note use
 # "note_id"; batch_add_notes_to_topic uses "note_ids".
@@ -187,6 +214,16 @@ class GatewayConfig:
         ids = raw.get("formal_note_ids_file")
         self.formal_note_ids_file = os.path.expanduser(ids) if ids else None
         self.learning_safe_mode = bool(raw.get("learning_safe_mode", True))
+        for k in ("write_token_sha256", "share_token_sha256", "review_ledger_sha256"):
+            v = raw.get(k)
+            if v is not None and (not isinstance(v, str) or len(v) != 64):
+                raise ConfigError("%s 必须是 64 位十六进制" % k)
+        self.write_token_sha256 = (raw.get("write_token_sha256") or "").lower() or None
+        self.share_token_sha256 = (raw.get("share_token_sha256") or "").lower() or None
+        led = raw.get("review_ledger")
+        self.review_ledger = os.path.expanduser(led) if led else None
+        self.review_ledger_sha256 = (raw.get("review_ledger_sha256") or "").lower() or None
+        self.require_version_match = bool(raw.get("require_version_match", False))
 
     def formal_note_ids(self) -> FrozenSet[str]:
         """Allowlist of note ids that may enter a formal context (built by phase4.build_note_allowlist).

@@ -48,9 +48,7 @@ LEAKY = ("topic_test", "id_test", "id_list_mixed")
 
 
 def tool_class(t):
-    for name, group in (("account", C.ACCOUNT_LEVEL_TOOLS), ("topic_read", C.TOPIC_READ_TOOLS), ("id_read", C.ID_READ_TOOLS),
-                        ("destructive", C.DESTRUCTIVE_TOOLS), ("note_write", C.NOTE_WRITE_TOOLS),
-                        ("topic_write", C.TOPIC_WRITE_TOOLS), ("meta", C.META_TOOLS)):
+    for name, group in C.TOOL_CLASSES.items():   # SECURITY-001: single source of truth for classes
         if t in group:
             return name
     return "unclassified"

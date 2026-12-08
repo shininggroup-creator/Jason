@@ -107,13 +107,28 @@ class MyBackend:
 
 **依据**：不能只靠 Prompt 做隔离（`docs/jib/test-isolation-plan.md`）。MCP 工具调用不经过 Python 网关，只能在 Claude Code 层用 hook 拦截。
 
-拦截规则：
+拦截规则（JIB-RECON-SECURITY-001 修订；52 个得到大脑工具逐一分类，见 `config.TOOL_CLASSES`）：
 
-1. GetNote 账号级/无范围工具：`search_account_content`、`list_notes`、`list_sprouts`、`get_sprout`（不需要配置也拦截）。
-2. 带 `topic_id` 的读取工具（`search_knowledge_base`、`list_knowledge_base_notes` 等）：`topic_id` 缺失或不在白名单就拦截。设了环境变量 `JIB_HOOK_VALIDATION_TOKEN` 且哈希匹配时，才放行隔离库和测试库。
-3. `Bash` 命令里出现账号级 REST 召回接口 `/open/api/v1/resource/recall`（后面不是 `/knowledge`）就拦截。
-4. 配置读不到、配置无效、输入不是 JSON：GetNote 工具一律拦截（默认拒绝）。
-5. `hook_extra_blocked_tools` 里的工具（例如 `get_note`、`batch_get_notes`）拦截。
+| 类别 | 工具 | 规则 |
+|---|---|---|
+| 账号级读取 | `search_account_content`、`list_notes`、`list_sprouts`、`get_sprout`、`list_reference_resources` | 一律拦截（不需要配置也拦截） |
+| 按库检索、按编号读取 | `search_knowledge_base`、`list_knowledge_base_*`、`get_note`、`batch_get_notes`、`read_note_section` 等 | **正式模式一律拦截**：Hook 只能在调用前放行或拒绝，无法逐条过滤结果（审核状态、版本、混合来源），正式检索必须经 `tools.jib.core.gateway`。设了验证令牌 `JIB_HOOK_VALIDATION_TOKEN` 时才放行，且只限已登记的库 |
+| 无法过滤的检索 | `search_workplace_knowledge` | 正式模式拦截，只在验证模式放行 |
+| 创建、修改、写入、上传 | `save_note`、`create_topic`、`create_topic_directory`、`update_note`、`add_note_tags`、`batch_add_notes_to_topic`、`update_topic_directory`、`follow_topic_*`、`upload_*`、`get_*upload_token` | 须 Jason 的写入授权 `JIB_HOOK_WRITE_TOKEN`（与 `write_token_sha256` 匹配）；验证令牌不能代替；`learning_safe_mode` 开启时不得改动正式库；不得写入测试库 |
+| 分享 | `share_note` | 须单独的分享授权 `JIB_HOOK_SHARE_TOKEN`（与 `share_token_sha256` 匹配）；没配置分享规则就一律拦截；其他令牌都不能代替 |
+| 删除 | `delete_*`、`remove_note_from_topic` | 一律拦截 |
+| 元信息读取 | `list_knowledge_bases`、`get_quota`、`get_upload_config` 等 | 放行（不含笔记内容、无副作用） |
+| 未分类 | 新出现的工具 | 默认拒绝 |
+
+另外：`Bash` 命令里出现任何得到大脑接口路径 `/open/api/v…/` 都拦截（直接调用会绕过网关）；配置读不到、无效、输入不是 JSON 时，得到大脑工具一律拦截。
+
+正式检索（`RetrievalGateway`）的审核状态只认**可信审核台账**：`review_ledger` 指向仓库外的台账文件，`review_ledger_sha256` 固定其哈希，台账被改动就整体不予信任。由技能索引（卡片自述的“审核”字段）生成的登记表在正式模式下一律拒绝；不再按标题借用审核状态；台账记录了版本时必须与笔记版本一致，`require_version_match: true` 时没有记录版本也拒绝。
+
+是否已完整启用，用只读检查确认（未全部通过时会明确输出“不得宣称已安全部署”）：
+
+```bash
+python3 -m tools.jib.core.security_status --settings .claude/settings.json
+```
 
 **启用方法**（本任务没有修改 `.claude/settings.json`；需要启用时由 Jason 或主会话手动加入）。在项目的 `.claude/settings.json`（或个人的 `~/.claude/settings.json`）中加入：
 

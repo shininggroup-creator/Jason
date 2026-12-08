@@ -10,7 +10,8 @@ Formal mode (default):
   * every returned item is checked: note_id present, ``topics`` a non-empty list of strings,
     contains a requested topic, contains NO quarantine/test topic and no unknown topic.
     Anything that fails goes to ``rejected`` with a reason and never into ``accepted``;
-  * review status comes from the registry (never from the item itself). Below
+  * review status comes from a TRUSTED registry (never from the item itself, never from a card's own
+    "审核" line, never via the item's title); a recorded version must match the item's version. Below
     ``review_floor`` (unknown is always below) -> reject (default) or flag; withdrawn is
     always rejected.
 
@@ -33,8 +34,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from ..retrieval_eval import parse_card_id
 from .card_schema import parse_skill_id
-from .config import (ACCOUNT_LEVEL_TOOLS, REVIEW_LEVELS, GatewayConfig, as_topic_list,
-                     id_hash, iter_unique, normalize_review, token_matches)
+from .config import (ACCOUNT_LEVEL_TOOLS, REVIEW_LEVELS, ConfigError, GatewayConfig, as_topic_list,
+                     id_hash, iter_unique, normalize_review, sha256_file, token_matches)
 
 FORMAL = "formal"
 VALIDATION = "validation"
@@ -53,16 +54,52 @@ class GatewayDenied(PermissionError):
 
 
 class Registry:
-    """Maps note_id and/or skill_id -> review status text (normalised on lookup)."""
+    """Maps note_id and/or skill_id -> review status text (normalised on lookup).
+
+    SECURITY-001: review status must come from a TRUSTED review record.
+      * ``Registry.from_ledger`` (Jason's review ledger outside the repo, pinned by sha256) -> trusted;
+      * ``Registry.from_index`` copies ``review_status`` from the card text itself (a self-declaration) ->
+        NOT trusted: in formal mode every item is rejected with ``review_record_untrusted``;
+      * a Registry built directly in code is trusted (the caller vouches for the source).
+    Formal mode looks up by note_id only: a title such as "SK-001 已二审" never lends its status to another note.
+    """
 
     def __init__(self, by_note: Optional[Dict[str, str]] = None,
-                 by_skill: Optional[Dict[str, str]] = None):
+                 by_skill: Optional[Dict[str, str]] = None, trusted: bool = True,
+                 versions: Optional[Dict[str, str]] = None):
         self._by_note = {str(k): v for k, v in (by_note or {}).items()}
         self._by_skill = dict(by_skill or {})
+        self._versions = {str(k): str(v) for k, v in (versions or {}).items() if v not in (None, "")}
+        self.trusted = trusted
+
+    @classmethod
+    def from_ledger(cls, path: str, expected_sha256: Optional[str]) -> "Registry":
+        """Load Jason's review ledger ``{"entries": [{"note_id", "status", "version", ...}]}``.
+        The file must match the pinned sha256; any mismatch or unreadable file raises ConfigError."""
+        if not expected_sha256:
+            raise ConfigError("审核台账未固定哈希（review_ledger_sha256），不予信任")
+        try:
+            actual = sha256_file(path)
+        except OSError:
+            raise ConfigError("找不到审核台账")
+        if actual != str(expected_sha256).lower():
+            raise ConfigError("审核台账内容与固定哈希不符（可能被改动），不予信任")
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        by_note, versions = {}, {}
+        for e in data.get("entries", []) if isinstance(data, dict) else []:
+            nid = e.get("note_id")
+            if nid in (None, ""):
+                continue
+            by_note[str(nid)] = e.get("status", "unknown")
+            if e.get("version") not in (None, ""):
+                versions[str(nid)] = e["version"]
+        return cls(by_note, trusted=True, versions=versions)
 
     @classmethod
     def from_index(cls, path: str) -> "Registry":
-        """Load from unified_index ``skill_index.json``."""
+        """Load from unified_index ``skill_index.json``. Its review_status is copied from the card text
+        (self-declared), so the registry is marked untrusted and cannot admit anything in formal mode."""
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         by_note, by_skill = {}, {}
@@ -75,16 +112,21 @@ class Registry:
                 prev = by_skill.get(c["skill_id"])
                 if prev is None or REVIEW_LEVELS[normalize_review(st)] < REVIEW_LEVELS[normalize_review(prev)]:
                     by_skill[c["skill_id"]] = st
-        return cls(by_note, by_skill)
+        return cls(by_note, by_skill, trusted=False)
 
-    def status(self, item: dict) -> str:
+    def status(self, item: dict, by_title: bool = True) -> str:
         nid = item.get("note_id")
         if nid is not None and str(nid) in self._by_note:
             return normalize_review(self._by_note[str(nid)])
+        if not by_title:
+            return "unknown"
         sid = parse_skill_id(str(item.get("title") or "")) or parse_card_id(item.get("title"))
         if sid and sid in self._by_skill:
             return normalize_review(self._by_skill[sid])
         return "unknown"
+
+    def version(self, note_id: Any) -> Optional[str]:
+        return self._versions.get(str(note_id))
 
 
 # ---------------------------------------------------------------------------
@@ -300,9 +342,20 @@ class RetrievalGateway:
                 continue
             seen.add(nid)
             out = copy.deepcopy(item)
-            status = self._registry.status(item)
+            status = self._registry.status(item, by_title=(mode != FORMAL))
             out["_review_status"] = status
             if mode == FORMAL:
+                if not getattr(self._registry, "trusted", False):
+                    res.rejected.append({"note_hash": nh, "reason": "review_record_untrusted"})
+                    continue
+                want = self._registry.version(nid) if hasattr(self._registry, "version") else None
+                have = item.get("version")
+                if want is not None and (have is None or str(have) != want):
+                    res.rejected.append({"note_hash": nh, "reason": "version_mismatch"})
+                    continue
+                if want is None and self._cfg.require_version_match:
+                    res.rejected.append({"note_hash": nh, "reason": "version_unrecorded"})
+                    continue
                 if status == "withdrawn":
                     res.rejected.append({"note_hash": nh, "reason": "review_withdrawn"})
                     continue

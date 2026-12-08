@@ -36,13 +36,18 @@ import re
 import sys
 from typing import Optional, Tuple
 
-from .config import (ACCOUNT_LEVEL_TOOLS, DESTRUCTIVE_TOOLS, ID_KEYS, ID_READ_TOOLS, META_TOOLS,
-                     NOTE_WRITE_TOOLS, TOPIC_READ_TOOLS, TOPIC_WRITE_TOOLS, ConfigError, as_topic_list,
+from .config import (ACCOUNT_LEVEL_TOOLS, CREATE_TOOLS, DESTRUCTIVE_TOOLS, ID_KEYS, ID_READ_TOOLS, META_TOOLS,
+                     MODIFY_TOOLS, NOTE_WRITE_TOOLS, PERMISSION_TOOLS, SHARE_TOOLS, TOPIC_READ_TOOLS,
+                     TOPIC_WRITE_TOOLS, UNFILTERED_READ_TOOLS, UPLOAD_TOOLS, ConfigError, as_topic_list,
                      load_config, token_matches)
 
 TOKEN_ENV = "JIB_HOOK_VALIDATION_TOKEN"
+WRITE_ENV = "JIB_HOOK_WRITE_TOKEN"     # Jason's write authorization (create / modify / upload)
+SHARE_ENV = "JIB_HOOK_SHARE_TOKEN"     # Jason's share authorization (share_note only)
 GETNOTE_RE = re.compile(r"^mcp__(?P<server>.*?getnote.*?)__(?P<tool>[A-Za-z0-9_]+)$", re.I)
 ACCOUNT_RECALL_RE = re.compile(r"/open/api/v1/resource/recall(?!/knowledge)")
+# Any direct call to the GetNote REST API bypasses the gateway's per-item filter (SECURITY-001): blocked.
+DIRECT_API_RE = re.compile(r"/open/api/v\d+/")
 
 
 def getnote_tool(tool_name: str) -> Optional[str]:
@@ -63,6 +68,8 @@ def decide(payload: dict, config_path: Optional[str] = None, env=None) -> Tuple[
         cmd = str(tool_input.get("command") or "")
         if ACCOUNT_RECALL_RE.search(cmd):
             return False, "禁止调用账号级召回接口 /resource/recall（会跨知识库）"
+        if DIRECT_API_RE.search(cmd):
+            return False, "禁止直接调用得到大脑接口（/open/api/...）：会绕过安全网关的逐条过滤"
         return True, ""
     tool = getnote_tool(tool_name)
     if tool is None:
@@ -76,14 +83,19 @@ def decide(payload: dict, config_path: Optional[str] = None, env=None) -> Tuple[
     if tool in cfg.hook_extra_blocked_tools:
         return False, "配置禁止的工具 %s" % tool
     validation = token_matches(env.get(TOKEN_ENV), cfg.validation_token_sha256)
+    write_ok = token_matches(env.get(WRITE_ENV), cfg.write_token_sha256)
+    share_ok = token_matches(env.get(SHARE_ENV), cfg.share_token_sha256)
     if tool in TOPIC_READ_TOOLS:
+        if not validation:
+            # A PreToolUse hook can only allow or deny the call; it cannot filter the results item by item
+            # (review status, version, mixed sources). Formal retrieval must go through RetrievalGateway.
+            return False, "正式模式下不得直接调用 %s：结果无法逐条过滤，必须经安全网关（tools.jib.core.gateway）" % tool
         topics = as_topic_list(tool_input.get("topic_id"))
         if topics is None:
             return False, "%s 缺少 topic_id，拒绝" % tool
-        allowed = cfg.formal_whitelist | (cfg.isolated if validation else frozenset())
-        bad = [t for t in topics if t not in allowed]
+        bad = [t for t in topics if t not in cfg.known_topics]
         if bad:
-            return False, "%s 的 topic_id 不在白名单内，拒绝（%d 个）" % (tool, len(bad))
+            return False, "%s 的 topic_id 未登记，拒绝（%d 个）" % (tool, len(bad))
         return True, ""
     if tool in DESTRUCTIVE_TOOLS:
         return False, "删除类工具 %s 一律拦截（删除数据须 Jason 本人确认）" % tool
@@ -93,33 +105,37 @@ def decide(payload: dict, config_path: Optional[str] = None, env=None) -> Tuple[
             return False, "%s 缺少笔记编号，拒绝" % tool
         if validation:
             return True, ""
-        allow = cfg.formal_note_ids()
-        if not allow:
-            return False, "%s：未配置正式笔记允许清单，按默认拒绝处理" % tool
-        bad = [i for i in ids if i not in allow]
-        if bad:
-            return False, "%s：%d 个编号不在正式笔记允许清单内（可能属于测试库、隔离库或候选知识），拒绝" % (tool, len(bad))
+        return False, "正式模式下不得直接按编号读取（%s）：无法核对审核状态和版本，必须经安全网关" % tool
+    if tool in UNFILTERED_READ_TOOLS:
+        if validation:
+            return True, ""
+        return False, "%s 的结果无法逐条过滤，正式模式下关闭" % tool
+    if tool in SHARE_TOOLS:
+        if not cfg.share_token_sha256:
+            return False, "未配置分享授权规则（share_token_sha256），分享一律拦截"
+        if not share_ok:
+            return False, "分享须 Jason 单独授权（%s）；验证令牌和写入授权都不能代替" % SHARE_ENV
         return True, ""
-    if tool in NOTE_WRITE_TOOLS:
-        ids = _ids(tool_input)
-        if not ids:
-            return False, "%s 缺少笔记编号，拒绝" % tool
-        if cfg.learning_safe_mode and set(ids) & cfg.formal_note_ids():
-            return False, "LEARNING-SAFE-MODE：不得修改正式知识库笔记（%s）" % tool
-        if not validation:
-            # The hook cannot tell a test-library note from any other unknown note: fail closed.
-            return False, "%s：修改已有笔记需要验证令牌（防止改动测试库或隔离库）" % tool
-        return True, ""
-    if tool in TOPIC_WRITE_TOOLS:
-        topics = as_topic_list(tool_input.get("topic_id"))
-        if topics is None:
-            return False, "%s 缺少 topic_id，拒绝" % tool
+    if tool in PERMISSION_TOOLS:
+        return False, "权限变更工具 %s 一律拦截（须 Jason 本人操作）" % tool
+    if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS | MODIFY_TOOLS | CREATE_TOOLS | UPLOAD_TOOLS:
+        if not cfg.write_token_sha256 or not write_ok:
+            return False, "%s 会写入或修改数据，须 Jason 的写入授权（%s）；验证令牌不能代替" % (tool, WRITE_ENV)
+        topics = as_topic_list(tool_input.get("topic_id")) or []
+        if cfg.learning_safe_mode and any(t in cfg.formal_whitelist for t in topics):
+            return False, "LEARNING-SAFE-MODE：不得改动正式知识库（%s）" % tool
         if any(t in cfg.test for t in topics):
             return False, "不得向测试库写入（%s）" % tool
-        if cfg.learning_safe_mode and any(t in cfg.formal_whitelist for t in topics):
-            return False, "LEARNING-SAFE-MODE：不得向正式知识库加入笔记（%s）" % tool
         if any(t not in cfg.known_topics for t in topics):
             return False, "%s 的 topic_id 未登记，拒绝" % tool
+        if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS:
+            ids = _ids(tool_input)
+            if not ids and tool in NOTE_WRITE_TOOLS:
+                return False, "%s 缺少笔记编号，拒绝" % tool
+            if tool in TOPIC_WRITE_TOOLS and not topics:
+                return False, "%s 缺少 topic_id，拒绝" % tool
+            if cfg.learning_safe_mode and set(ids) & cfg.formal_note_ids():
+                return False, "LEARNING-SAFE-MODE：不得修改正式知识库笔记（%s）" % tool
         return True, ""
     if tool in META_TOOLS:
         return True, ""

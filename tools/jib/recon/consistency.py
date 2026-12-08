@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import List
 
 from tools.jib.logic_validator import check_causal_absolute
-from tools.jib.recon.model import independence_groups
+from tools.jib.recon.model import independence_groups, source_origin
 
 LEVEL = {"high": 3, "高": 3, "moderate": 2, "中": 2, "medium": 2, "low": 1, "低": 1}
 
@@ -23,6 +23,7 @@ def check(case: dict) -> List[dict]:
     groups = independence_groups(case)
     ev = {e["id"]: e for e in case.get("evidence", [])}
     open_cx = [c for c in case.get("contradictions", []) if c.get("status") != "resolved"]
+    origin = {s["id"]: source_origin(s, case) for s in case.get("sources", [])}
     issues = []
     for c in case.get("conclusions", []):
         cid, cited = c.get("id", "?"), c.get("evidence", [])
@@ -50,6 +51,10 @@ def check(case: dict) -> List[dict]:
                     against += [x for x in cx.get("for", []) if x not in cited]
             elif set(cx["evidence"]) & set(cited):
                 against += [x for x in cx["evidence"] if x not in cited]
+        own = [e for e in good if origin.get(e["source"]) in ("subject", "subject_relay", "interested")]
+        if lv >= 2 and own and len(own) == len(good):
+            issues.append({"conclusion": cid, "type": "依据全为对方自述",
+                           "detail": "所引证据都来自调查对象本身、转述其声明或利益相关方"})
         if lv >= 3 and len(indep) < 2:
             issues.append({"conclusion": cid, "type": "虚假确定性", "detail": f"高置信但只有 {len(indep)} 个独立来源组"})
         if lv >= 2 and spec_only:

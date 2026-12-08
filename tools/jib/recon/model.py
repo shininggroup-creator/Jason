@@ -92,6 +92,27 @@ def register(case: dict) -> Dict[str, str]:
     return remap
 
 
+RELAY = re.compile(r"据(该)?公司(称|介绍|表示)|公司(声明|表示|宣布|称)|新闻稿|通稿|官方介绍|press release|the company said|"
+                   r"according to the company|said in a statement|company announced", re.I)
+SUBJECT_FAMILY = ("subject", "subject_relay")
+
+
+def source_origin(src: dict, case: dict) -> str:
+    """'subject' = published by the entity under investigation; 'subject_relay' = another outlet relaying the
+    subject's own statement; 'interested' = party with a stake (explicit only); '' = no origin signal.
+    Explicit src['origin'] wins. Subject names come from case['subject_names']."""
+    if src.get("origin"):
+        return src["origin"]
+    names = [n.lower() for n in case.get("subject_names", []) if n]
+    pub = (src.get("publisher", "") + " " + src.get("title", "")).lower()
+    if names and any(n in pub for n in names):
+        return "subject"
+    text = src.get("text", "")
+    if RELAY.search(text) and (not names or any(n in text.lower() for n in names)):
+        return "subject_relay"
+    return ""
+
+
 class _UF:
     def __init__(self, items):
         self.p = {x: x for x in items}
@@ -128,7 +149,16 @@ def duplicate_sources(case: dict, text_threshold: float = 0.6) -> List[dict]:
                     continue
             if ib in a.get("cites", []) or ia in b.get("cites", []):
                 out.append({"a": ia, "b": ib, "reason": "引用关系"})
+    fam = [s["id"] for s in srcs if source_origin(s, case) in SUBJECT_FAMILY]
+    paired = {(d["a"], d["b"]) for d in out}
+    for x in fam[1:]:
+        if (fam[0], x) not in paired:
+            out.append({"a": fam[0], "b": x, "reason": "同出自调查对象（自述或转述其声明）"})
     return out
+
+
+def subject_family(case: dict) -> List[str]:
+    return [s["id"] for s in case.get("sources", []) if source_origin(s, case) in SUBJECT_FAMILY]
 
 
 def independence_groups(case: dict, text_threshold: float = 0.6) -> Dict[str, str]:

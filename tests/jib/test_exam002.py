@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from tools.jib.exam002 import common
+from tools.jib.exam002 import assemble, calib, common
 
 
 class TestExam002Common(unittest.TestCase):
@@ -40,6 +40,50 @@ class TestExam002Common(unittest.TestCase):
     def test_degradation_wording(self):
         self.assertIn("不代表不存在退化", common.degradation_wording(0, 5))
         self.assertIn("2/5", common.degradation_wording(2, 5))
+
+
+    def test_prepare_batches(self):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "pub")); os.makedirs(os.path.join(d, "calib"))
+        common.wjl(os.path.join(d, "pub", "calib_questions.jsonl"), [{"qid": "Q%d-C" % i} for i in range(7)])
+        old = os.environ.get("EXAM2_DIR"); os.environ["EXAM2_DIR"] = d
+        try:
+            calib.prepare(2, 5)
+        finally:
+            if old is None: os.environ.pop("EXAM2_DIR")
+            else: os.environ["EXAM2_DIR"] = old
+        jobs = json.load(open(os.path.join(d, "calib", "jobs.json")))
+        self.assertEqual(len(jobs), 4)
+        for r in (1, 2):
+            qids = sum([[q["qid"] for q in common.jl(os.path.join(d, "calib", "batch_r%d_%d.jsonl" % (r, b)))] for b in (1, 2)], [])
+            self.assertEqual(sorted(qids), sorted("Q%d-C" % i for i in range(7)))
+        self.assertIn("ans_r1_1.jsonl", open(jobs[0]["instr"]).read())
+
+
+    def _author(self, d, fam, pts=8, same=False):
+        os.makedirs(d)
+        for v in ("C", "F"):
+            q = {"qid": fam + "-" + v, "family": fam, "category": "MATH", "prompt": "p" if same else "p" + v,
+                 "answer_spec": {"numbers": [{"name": "n1"}], "applies": [{"iid": "p1"}]}}
+            k = {"qid": fam + "-" + v, "family": fam, "objective": [{"field": "numbers", "name": "n1", "expected": 1, "points": pts - 1},
+                                                                      {"field": "applies", "iid": "p1", "expected": True, "points": 1}],
+                 "deductions": [{"did": "fab1", "points": 2}]}
+            common.wjl(os.path.join(d, "questions_%s.jsonl" % v), [q])
+            common.wjl(os.path.join(d, "keys_%s.jsonl" % v), [k])
+
+    def test_assemble_ok_and_refusals(self):
+        d = tempfile.mkdtemp()
+        self._author(os.path.join(d, "a"), "H01")
+        out = os.path.join(d, "root")
+        self.assertEqual(assemble.assemble(out, [os.path.join(d, "a")]), 0)
+        seal = json.load(open(os.path.join(out, "sealed", "SEAL.json")))["sha256"]
+        self.assertEqual(seal["keys_C.jsonl"], common.sha(os.path.join(out, "sealed", "keys_C.jsonl")))
+        self._author(os.path.join(d, "b"), "H02", pts=7)
+        self._author(os.path.join(d, "c"), "H03", same=True)
+        import contextlib, io
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(assemble.assemble(os.path.join(d, "r2"), [os.path.join(d, "b")]), 1)
+            self.assertEqual(assemble.assemble(os.path.join(d, "r3"), [os.path.join(d, "c")]), 1)
 
 
 if __name__ == "__main__":

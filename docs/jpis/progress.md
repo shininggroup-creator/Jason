@@ -21,3 +21,10 @@
 | A. Jason 本机 | macOS launchd 或 cron 每 15 分钟运行 `python3 -m jpis.cli tick`，数据库留在本机 | 数据不出本机，最简单 | 电脑需开机 |
 | B. 云端定时会话 + 私有仓库 | Claude Code 定时任务每天 07:00 启动新会话，从私有 GitHub 仓库取数据库，运行后推回 | 不依赖本机 | 需新建私有仓库，每次运行消耗会话额度 |
 | C. 云端定时会话 + Google Drive | 同 B，数据库存在 Jason 的 Google Drive | 不新建仓库 | 需授权定时任务使用 Google Drive 连接器 |
+
+## 待接入：侦察大脑统一接口（2026-12-08 收到交接）
+- 来源：JIB-RECON-APPLICATION-001，分支 `claude/determined-einstein-cqb3nw`（PR #5 草稿，未合并，需 Jason 确认）。
+- 用法：`from tools.jib.recon import api; api.run("all", case)`；只读、离线。
+- 计划：第三阶段写 `jpis/recon_bridge.py`，把房源和预测转成案件字段（`evidence[].metric`、`stage`、`max_age_days`，中介来源标 `origin="interested"`，预测标 `kind="forecast"`），风险清单由 JPIS 自己维护后传入 `gaps`。
+- 业务反馈写到 `~/.jib/feedback/jpis.jsonl`（仓库外）。
+- 未合并前不依赖该接口。

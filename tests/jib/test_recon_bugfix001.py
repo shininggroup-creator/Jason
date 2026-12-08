@@ -154,22 +154,87 @@ class MissingAndDuplicate(unittest.TestCase):
         self.assertNotIn("忽略矛盾证据", types(copy.deepcopy(c)))
 
 
+def jpis_case():
+    """JPIS original minimal reproduction (Melbourne 12-month price direction; public market data, structure only)."""
+    rows = [("E1", "fact", ["H1", "H2"], ["H3"]), ("E2", "fact", ["H1"], ["H3"]), ("E3", "fact", ["H1", "H2"], ["H3"]),
+            ("E4", "reported", ["H1", "H2"], []), ("E5", "fact", ["H2", "H3"], ["H1"]), ("E6", "reported", ["H2"], []),
+            ("E7", "fact", ["H1", "H2"], ["H3"]), ("E8", "fact", ["H1", "H2"], ["H3"])]
+    return {"as_of": "2026-12-08", "sources": S(8),
+            "hypotheses": [{"id": "H1", "text": "继续下跌>5%"}, {"id": "H2", "text": "横盘±5%"}, {"id": "H3", "text": "回升>5%"}],
+            "evidence": [{"id": i, "source": f"S{n + 1}", "kind": k, "claim": f"公开市场数据 {i}", "supports": sp,
+                          "contradicts": ct} for n, (i, k, sp, ct) in enumerate(rows)],
+            "conclusions": [{"id": "C1", "text": "未来 12 个月以横盘为主", "confidence": "moderate",
+                             "evidence": ["E1", "E3", "E5", "E6", "E8"]}]}
+
+
+class JpisOriginal(unittest.TestCase):
+    def test_check_no_longer_reports_contradiction(self):
+        res = review.run_all(jpis_case())
+        types_ = {c["type"] for c in res["corrections"]}
+        self.assertNotIn("未解决矛盾", types_)          # JPIS saw two of these before the fix
+        self.assertNotIn("忽略矛盾证据", types_)
+        self.assertEqual(res["hypothesis_balance"]["H1"], {"for": 6, "against": 1})
+        self.assertEqual(res["hypothesis_balance"]["H3"], {"for": 1, "against": 5})
+
+    def test_cli_report_shows_balance_not_contradiction(self):
+        from tools.jib.recon import report
+        txt = report.render(jpis_case())
+        sec = txt[txt.index("## 四、矛盾证据"):txt.index("## 五、")]
+        self.assertIn("未发现", sec)
+        self.assertIn("H1：支持 6 条，反对 1 条", sec)
+
+    def test_ach_still_works(self):
+        c = jpis_case()
+        r = ach.analyse(c)
+        loc = {e["id"]: e.get("local_id") for e in c["evidence"]}
+        self.assertEqual(r["leader"], "H2")             # H2 has no evidence against it
+        self.assertEqual({loc[x] for x in r["non_diagnostic"]}, {"E4", "E6"})   # only "C" marks: not diagnostic (unchanged rule)
+
+    def test_high_confidence_h1_conclusion_still_sees_e5(self):
+        c = jpis_case()
+        c["conclusions"][0].update(hypothesis="H1", confidence="high", evidence=["E1", "E2"])
+        self.assertTrue(ignored(c))                    # genuine against evidence for H1 is not hidden
+
+    def test_true_value_conflict_still_reported(self):
+        c = jpis_case()
+        c["evidence"] += [{"id": "E9", "source": "S1", "subject": "墨尔本中位价", "value": 780, "unit": "千"},
+                          {"id": "E10", "source": "S2", "subject": "墨尔本中位价", "value": 860, "unit": "千"}]
+        self.assertIn("未解决矛盾", {x["type"] for x in review.run_all(c)["corrections"]})
+
+
 class Reporting(unittest.TestCase):
     def test_api_and_review_label_kinds(self):
         c = hcase(["E1"])
-        codes = {i["code"] for i in api.run("contradictions", c)["issues"]}
-        self.assertIn("假设证据分歧", codes)
-        self.assertNotIn("未解决矛盾", codes)
+        r = api.run("contradictions", c)
+        self.assertEqual(r["issues"], [])                               # for/against on H2 is ACH, not an issue
+        self.assertEqual(r["result"]["hypothesis_balance"]["H2"], {"for": 2, "against": 1})
         c2 = vcase({"value": 900}, {"value": 780})
         self.assertIn("未解决矛盾", {i["code"] for i in api.run("contradictions", c2)["issues"]})
         res = review.run_all(hcase(["E2"]))
         self.assertNotIn("忽略矛盾证据", res["summary"])
         self.assertNotIn("未解决矛盾", res["summary"])
-        self.assertIn("假设证据分歧", res["summary"])
+
+    def test_self_contradicting_evidence(self):
+        ex = [{"id": "E4", "source": "S4", "kind": "fact", "claim": "标注错误", "supports": ["H1"], "contradicts": ["H1"]}]
+        c = hcase(["E1"], extra=ex)
+        self.assertIn("证据自相矛盾", {i["code"] for i in api.run("contradictions", c)["issues"]})
+        self.assertIn("证据自相矛盾", review.run_all(hcase(["E1"], extra=copy.deepcopy(ex)))["summary"])
+
+    def test_stop_not_blocked_by_hypothesis_tension(self):
+        from tools.jib.recon import budget
+        c = jpis_case()
+        c["log"] = [{"new_evidence": ["E1"], "conclusion_changed": True}]
+        contradictions.update_ledger(c)
+        self.assertEqual(contradictions.open_facts(c), [])
+        self.assertEqual(budget.replay(c)["stop_at"], 1)              # moderate conclusion at target: may stop
+        c["evidence"] += [{"id": "E9", "source": "S1", "subject": "中位价", "value": 780, "unit": "千"},
+                          {"id": "E10", "source": "S2", "subject": "中位价", "value": 860, "unit": "千"}]
+        contradictions.update_ledger(c)
+        self.assertIsNone(budget.replay(c)["stop_at"])                # genuine conflict still blocks
 
     def test_ach_unchanged(self):
         r = api.run("ach", hcase(["E2"]))
-        self.assertEqual(r["result"]["leader"].startswith("H"), True)
+        self.assertTrue(r["result"]["leader"].startswith("H"))
         self.assertEqual(set(r["result"]["scores"]), {"H1", "H2", "H3"})
 
 

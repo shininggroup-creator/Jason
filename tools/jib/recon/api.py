@@ -150,11 +150,15 @@ def _contradictions(case, **_):
     open_ = contradictions.open_items(case)
     issues = []
     for c in open_:
-        t = review.CX_TYPE.get(c.get("kind"), "未解决矛盾")
-        issues.append({"code": t, "target": c["id"], "detail": f"{c['kind']}：{c.get('subject', '')}",
-                       "fix": review.FIX[t]})
+        t = review.CX_TYPE.get(c.get("kind"))   # 假设证据相反 -> result.hypothesis_balance, not an issue
+        if t:
+            issues.append({"code": t, "target": c["id"], "detail": f"{c['kind']}：{c.get('subject', '')}",
+                           "fix": review.FIX[t]})
+    issues += [{"code": "证据自相矛盾", "target": x["evidence"], "detail": "、".join(x["hypotheses"]),
+                "fix": review.FIX["证据自相矛盾"]} for x in contradictions.self_contradicting(case)]
     issues += [i for i in verification.check(case) if i["code"] == "V05"]
-    return issues, {"ledger": case.get("contradictions", [])}
+    return issues, {"ledger": case.get("contradictions", []),
+                    "hypothesis_balance": contradictions.hypothesis_balance(case)}
 
 
 def _ach(case, **_):

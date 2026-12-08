@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Dict, List
 
+from tools.jib.recon import contradictions
 from tools.jib.recon.consistency import level
 from tools.jib.recon.model import independence_groups
 
@@ -54,7 +55,9 @@ def replay(case: dict) -> dict:
     tgt = ctl.b["target_level"]
     concl = case.get("conclusions", [])
     ready = bool(concl) and all(level(c.get("confidence")) >= tgt for c in concl)
-    open_cx = sum(1 for c in case.get("contradictions", []) if c.get("status") != "resolved")
+    # only genuine factual contradictions block stopping; for/against evidence on one hypothesis is normal in
+    # ACH and never "resolves" (JIB-RECON-BUGFIX-001)
+    open_cx = len(contradictions.open_facts(case))
     final = ctl.decision(len(case.get("sources", [])), ready, open_cx)
     if stop_at is None and final["stop"]:
         stop_at, reason = len(case.get("log", [])), final["reason"]

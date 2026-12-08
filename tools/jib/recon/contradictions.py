@@ -120,3 +120,36 @@ def resolve(case: dict, cx_id: str, resolution: str) -> dict:
 
 def open_items(case: dict) -> List[dict]:
     return [c for c in case.get("contradictions", []) if c.get("status") != "resolved"]
+
+
+def open_facts(case: dict) -> List[dict]:
+    """Open GENUINE contradictions only (incompatible values on one fact). A hypothesis with evidence both for
+    and against is normal in ACH and is weighed there; basis / period differences are not contradictions.
+    Use this, not open_items, wherever a contradiction blocks stopping or marks evidence as disputed
+    (JIB-RECON-BUGFIX-001)."""
+    return [c for c in open_items(case) if c.get("kind") in FACT_KINDS]
+
+
+def hypothesis_balance(case: dict) -> dict:
+    """{H: {"for": n, "against": n}} over live evidence, for the report (weighing belongs to ACH)."""
+    out = {h.get("id"): {"for": 0, "against": 0} for h in case.get("hypotheses", [])}
+    for e in case.get("evidence", []):
+        if e.get("status") == "retracted":
+            continue
+        s_, c_ = _hyp_marks(e)
+        for h in s_:
+            out.setdefault(h, {"for": 0, "against": 0})["for"] += 1
+        for h in c_:
+            out.setdefault(h, {"for": 0, "against": 0})["against"] += 1
+    return out
+
+
+def self_contradicting(case: dict) -> List[dict]:
+    """One evidence item both supports and contradicts the same hypothesis: a coding error to fix."""
+    out = []
+    for e in case.get("evidence", []):
+        s_, c_ = _hyp_marks(e)
+        both = sorted(s_ & c_)
+        if both:
+            out.append({"evidence": e.get("id"), "hypotheses": both})
+    return out

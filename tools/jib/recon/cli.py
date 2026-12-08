@@ -3,6 +3,7 @@
 python3 -m tools.jib.recon.cli check  case.json [--write]   # register ids, run every check, print JSON
 python3 -m tools.jib.recon.cli report case.json [--out r.md]
 python3 -m tools.jib.recon.cli resolve case.json CX-xxxxxx "resolution text"
+python3 -m tools.jib.recon.cli sources case.json            # source map: channels per sub-question, S01-S04
 python3 -m tools.jib.recon.cli req case.json [--out plan.md]   # requirement decomposition check + collection order
 """
 from __future__ import annotations
@@ -11,7 +12,7 @@ import argparse
 import json
 import sys
 
-from tools.jib.recon import contradictions, report, requirements, review
+from tools.jib.recon import contradictions, report, requirements, review, source_map
 
 
 def _load(p):
@@ -40,6 +41,8 @@ def main(argv=None) -> int:
     q = sub.add_parser("req")
     q.add_argument("case")
     q.add_argument("--out")
+    m = sub.add_parser("sources")
+    m.add_argument("case")
     a = ap.parse_args(argv)
     case = _load(a.case)
     if a.cmd == "check":
@@ -50,6 +53,10 @@ def main(argv=None) -> int:
                   sys.stdout, ensure_ascii=False, indent=1)
         print()
         return 1 if res["corrections"] else 0
+    if a.cmd == "sources":
+        req = case.get("requirement", case)
+        sys.stdout.write(source_map.render(req))
+        return 1 if source_map.check(req) else 0
     if a.cmd == "req":
         req = case.get("requirement", case)
         md = requirements.render(req)

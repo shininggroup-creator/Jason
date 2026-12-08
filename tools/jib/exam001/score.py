@@ -158,6 +158,50 @@ def grade(cap, dry):
     print(json.dumps({"graded": len(todo), "spent_usd_upper_bound": round(spent0 + budget.spent, 4), "calls": budget.calls}))
 
 
+def regrade(cap, max_tokens=4000):
+    """Retry graders whose reply failed to parse (e.g. DeepSeek reasoning tokens truncated the JSON),
+    then adjudicate any new splits. Rules and keys are unchanged; only the failed calls are repeated."""
+    keys = load_keys()
+    qs = {q["qid"]: q for q in jl(D("pub", "questions.jsonl"))}
+    rows = {r["anon_id"]: r for r in jl(D("grading", "blinded.jsonl"))}
+    recs = jl(D("grading", "grades.jsonl"))
+    spent0 = json.load(open(D("grading", "spent.json")))
+    budget = FeeBudget(cap - spent0, PRICE_IN, PRICE_OUT)
+    by_id = {rid: (p, m) for rid, p, m in GRADERS}
+    adj = AskAdjudicator(ADJ[0], ADJ[1], ADJ[2], "heterogeneous", "claude", budget, max_tokens=max_tokens)
+    n = 0
+    for rec in recs:
+        have = {g["rater_id"] for g in rec["grades"]}
+        missing = [rid for rid in by_id if rid not in have]
+        if not missing or rows[rec["anon_id"]]["missing"]:
+            continue
+        sh = sheet_for(rows[rec["anon_id"]], keys[rec["qid"]], qs[rec["qid"]])
+        rec.setdefault("retries", [])
+        for rid in missing:
+            p, m = by_id[rid]
+            try:
+                g = AskRater(rid, p, m, "heterogeneous", "claude", budget, max_tokens=max_tokens).grade(sh)
+                rec["grades"].append(dict(g, rater_id=rid))
+                rec["retries"].append("%s:ok" % rid)
+                n += 1
+            except Exception as e:
+                rec["retries"].append("%s:%s" % (rid, str(e)[:120]))
+        if len(rec["grades"]) == 2:
+            for a in sh["anchors"]:
+                h = [g["hits"][a["aid"]] for g in rec["grades"]]
+                if h[0] != h[1] and a["aid"] not in rec["adjudicated"]:
+                    item = dict(sh, aid=a["aid"], grades=[{"hit": g["hits"][a["aid"]], "reason": g["reasons"].get(a["aid"], "")}
+                                                       for g in rec["grades"]])
+                    try:
+                        rec["adjudicated"][a["aid"]] = adj.decide(item)
+                    except Exception as e:
+                        rec["errors"].append("ADJ:%s" % str(e)[:120])
+        wjl(D("grading", "grades.jsonl"), recs)
+        with open(D("grading", "spent.json"), "w") as s:
+            json.dump(spent0 + budget.spent, s)
+    print(json.dumps({"regraded": n, "spent_usd_upper_bound": round(spent0 + budget.spent, 4)}))
+
+
 def final_hits(rec, aid):
     if aid in rec["adjudicated"]:
         return rec["adjudicated"][aid], "adjudicated"
@@ -263,8 +307,9 @@ def sign_test(diffs):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["anonymize", "grade", "report"])
+    ap.add_argument("cmd", choices=["anonymize", "grade", "regrade", "report"])
     ap.add_argument("--cap", type=float, default=0.0)
     ap.add_argument("--dry-run", action="store_true")
     ns = ap.parse_args()
-    {"anonymize": anonymize, "grade": lambda: grade(ns.cap, ns.dry_run), "report": report}[ns.cmd]()
+    {"anonymize": anonymize, "grade": lambda: grade(ns.cap, ns.dry_run),
+     "regrade": lambda: regrade(ns.cap), "report": report}[ns.cmd]()

@@ -1,5 +1,7 @@
 # 候选卡 C-SRC-001 情报来源地图：每个子问题去哪里查
 
+> ⚠️ **未经认证的候选材料，不得自动部署。** 不进入正式知识库，不被 `activation` 等调度代码加载；升级需要原始来源核实、实测通过并经 Jason 批准。
+
 状态：**候选**｜v0.1｜2026-12-08｜环节 2 收集｜工具：`python3 -m tools.jib.recon.cli sources case.json`；渠道表 `config/recon_source_map.json`
 
 ## 来源与核实

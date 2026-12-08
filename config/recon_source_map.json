@@ -1,4 +1,7 @@
 {
+ "certified": false,
+ "auto_deploy": false,
+ "status": "未经认证的候选材料，不得自动部署",
  "version": "0.1-candidate",
  "checked": "2026-12-08",
  "note": "候选来源地图。url_status 只是 2026-12-08 从云端容器发 HEAD/GET 请求得到的状态码（403 多为反爬或代理限制，不代表网站失效）；可查字段、收费和局限依据训练知识与 SK-069/081，未逐项核对官网，执行前要复核。",

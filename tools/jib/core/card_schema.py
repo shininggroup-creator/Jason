@@ -130,12 +130,15 @@ def _related(sections: Dict[str, str], own: Optional[str]):
 def detect_format(content: str, title: str = "") -> str:
     lines = [l for l in (content or "").splitlines() if l.strip()]
     first = lines[0] if lines else ""
-    if NEW_LINE1.match(first) or "【核心原理】" in (content or ""):
+    if NEW_LINE1.match(first):
         return "new"
+    # Old-format signals win over section names: some old cards also contain 【核心原理】.
     if OLD_TITLE.match(first) or OLD_TITLE.match(title or "") or \
             re.search(r"^\s*英文名\s*[：:]", content or "", re.M) or \
             re.search(r"【步骤\s*/\s*执行方法】", content or ""):
         return "old"
+    if "【核心原理】" in (content or ""):
+        return "new"
     return UNKNOWN
 
 

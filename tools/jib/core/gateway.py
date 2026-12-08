@@ -267,6 +267,8 @@ class RetrievalGateway:
             return "source_unparseable"
         if not ts:
             return "source_empty"
+        # Real GetNote payloads carry topics as [{"id": ..., "name": ...}]; accept that shape.
+        ts = [(t.get("id") or t.get("topic_id")) if isinstance(t, dict) else t for t in ts]
         if not all(isinstance(t, str) and t.strip() for t in ts):
             return "source_unparseable"
         ts = [t.strip() for t in ts]

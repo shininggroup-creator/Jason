@@ -147,3 +147,14 @@ class TestPromote(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOldCardWithCoreSection(unittest.TestCase):
+    def test_old_title_wins_over_core_section(self):
+        from tools.jib.core.card_schema import parse_card
+        title = "【技能卡 SK-014】虚构高级搜索 | Fictional Advanced Search"
+        body = ("英文名：Fictional Advanced Search｜英文检索词：a; b; c; d; e\n"
+                "【核心原理】虚构说明。\n【什么时候用】虚构。\n")
+        c = parse_card(body, title=title)
+        self.assertEqual(c["skill_id"], "SK-014")
+        self.assertEqual(c["format"], "old")

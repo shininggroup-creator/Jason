@@ -239,3 +239,22 @@ class TestHookSecurity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDictShapedTopics(unittest.TestCase):
+    """Real GetNote payloads carry topics as [{"id","name"}]; ownership checks must still hold."""
+
+    def test_dict_topics_formal_allowed_and_isolated_rejected(self):
+        from _core_fixtures import FakeBackend, note
+        be = FakeBackend(search_results=[
+            note("N1", [{"id": FORMAL, "name": "虚构正式库"}]),
+            note("NQ", [{"id": QUAR, "name": "虚构隔离库"}]),
+            note("NT", [{"id": FORMAL, "name": "x"}, {"id": TEST, "name": "y"}]),
+            note("N2", [{"name": "缺少id"}]),
+        ])
+        res = gw(be).search("q", topic_id=FORMAL, mode="formal")
+        ids = [i["note_id"] for i in res.accepted]
+        self.assertEqual(ids, ["N1"])
+        reasons = sorted(r["reason"] for r in res.rejected)
+        self.assertIn("source_isolated", reasons)
+        self.assertIn("source_unparseable", reasons)

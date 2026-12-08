@@ -3,7 +3,7 @@
 python3 -m tools.jib.recon.deploy_status [--settings .claude/settings.json] [--config PATH]
 
 输出：版本、已启用能力（逐项核对 CLI 子命令确实存在）、候选卡状态、知识接口状态。
-知识接口只有在安全网关实测（security_status --probe）全部通过时才报告为“可开启”；否则保持关闭，
+知识接口只有在 security_status 四个阶段（配置、Hook 实际运行、正式检索网关、Jason 授权）全部通过时才报告为“可开启”；否则保持关闭，
 侦察工具以独立工具模式运行，不受影响。
 """
 from __future__ import annotations
@@ -17,6 +17,9 @@ import tools.jib.zh_cli  # noqa: F401
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 DEPLOY = os.path.join(ROOT, "config", "recon_deploy_v1.json")
+
+
+S_ZH = {"config": "配置检查", "hook_runtime": "Hook 实际运行", "gateway": "正式检索网关", "approval": "Jason 授权"}
 
 
 def _cli_commands() -> set:
@@ -50,9 +53,8 @@ def render(st: dict) -> str:
         L.append("  %s %s（cli %s）" % ("✓" if c["enabled"] else "✗", c["zh"], c["cli"]))
     L.append("")
     L.append("候选卡：保持候选，不自动加载、不自动升级")
-    pr = st["security"].get("probes") or {}
-    L.append("安全网关实测：Hook %s；网关代码路径 %s" % ("通过" if not pr.get("hook") else "失败",
-                                                "通过" if not pr.get("gateway") else "失败"))
+    stg = st["security"].get("stages") or {}
+    L.append("安全验收：" + "；".join("%s %s" % (S_ZH.get(k, k), "通过" if v["ok"] else "未通过") for k, v in stg.items()))
     if st["knowledge_interface_open"]:
         L.append("得到大脑知识接口：安全验收通过，可按只读方式开启")
     else:

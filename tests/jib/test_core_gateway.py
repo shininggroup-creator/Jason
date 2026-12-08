@@ -122,19 +122,18 @@ class TestReviewFloor(unittest.TestCase):
                                    "review_unrecorded", "review_withdrawn"])
 
     def test_flag_policy(self):
+        # SECURITY-002（整合）：正式模式强制拒绝策略，配置成 flag 也不放行低于门槛的知识
         g = gw_of(FakeBackend(self.items()), self.reg(), below_floor_policy="flag")
         res = g.search("q", FORMAL)
-        # flag only relaxes recorded-but-low items; unrecorded ones are still rejected in formal mode
-        self.assertEqual(sorted(i["note_id"] for i in res.accepted), ["N-LOW", "N-OK"])
-        self.assertEqual(len(res.flagged), 1)
+        self.assertEqual([i["note_id"] for i in res.accepted], ["N-OK"])
+        self.assertEqual(res.flagged, [])
         self.assertEqual(sorted(r["reason"] for r in res.rejected),
-                         ["review_unrecorded", "review_unrecorded", "review_withdrawn"])
-        low = next(i for i in res.accepted if i["note_id"] == "N-LOW")
-        self.assertEqual(low["_flags"], ["review_below_floor:candidate"])
+                         ["review_below_floor:candidate", "review_unrecorded", "review_unrecorded", "review_withdrawn"])
 
     def test_lower_floor(self):
+        # SECURITY-002（整合）：正式模式门槛不低于 second_reviewed，配置只能调高不能调低
         g = gw_of(FakeBackend(self.items()), self.reg(), review_floor="候选")
-        self.assertEqual(sorted(i["note_id"] for i in g.search("q", FORMAL).accepted), ["N-LOW", "N-OK"])
+        self.assertEqual(sorted(i["note_id"] for i in g.search("q", FORMAL).accepted), ["N-OK"])
 
     def test_registry_from_index_and_skill_lookup(self):
         with tempfile.TemporaryDirectory() as d:

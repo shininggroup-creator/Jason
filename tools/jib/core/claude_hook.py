@@ -12,6 +12,13 @@ Blocks:
   * Bash commands that call the account-level REST recall endpoint
     (``/open/api/v1/resource/recall`` not followed by ``/knowledge``).
 
+SECURITY-002 (merged d8ab145 + 1616cb2): a write token authorizes the operation only. Every write must name
+a target: its topic_id must be in Jason's explicit ``writable_topics`` (never a test library; formal ones only
+with learning_safe_mode off) and every existing note it touches (note_id / note_ids / parent_id) must be
+attributed in ``note_topics_file`` to a writable library; unknown attribution, malformed ids or a missing map ->
+blocked. share_note needs the share token AND an exact ``share_grants`` match (note + share_exclude_audio), and
+notes of isolated libraries are never shared.
+
 PHASE-004 additions (default deny):
   * read-by-id tools (get_note, batch_get_notes, read_note_section, ...) are allowed only when every
     id is in the formal note allowlist (``formal_note_ids_file``); with a valid validation token any id
@@ -115,6 +122,9 @@ def decide(payload: dict, config_path: Optional[str] = None, env=None) -> Tuple[
             return False, "未配置分享授权规则（share_token_sha256），分享一律拦截"
         if not share_ok:
             return False, "分享须 Jason 单独授权（%s）；验证令牌和写入授权都不能代替" % SHARE_ENV
+        ok, why = _share_grant_ok(cfg, tool_input)
+        if not ok:
+            return False, why
         ids = _ids(tool_input)
         if not ids:
             return False, "%s 缺少笔记编号，拒绝" % tool
@@ -157,8 +167,44 @@ def _attribute(cfg, ids) -> Tuple[frozenset, str]:
     return frozenset(owners), ""
 
 
+def _share_grant_ok(cfg, tool_input: dict) -> Tuple[bool, str]:
+    """SECURITY-002 (merged): the share token authorizes sharing in general; each call must also match one
+    ``share_grants`` entry exactly - this note AND this scope (share_exclude_audio). No extra arguments."""
+    if not cfg.share_grants:
+        return False, "未配置分享授权清单（share_grants），分享一律拦截"
+    if set(tool_input) - {"note_id", "share_exclude_audio"}:
+        return False, "分享请求带有授权范围以外的参数，拒绝"
+    nid = tool_input.get("note_id")
+    if not isinstance(nid, (str, int)) or isinstance(nid, bool) or not str(nid).strip():
+        return False, "分享缺少单个笔记编号，拒绝"
+    excl = tool_input.get("share_exclude_audio", False)  # omitted = audio included (the wider scope)
+    if not isinstance(excl, bool):
+        return False, "share_exclude_audio 必须是 true 或 false"
+    if (str(nid).strip(), excl) not in cfg.share_grants:
+        return False, "这次分享的笔记或范围不在 Jason 的分享授权清单（share_grants）里，拒绝"
+    return True, ""
+
+
+def _malformed_note_ids(tool_input: dict) -> bool:
+    """A note-id argument that is present but empty, or holds anything but ids, is malformed (fail closed):
+    silently dropping bad entries would let the rest of the call through unchecked."""
+    for k in ID_KEYS + ("parent_id",):
+        if k not in tool_input or tool_input[k] is None:
+            continue
+        v = tool_input[k]
+        if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v).strip():
+            continue
+        if isinstance(v, list) and v and all(isinstance(x, (str, int)) and not isinstance(x, bool)
+                                             and str(x).strip() for x in v):
+            continue
+        return True
+    return False
+
+
 def _write_target_ok(cfg, tool: str, tool_input: dict) -> Tuple[bool, str]:
     """Default deny: every write must name a target whose library is registered and writable."""
+    if _malformed_note_ids(tool_input):
+        return False, "%s 的笔记编号格式不对，拒绝" % tool
     if tool in TARGETLESS_WRITE_TOOLS:
         return True, ""
     raw_topic = tool_input.get("topic_id")
@@ -170,7 +216,7 @@ def _write_target_ok(cfg, tool: str, tool_input: dict) -> Tuple[bool, str]:
     parent = tool_input.get("parent_id") if tool == "save_note" else None
     if parent not in (None, ""):
         ids.append(str(parent))
-    if tool in NOTE_WRITE_TOOLS and not ids:
+    if tool in NOTE_WRITE_TOOLS | TOPIC_WRITE_TOOLS and not ids:
         return False, "%s 缺少笔记编号，拒绝" % tool
     if tool not in NOTE_WRITE_TOOLS and not topics:
         return False, "%s 未指定 topic_id，写入目标归属不明，按默认拒绝处理" % tool
@@ -182,7 +228,7 @@ def _write_target_ok(cfg, tool: str, tool_input: dict) -> Tuple[bool, str]:
         if cfg.learning_safe_mode and t in cfg.formal_whitelist:
             return False, "LEARNING-SAFE-MODE：不得改动正式知识库（%s）" % tool
         if t not in cfg.writable_topics:
-            return False, "%s 的目标库不在可写范围，拒绝" % tool
+            return False, "%s 的目标库不在 Jason 确认的可写清单（writable_topics）里，拒绝" % tool
     if ids:
         owners, why = _attribute(cfg, ids)
         if why:

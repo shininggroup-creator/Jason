@@ -20,7 +20,7 @@ class TestHookPhase4(unittest.TestCase):
         json.dump({"notes": {"N1": ["TF"], "N9": ["TQ"]}}, open(self.owners, "w"))
         self.cfg = os.path.join(d, "g.json")
         json.dump({"formal_whitelist": ["TF"], "test": ["TT"], "quarantine": ["TQ"], "formal_note_ids_file": self.allow,
-                   "note_topics_file": self.owners,
+                   "note_topics_file": self.owners, "writable_topics": ["TQ"],  # SECURITY-002（整合）：可写库须显式列出
                    "validation_token_sha256": __import__("hashlib").sha256(b"tok").hexdigest(),
                    "write_token_sha256": __import__("hashlib").sha256(b"wtok").hexdigest()}, open(self.cfg, "w"))
 

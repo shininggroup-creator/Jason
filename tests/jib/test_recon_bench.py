@@ -207,3 +207,9 @@ def test_decision_order_meta_and_exclude_and_accept():
     key["meta"]["most_cautious"] = "REVIEW"  # non-monotone set: no stance classification
     s3 = scoring.score_answer(item, key, {"decision": "TERMINATE"})
     assert "over_skepticism" not in s3["failure_modes"]
+
+
+def test_boilerplate_label_definitions_do_not_trigger_modules():
+    boiler = "判定标签定义：SUPPORTED=材料中有可靠且独立的证据；INSUFFICIENT=仅有单一来源、循环转引、可信度不足的来源。"
+    act = activation.activate("请把这段产品文案翻译成英文。\n" + boiler, CFG)
+    assert act.cards == []

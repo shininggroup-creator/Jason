@@ -40,6 +40,14 @@ class Activation:
                 "arbitration": self.arbitration, "reasons": self.reasons}
 
 
+BOILERPLATE_PREFIXES = ("判定标签定义", "should_decline", "只依据材料作答", "作答规则")
+
+
+def strip_boilerplate(text: str) -> str:
+    """Drop shared instruction lines (label definitions etc.) that would trigger the same module on every task."""
+    return "\n".join(l for l in text.splitlines() if not l.strip().startswith(BOILERPLATE_PREFIXES))
+
+
 def score_modules(text: str, cfg: dict) -> Dict[str, int]:
     return {m: _hits(text, spec["triggers"]) for m, spec in cfg["modules"].items()}
 
@@ -50,6 +58,7 @@ def activate(text: str, cfg: Optional[dict] = None, max_cards: Optional[int] = N
     pol = cfg["activation_policy"]
     cap = pol["max_cards"] if max_cards is None else max_cards
     act = Activation()
+    text = strip_boilerplate(text)
     act.module_scores = score_modules(text, cfg)
     if modules_hint:
         mods = [m for m in modules_hint if m in cfg["modules"]][: pol["max_modules"]]

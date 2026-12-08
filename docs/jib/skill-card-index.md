@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 499 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 514 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -513,3 +513,18 @@
 | SK-497 | Patrick Boyle·方法论综合 ｜ Patrick Boyle Methodology Synthesis: Reading Markets and Corporate Finance Skeptically | P2-Blogger（B级） |
 | SK-498 | Asianometry·方法论综合 ｜ Asianometry Methodology Synthesis: Semiconductor and Asian Industry History as Supply-Chain Case Law | P2-Blogger（B级） |
 | SK-499 | The Modern MBA·方法论综合 ｜ The Modern MBA Methodology Synthesis: Finding Where a Business Really Makes Money | P2-Blogger（B级） |
+| SK-500 | 市场操纵三型识别：洗售、幌骗/分层与抢跑 ｜ Market Manipulation Patterns: Wash Trading, Spoofing/Layering & Front Running | P1-Batch-17（B级） |
+| SK-501 | 拆分交易与钱骡识别：门槛规避与转账中间人 ｜ Structuring (Smurfing) & Money Mule Detection | P1-Batch-17（B级） |
+| SK-502 | 资产真实性核查：Sino-Forest 型"纸面资产"欺诈 ｜ Asset Existence Verification: The Sino-Forest Case | P1-Batch-17（B级） |
+| SK-503 | 关联方虚构交易与隐性债务：Steinhoff 与 Carillion ｜ Disguised Related-Party Deals & Hidden Debt: Steinhoff and Carillion | P1-Batch-17（B级） |
+| SK-504 | 离岸银行型庞氏骗局识别：Allen Stanford 案 ｜ Offshore-Bank Ponzi Detection: The Allen Stanford Case | P1-Batch-17（B级） |
+| SK-505 | 官方公告与游说披露：政府公报、LDA 与 FARA 记录调查 ｜ Official Notices & Lobbying Disclosures: Gazettes, LDA and FARA | P1-Batch-17（B级） |
+| SK-506 | 英国三次信用危机比较：1772、1847、1973–75 ｜ UK Credit Crises Compared: 1772, 1847 and the Secondary Banking Crisis 1973–75 | P1-Batch-17（B级） |
+| SK-507 | 域名隐私遮蔽下的归属调查：WHOIS 隐私服务、ccTLD 规则与所有权风险 ｜ Attribution Behind Domain Privacy: WHOIS Proxy Services, ccTLD Rules & Ownership Risk | P1-Batch-17（B级） |
+| SK-508 | Windows 执行痕迹识别：Prefetch 与注册表 hive（取证与防御视角） ｜ Windows Execution Artifacts: Prefetch & Registry Hives (Forensic/Defensive Use) | P1-Batch-17（B级） |
+| SK-509 | Syslog 集中日志与日志可信度：格式、严重级别与完整性风险 ｜ Syslog Centralized Logging & Log Trustworthiness | P1-Batch-17（A级） |
+| SK-510 | 互联网互联结构：IXP、对等与转接的商业逻辑 ｜ Internet Interconnection: IXPs, Peering vs Transit Economics | P1-Batch-17（B级） |
+| SK-511 | 自我中心类偏差：朴素实在论、虚假共识、聚光灯效应与虚幻优越感 ｜ Egocentric Biases: Naive Realism, False Consensus, Spotlight Effect & Illusory Superiority | P1-Batch-17（B级） |
+| SK-512 | 巴纳姆效应与蔡格尼克效应：模糊反馈的"准确感"与未完成任务记忆的可靠性 ｜ Barnum (Forer) Effect & Zeigarnik Effect | P1-Batch-17（B级） |
+| SK-513 | 转移与淹没类谬误：红鲱鱼、你也一样、诉诸后果、吉什式轰炸与关联谬误 ｜ Diversion & Flooding Fallacies: Red Herring, Tu Quoque, Appeal to Consequences, Gish Gallop, Association Fallacy | P1-Batch-17（B级） |
+| SK-514 | 欺骗与战略突袭识别：马格鲁德原则、琼斯困境、"天降横财"与 Agranat"概念" ｜ Detecting Deception & Strategic Surprise: Magruder's Principle, Jones' Dilemma, Windfalls and the Agranat "Concept" | P1-Batch-17（B级） |

@@ -18,6 +18,10 @@ Issues:
   J07 conclusion confidence >= moderate while ACH flags a weak linchpin, or the conclusion's hypothesis
       is not the ACH leader and no reason is given
   J08 nothing listed that would change the judgment
+  J09 scope creep: a check that belongs to a LATER decision (scope "后续", or text naming a later/bigger
+      order) shows up among the signals that would stop or change THIS decision. Found in the round 6-8
+      test: the bottom line said "the test report only matters for the big order", yet the stop list said
+      "no test report -> pause the sample order", turning a deferred check into a precondition.
 Bare Chinese "可能" is NOT treated as a band word: in everyday Chinese it usually means "possible",
 so mapping it to ICD 203's "likely (55-80%)" would raise false alarms.
 """
@@ -29,7 +33,7 @@ import sys
 from typing import List, Optional, Tuple
 
 from tools.jib.recon import ach
-from tools.jib.core.dedup import normalize_text
+from tools.jib.core.dedup import ngrams, normalize_text
 
 # ICD 203 (2015) seven bands; Chinese row as in the directive text note in the knowledge base.
 BANDS: List[Tuple[str, float, float, List[str]]] = [
@@ -41,6 +45,7 @@ BANDS: List[Tuple[str, float, float, List[str]]] = [
     ("很可能", 0.80, 0.95, ["很可能", "极有可能", "very likely", "highly probable"]),
     ("几乎确定", 0.95, 0.99, ["几乎确定", "基本确定", "almost certain", "almost certainly", "nearly certain"]),
 ]
+LATER = re.compile(r"后续|以后|将来|下一步|大单|大货|明年|正式订单|later|future|full order", re.I)
 CONF_WORDS = re.compile(r"(高|中等?|低)(信心|置信度?)|(high|moderate|low) confidence", re.I)
 CONF_RANK = {"high": 3, "高": 3, "moderate": 2, "medium": 2, "中": 2, "low": 1, "低": 1}
 
@@ -137,6 +142,19 @@ def check(case: dict) -> List[dict]:
             h = c.get("hypothesis")
             if h and res["leader"] and h != res["leader"] and not c.get("why_not_leader"):
                 add("J07", c.get("id", "?"), f"结论采用 {h}，但竞争性假设分析中领先的是 {res['leader']}", "说明理由（why_not_leader），或改用领先假设")
+    later = [r for k in ("risks", "assumptions", "opportunities") for r in (j.get(k) or [])
+             if r.get("scope") == "后续" or (r.get("scope") != "本次" and LATER.search(str(r.get("text", ""))))]
+    for i, sig in enumerate(j.get("changes_if") or [], 1):
+        st = sig.get("signal", "") if isinstance(sig, dict) else str(sig)
+        if isinstance(sig, dict) and sig.get("scope") == "后续":
+            continue
+        g = ngrams(normalize_text(st), 2)
+        for r in later:
+            shared = g & ngrams(normalize_text(f"{r.get('text', '')} {r.get('indicator', '')}"), 2)
+            if len(shared) >= 3:
+                add("J09", f"改判信号{i}", f"“{st[:20]}”属于后续决策（“{str(r.get('text', ''))[:16]}”）的核查，却列为本次决策的改判信号",
+                    "后续决策的核查单独列出、写明属于哪个决策；不要把它变成本次决策的前提")
+                break
     if not (j.get("changes_if") or case.get("gaps")):
         add("J08", "changes_if", "没有写出什么情况会改变判断", "列出会推翻或修正判断的信号")
     return out

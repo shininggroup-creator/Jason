@@ -69,3 +69,16 @@ class TACH(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TScope(unittest.TestCase):
+    def test_later_check_in_stop_list(self):
+        c = _case()
+        c["judgment"]["risks"].append({"text": "拿不出 RCM 测试报告，大单无法销售", "likelihood": "约 30%", "impact": "高", "indicator": "索要测试报告"})
+        c["judgment"]["changes_if"] = ["拿不出电气安全测试报告"]
+        self.assertIn("J09", codes(c))
+        c["judgment"]["changes_if"] = [{"signal": "拿不出电气安全测试报告", "scope": "后续"}, "收款账户改为个人"]
+        self.assertNotIn("J09", codes(c))
+
+    def test_no_false_alarm(self):
+        self.assertNotIn("J09", codes(_case()))

@@ -14,7 +14,7 @@ import json
 import sys
 
 from tools.jib.zh_cli import zh_json
-from tools.jib.recon import contradictions, report, requirements, review, source_map
+from tools.jib.recon import ach, contradictions, report, requirements, review, source_map
 
 
 def _load(p):
@@ -62,6 +62,8 @@ def main(argv=None) -> int:
     q.add_argument("--out", help="输出路径")
     m = sub.add_parser("sources", help="来源地图：为每个子问题推荐渠道并检查")
     m.add_argument("case", help="案件文件（JSON）")
+    h = sub.add_parser("ach", help="竞争性假设分析：矩阵、不符得分、关键证据、是否可停止")
+    h.add_argument("case", help="案件文件（JSON）")
     a = ap.parse_args(argv)
     case = _load(a.case)
     if a.cmd == "check":
@@ -73,6 +75,10 @@ def main(argv=None) -> int:
         else:
             sys.stdout.write(_check_text(res))
         return 1 if res["corrections"] else 0
+    if a.cmd == "ach":
+        res = ach.analyse(case)
+        sys.stdout.write(ach.render(res))
+        return 1 if any(f["code"] in ("A01", "A02", "A03") for f in res["flags"]) else 0
     if a.cmd == "sources":
         req = case.get("requirement", case)
         sys.stdout.write(source_map.render(req))

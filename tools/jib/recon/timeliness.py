@@ -1,5 +1,6 @@
 """Information age check. Each evidence item gets an age (days) relative to case.as_of and is
-flagged stale when older than the max age for its volatility class. Dates come from the
+flagged stale when older than the max age for its volatility class (or its own ``max_age_days``, which a
+project sets for short-lived items such as listings or quotes). Dates come from the
 evidence, else from its source's published date, else are extracted from the claim text."""
 from __future__ import annotations
 
@@ -49,7 +50,8 @@ def check(case: dict, max_age: dict = None) -> List[dict]:
             rec["age_days"] = age
             if age < 0:
                 rec["status"] = "日期晚于基准日"
-            elif age > max_age.get(vol, MAX_AGE[DEFAULT_VOL]):
+            elif age > (e.get("max_age_days") if isinstance(e.get("max_age_days"), (int, float))
+                        and not isinstance(e.get("max_age_days"), bool) else max_age.get(vol, MAX_AGE[DEFAULT_VOL])):
                 rec["status"] = "过期"
             else:
                 rec["status"] = "有效"

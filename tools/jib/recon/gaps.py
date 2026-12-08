@@ -37,14 +37,16 @@ def _req_text(req: dict) -> str:
     return " ".join(parts)
 
 
-def coverage(req: dict, domain: str) -> List[dict]:
+def coverage(req: dict, domain: str, path: str = CHECKLISTS) -> List[dict]:
     text = _req_text(req)
     return [{"code": "G4", "target": it["id"], "detail": it["risk"],
              "fix": "补进某个子问题的指标，或在 out_of_scope 写明为什么不适用"}
-            for it in domain_items(domain) if not re.search(it["kw"], text, re.I)]
+            for it in domain_items(domain, path) if not re.search(it["kw"], text, re.I)]
 
 
-def check(case: dict, domain: str = None) -> List[dict]:
+def check(case: dict, domain: str = None, checklist_path: str = None) -> List[dict]:
+    """``checklist_path``: a checklist file owned by a specialist project (same format as
+    config/recon_domain_checklists.json), so sector knowledge stays in that project, not in the recon brain."""
     req = case.get("requirement") or {}
     ev = case.get("evidence", [])
     out: List[dict] = []
@@ -72,7 +74,7 @@ def check(case: dict, domain: str = None) -> List[dict]:
             out.append({"code": "G5", "target": e.get("id"), "detail": e.get("claim", "")[:40],
                         "fix": "写明查了哪个渠道、该渠道的覆盖局限；查不到不等于不存在"})
     if domain:
-        out += coverage(req, domain)
+        out += coverage(req, domain, checklist_path or CHECKLISTS)
     return out
 
 

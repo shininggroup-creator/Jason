@@ -10,14 +10,19 @@ Formal mode (default):
   * every returned item is checked: note_id present, ``topics`` a non-empty list of strings,
     contains a requested topic, contains NO quarantine/test topic and no unknown topic.
     Anything that fails goes to ``rejected`` with a reason and never into ``accepted``;
-  * review status comes from a TRUSTED registry (never from the item itself, never from a card's own
-    "审核" line, never via the item's title); a recorded version must match the item's version. Below
-    ``review_floor`` (unknown is always below) -> reject (default) or flag; withdrawn is
+  * review status comes ONLY from Jason's review ledger named in the config (``review_ledger`` pinned by
+    ``review_ledger_sha256``, with ``valid_until``), re-loaded and re-hashed on every call including cache
+    hits; a Registry handed to the gateway, the item itself, a card's own "审核" line or the item's title never
+    count. Unconfigured / unpinned / changed / corrupt / expired ledger -> every item rejected;
+  * hard rules the config cannot relax (SECURITY-002): floor at least second_reviewed, below-floor items
+    rejected (never flagged), the ledger must record a version equal to the item's, withdrawn and unrecorded
     always rejected.
 
 Validation mode: only with a valid token (sha256 compared with ``validation_token_sha256``)
 or ``authorized=True`` when the config sets ``allow_authorized_flag``. Allows whitelist +
-quarantine + test topics; still denies account-level tools and unknown topics.
+quarantine + test topics; still denies account-level tools and unknown topics. Runs in its own gateway
+instance (an instance never switches mode), with its own audit file; uses the handed-in Registry (simulation)
+and marks every item ``_validation_only``.
 
 Every call (allowed or denied, both modes) is appended to the audit log as JSONL holding
 only hashed ids, mode, outcome and reasons - never query text or note content.
@@ -40,6 +45,7 @@ from .config import (ACCOUNT_LEVEL_TOOLS, REVIEW_LEVELS, ConfigError, GatewayCon
                      id_hash, iter_unique, normalize_review, sha256_file, token_matches)
 
 FORMAL = "formal"
+FORMAL_MIN_REVIEW = "second_reviewed"  # hard floor in formal mode; the config can only raise it
 VALIDATION = "validation"
 MODES = (FORMAL, VALIDATION)
 
@@ -55,6 +61,28 @@ class GatewayDenied(PermissionError):
 # ---------------------------------------------------------------------------
 
 
+class LedgerError(ConfigError):
+    """The trusted review ledger cannot be used. ``code`` becomes the rejection reason in formal mode."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _parse_valid_until(v) -> Optional[_dt.datetime]:
+    if not isinstance(v, str) or not v.strip():
+        return None
+    v = v.strip()
+    try:
+        if len(v) == 10:  # a bare date is valid through the end of that day (UTC)
+            d = _dt.date.fromisoformat(v)
+            return _dt.datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=_dt.timezone.utc)
+        t = _dt.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=_dt.timezone.utc)
+
+
 class Registry:
     """Maps note_id and/or skill_id -> review status text (normalised on lookup).
 
@@ -65,6 +93,9 @@ class Registry:
     ``review_ledger_changed``).
       * ``Registry(...)`` built in code is UNTRUSTED (no hash, cannot admit anything in formal mode);
       * ``Registry.from_index`` copies the card's own self-declared status -> UNTRUSTED.
+    SECURITY-002 (merged): formal mode does not even use a Registry handed to the gateway. It re-loads the
+    ledger named in the config on EVERY call (cache hits included), so revocation, tampering, deletion or
+    expiry (``valid_until``) take effect at once; a handed-in Registry only serves validation (simulation) mode.
     Formal mode looks up by note_id only: a title such as "SK-001 已二审" never lends its status to another note.
     """
 
@@ -80,35 +111,43 @@ class Registry:
         self.ledger_path: Optional[str] = None
 
     @classmethod
-    def from_ledger(cls, path: str, expected_sha256: Optional[str]) -> "Registry":
-        """Load Jason's review ledger ``{"entries": [{"note_id", "status", "version", ...}]}``.
+    def from_ledger(cls, path: Optional[str], expected_sha256: Optional[str],
+                    now: Optional[_dt.datetime] = None) -> "Registry":
+        """Load Jason's review ledger ``{"valid_until": "YYYY-MM-DD", "entries": [{"note_id", "status", "version"}]}``.
         The bytes are read ONCE, hashed and parsed from the same buffer (no check-then-reopen race).
-        Any hash mismatch, unreadable file, malformed entry or conflicting duplicate raises ConfigError."""
+        Unconfigured / unpinned / missing / tampered / malformed / conflicting / expired -> LedgerError."""
+        if not path:
+            raise LedgerError("review_record_untrusted", "未配置可信审核台账（review_ledger），不予信任")
         if not expected_sha256 or len(str(expected_sha256)) != 64:
-            raise ConfigError("审核台账未固定哈希（review_ledger_sha256），不予信任")
+            raise LedgerError("review_record_untrusted", "审核台账未固定哈希（review_ledger_sha256），不予信任")
         try:
             with open(path, "rb") as fh:
                 blob = fh.read()
         except OSError:
-            raise ConfigError("找不到审核台账")
+            raise LedgerError("review_ledger_changed", "找不到审核台账")
         actual = hashlib.sha256(blob).hexdigest()
         if not hmac.compare_digest(actual, str(expected_sha256).lower()):
-            raise ConfigError("审核台账内容与固定哈希不符（可能被改动），不予信任")
+            raise LedgerError("review_ledger_changed", "审核台账内容与固定哈希不符（可能被改动），不予信任")
         try:
             data = json.loads(blob.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
-            raise ConfigError("审核台账无法解析")
+            raise LedgerError("review_ledger_corrupt", "审核台账无法解析")
         entries = data.get("entries") if isinstance(data, dict) else None
         if not isinstance(entries, list):
-            raise ConfigError("审核台账缺少 entries 列表")
+            raise LedgerError("review_ledger_corrupt", "审核台账缺少 entries 列表")
+        until = _parse_valid_until(data.get("valid_until"))
+        if until is None:
+            raise LedgerError("review_ledger_expired", "审核台账没有有效期（valid_until）或有效期无法解析，按过期处理")
+        if (now or _dt.datetime.now(_dt.timezone.utc)) > until:
+            raise LedgerError("review_ledger_expired", "审核台账已过期，须 Jason 重新审核")
         by_note, versions = {}, {}
         for e in entries:
             if not isinstance(e, dict) or e.get("note_id") in (None, "") or not isinstance(e.get("status"), str):
-                raise ConfigError("审核台账有格式错误的条目，整份不予信任")
+                raise LedgerError("review_ledger_corrupt", "审核台账有格式错误的条目，整份不予信任")
             nid = str(e["note_id"])
             ver = e.get("version")
             if nid in by_note and (by_note[nid] != e["status"] or versions.get(nid) != (str(ver) if ver not in (None, "") else None)):
-                raise ConfigError("审核台账中同一笔记有互相矛盾的记录，整份不予信任")
+                raise LedgerError("review_ledger_corrupt", "审核台账中同一笔记有互相矛盾的记录，整份不予信任")
             by_note[nid] = e["status"]
             if ver not in (None, ""):
                 versions[nid] = str(ver)
@@ -242,7 +281,8 @@ class RetrievalGateway:
 
     @classmethod
     def formal_from_config(cls, config: GatewayConfig, backend, **kw) -> "RetrievalGateway":
-        """Production entry point: formal gateway whose review registry is the hash-pinned ledger."""
+        """Production entry point: formal gateway. Fails fast if the pinned ledger is unusable now; every later
+        call re-loads the ledger from the config anyway (the registry passed here is not what decides)."""
         if not config.review_ledger:
             raise ConfigError("正式网关必须配置可信审核台账（review_ledger）")
         reg = Registry.from_ledger(config.review_ledger, config.review_ledger_sha256)
@@ -378,15 +418,29 @@ class RetrievalGateway:
             return "source_mismatch"
         return None
 
+    def _formal_registry(self):
+        """Re-load and re-verify the pinned ledger on EVERY formal call (also on cache hits): revocation,
+        tampering, deletion or expiry takes effect at once even in a long-running gateway.
+        Returns (registry, None) or (None, rejection_code)."""
+        try:
+            return Registry.from_ledger(self._cfg.review_ledger, self._cfg.review_ledger_sha256), None
+        except LedgerError as e:
+            return None, e.code
+        except (ConfigError, ValueError, OSError):
+            return None, "review_ledger_corrupt"
+
     def _filter(self, raw: Iterable[Any], mode: str, topics: List[str],
                 expect_note_id: Optional[str] = None) -> GatewayResult:
         res = GatewayResult(mode, topics)
-        floor = REVIEW_LEVELS[self._cfg.review_floor]
-        seen = set()
-        trust_reason = None
         if mode == FORMAL:
-            verify = getattr(self._registry, "verify", None)
-            trust_reason = verify(self._cfg.review_ledger_sha256) if callable(verify) else "review_record_untrusted"
+            # Formal mode never uses a handed-in Registry and never relaxes the floor, the reject policy or the
+            # version check, whatever the config says (SECURITY-002).
+            registry, trust_reason = self._formal_registry()
+            floor = max(REVIEW_LEVELS[self._cfg.review_floor], REVIEW_LEVELS[FORMAL_MIN_REVIEW])
+        else:
+            registry, trust_reason = self._registry, None
+            floor = REVIEW_LEVELS[self._cfg.review_floor]
+        seen = set()
         for item in raw:
             reason = self._check_item(item, mode, topics, expect_note_id)
             nh = self.audit.h(item.get("note_id")) if isinstance(item, dict) else self.audit.h(None)
@@ -398,33 +452,34 @@ class RetrievalGateway:
                 continue
             seen.add(nid)
             out = copy.deepcopy(item)
-            status = self._registry.status(item, by_title=(mode != FORMAL))
+            if mode != FORMAL:
+                # validation (simulation) mode: marked, never to be used as formal knowledge
+                out["_review_status"] = registry.status(item, by_title=True)
+                out["_validation_only"] = True
+                res.accepted.append(out)
+                continue
+            if trust_reason:
+                res.rejected.append({"note_hash": nh, "reason": trust_reason})
+                continue
+            status = registry.status(item, by_title=False)
             out["_review_status"] = status
-            if mode == FORMAL:
-                if trust_reason:
-                    res.rejected.append({"note_hash": nh, "reason": trust_reason})
-                    continue
-                want = self._registry.version(nid) if hasattr(self._registry, "version") else None
-                have = item.get("version")
-                if want is not None and (have is None or str(have) != want):
-                    res.rejected.append({"note_hash": nh, "reason": "version_mismatch"})
-                    continue
-                if want is None and self._cfg.require_version_match:
-                    res.rejected.append({"note_hash": nh, "reason": "version_unrecorded"})
-                    continue
-                if status == "withdrawn":
-                    res.rejected.append({"note_hash": nh, "reason": "review_withdrawn"})
-                    continue
-                if status == "unknown":
-                    # not in the trusted ledger: never admitted in formal mode, whatever below_floor_policy says
-                    res.rejected.append({"note_hash": nh, "reason": "review_unrecorded"})
-                    continue
-                if REVIEW_LEVELS[status] < floor:
-                    if self._cfg.below_floor_policy == "reject":
-                        res.rejected.append({"note_hash": nh, "reason": "review_below_floor:%s" % status})
-                        continue
-                    out["_flags"] = ["review_below_floor:%s" % status]
-                    res.flagged.append({"note_hash": nh, "reason": "review_below_floor:%s" % status})
+            if status == "withdrawn":
+                res.rejected.append({"note_hash": nh, "reason": "review_withdrawn"})
+                continue
+            if status == "unknown":
+                res.rejected.append({"note_hash": nh, "reason": "review_unrecorded"})
+                continue
+            if REVIEW_LEVELS[status] < floor:
+                res.rejected.append({"note_hash": nh, "reason": "review_below_floor:%s" % status})
+                continue
+            want = registry.version(nid)
+            have = item.get("version")
+            if want is None:
+                res.rejected.append({"note_hash": nh, "reason": "version_unrecorded"})
+                continue
+            if have is None or str(have) != want:
+                res.rejected.append({"note_hash": nh, "reason": "version_mismatch"})
+                continue
             res.accepted.append(out)
         return res
 

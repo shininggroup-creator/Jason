@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 444 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 464 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -298,6 +298,26 @@
 | SK-282 | AI 降低交易成本的机制与边界 ｜ How AI Lowers Transaction Costs and Where It Stops | P2-Batch-05（B级） |
 | SK-283 | 交易环节重组分析五步法 ｜ Transaction Process Restructuring Analysis | P2-Batch-05（B级） |
 | SK-284 | 升级补充卡：搜索成本下降对中介收入的冲击测算 ｜ Supplement: Quantifying Search-Cost Shocks to Intermediary Revenue | P2-Batch-05（B级） |
+| SK-285 | 市场结构四分法判别（加成+集中度+进入条件） ｜ Diagnosing Market Structure: Competition, Monopolistic Competition, Oligopoly, Monopoly | P2-Batch-14（B级） |
+| SK-286 | 市场集中度 CRn 与 HHI 计算及美国合并审查阈值 ｜ Concentration Ratios, HHI and the 2023 US Merger Guidelines Thresholds | P2-Batch-14（A级） |
+| SK-287 | 澳大利亚 ACCC 合并评估指南与强制申报制度 ｜ ACCC Merger Assessment Guidelines (2025) under Australia's Mandatory Regime | P2-Batch-14（A级） |
+| SK-288 | 进入壁垒的定义之争（Bain vs Stigler）与退出壁垒 ｜ Barriers to Entry: Bain vs Stigler Definitions, and Exit Barriers | P2-Batch-14（B级） |
+| SK-289 | 转换成本与锁定：先让利后收割 ｜ Switching Costs and Lock-in (Klemperer): Bargain-then-Ripoff | P2-Batch-14（A级） |
+| SK-290 | 规模、学习与数据壁垒的检验方法（含数据网络效应争议） ｜ Testing Scale, Learning and Data Barriers (Data Network Effects Debate) | P2-Batch-14（B级） |
+| SK-291 | 波特五力及其实证批评：行业到底解释多少利润 ｜ Porter's Five Forces and Its Empirical Critiques (Schmalensee, Rumelt, McGahan-Porter) | P2-Batch-14（A级） |
+| SK-292 | 资源基础观（VRIN）：企业级超额利润的来源检验 ｜ Resource-Based View (Barney 1991): VRIN Test for Sustained Advantage | P2-Batch-14（B级） |
+| SK-293 | 纵向一体化：双重加价、封锁与反垄断边界 ｜ Vertical Integration: Double Marginalization, Foreclosure and Antitrust Limits | P2-Batch-14（A级） |
+| SK-294 | 横向合并单边效应：转移率、GUPPI 与 UPP ｜ Horizontal Merger Unilateral Effects: Diversion Ratio, GUPPI and UPP | P2-Batch-14（B级） |
+| SK-295 | 微笑曲线与产业链利润分布实算（智能手机链 10-K/20-F） ｜ Smiling Curve and Value-Chain Margin Mapping with SEC Filings (Smartphone Example) | P2-Batch-14（A级） |
+| SK-296 | 古诺与伯特兰：竞争方式决定寡头利润 ｜ Cournot vs Bertrand: How the Mode of Competition Sets Oligopoly Profits | P2-Batch-14（A级） |
+| SK-297 | 囚徒困境、默契合谋信号与价格战应对 ｜ Prisoner's Dilemma, Tacit Collusion Signals and Price-War Response | P2-Batch-14（A级） |
+| SK-298 | 产业生命周期与洗牌（Klepper / Agarwal-Gort 实证） ｜ Industry Life Cycle and Shakeouts (Klepper 1996; Agarwal & Gort 1996) | P2-Batch-14（A级） |
+| SK-299 | 颠覆式创新及其批评与后续实证 ｜ Disruptive Innovation (Christensen) and Its Critiques (Lepore 2014, Igami 2017) | P2-Batch-14（B级） |
+| SK-300 | 监管如何塑造市场结构：牌照、自然垄断与激励监管（Tirole） ｜ Regulation and Market Structure: Licensing, Natural Monopoly and Incentive Regulation (Tirole) | P2-Batch-14（A级） |
+| SK-301 | 利润池分析（Gadiesh & Gilbert 1998） ｜ Profit Pool Mapping (Gadiesh & Gilbert, HBR 1998) | P2-Batch-14（B级） |
+| SK-302 | 加成率测量与市场力量上升（De Loecker-Eeckhout-Unger） ｜ Measuring Markups and the Rise of Market Power (De Loecker, Eeckhout & Unger) | P2-Batch-14（A级） |
+| SK-303 | 双边平台定价与赢者通吃（Rochet-Tirole） ｜ Two-Sided Platform Pricing and Winner-Take-All (Rochet-Tirole) | P2-Batch-14（A级） |
+| SK-304 | "利润在哪里"综合诊断：从结构到利润池的八步法 ｜ Where Is the Profit? An Integrated IO Diagnostic from Structure to Profit Pool | P2-Batch-14（B级） |
 | SK-305 | 双边/多边市场判别：价格结构非中性 ｜ Two-Sided Market Test: Non-Neutral Price Structure | P2-Batch-10（A级） |
 | SK-306 | 双边平台最优定价：Rochet-Tirole 公式 ｜ Optimal Two-Sided Pricing: Rochet-Tirole Formula | P2-Batch-10（A级） |
 | SK-307 | 直接与间接网络效应：同边/跨边、正/负 ｜ Direct vs Indirect Network Effects (Same-side / Cross-side) | P2-Batch-10（B级） |

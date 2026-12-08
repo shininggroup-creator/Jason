@@ -23,6 +23,17 @@ def transfer_duty(price: float) -> float:
     return round(110_000 + (p - 2_000_000) * 0.065, 2)
 
 
+def transfer_duty_fhb(price: float) -> float:
+    """首次置业自住：现行 SRO 规则 ≤$600k 免税；$600k–$750k 按比例减免；>$750k 按一般税率。
+    新州政府承诺把免税门槛逐年提高到 $1m（2027-07 起 $700k，每年 +$100k），尚未立法，此处不计入。"""
+    p = float(price)
+    if p <= 600_000:
+        return 0.0
+    if p <= 750_000:
+        return round(transfer_duty(p) * (p - 600_000) / 150_000, 2)
+    return transfer_duty(p)
+
+
 FOREIGN_PURCHASER_ADDITIONAL_DUTY = 0.08  # 外国买家附加税 8%（SRO）
 
 

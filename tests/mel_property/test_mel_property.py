@@ -11,6 +11,11 @@ class TestCosts(unittest.TestCase):
         self.assertEqual(costs.transfer_duty(1_000_000), 55_000.0)
         self.assertEqual(costs.transfer_duty(2_500_000), 142_500.0)
 
+    def test_fhb_duty(self):
+        self.assertEqual(costs.transfer_duty_fhb(590_000), 0)
+        self.assertLess(costs.transfer_duty_fhb(700_000), costs.transfer_duty(700_000))
+        self.assertEqual(costs.transfer_duty_fhb(1_000_000), costs.transfer_duty(1_000_000))
+
     def test_all_in_budget_inverts(self):
         b = 1_000_000
         p = costs.max_price_for_all_in(b)

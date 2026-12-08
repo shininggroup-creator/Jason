@@ -156,5 +156,24 @@ class TestMetrics(unittest.TestCase):
         self.assertIn("C−A", c)
 
 
+class TestLocalSearch(unittest.TestCase):
+    def test_scope_and_rank(self):
+        import json as _j
+        from tools.jib.bench002 import local_search as ls
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "n.jsonl")
+            rows = [{"topic_id": "T1", "title": "贝叶斯更新", "content": "先验 似然 后验 base rate"},
+                    {"topic_id": "T1", "title": "价格弹性", "content": "需求 价格 弹性"},
+                    {"topic_id": "SECRET", "title": "贝叶斯 测试题", "content": "贝叶斯 后验 答案"}]
+            with open(p, "w", encoding="utf-8") as f:
+                for r in rows:
+                    f.write(_j.dumps(r, ensure_ascii=False) + "\n")
+            idx = ls.Index(ls.load(p, "T1"))
+            self.assertEqual(len(idx.docs), 2)
+            top = idx.search("贝叶斯 后验", 5)
+            self.assertEqual(idx.docs[top[0][1]][0], "贝叶斯更新")
+            self.assertFalse(any("测试题" in t for t, _ in idx.docs))
+
+
 if __name__ == "__main__":
     unittest.main()

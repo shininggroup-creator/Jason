@@ -114,3 +114,22 @@ class TestDailyIntegration(unittest.TestCase):
             md = report.daily(c, cfg, "2026-12-08")
             self.assertIn("今日六问", md)
             self.assertIn("## 四、", md)
+
+
+class TestLoanView(unittest.TestCase):
+    def test_loan_80(self):
+        o = V.loan_view(1_000_000, 1_060_000, 10_000, 1_500_000, 0.8, 7.0, 600)
+        self.assertEqual(o["loan"], 800_000)
+        self.assertEqual(o["cash_in"], 260_000)
+        self.assertTrue(5_000 < o["monthly_pi"] < 5_500)  # 80 万 30 年 7% 约 $5,322
+        self.assertGreater(o["monthly_pi_buffer"], o["monthly_pi"])
+        self.assertIn("无", o["lmi"])
+        self.assertIn("LMI", V.loan_view(1e6, 1.06e6, 1e4, 1.5e6, 0.9)["lmi"])
+
+    def test_analyze_with_finance_and_budget(self):
+        a = V.analyze(lst(lo=1_200_000, hi=1_200_000), dict(SUB, rent=600), finance={"lvr": 0.8, "rate_pct": 7.0}, budget=1_250_000)
+        self.assertFalse(a["fits_all_in"])
+        self.assertIsNotNone(a["loan"])
+        md = V.render([a], 1_250_000, "2026-12-08")
+        self.assertIn("贷款视角", md)
+        self.assertIn("仅纯房价", md)

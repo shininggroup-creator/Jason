@@ -137,6 +137,31 @@ def reward_risk(base10_net_nominal: float, price: float, total_cost: float, maxd
             "ratio": round(base10_net_nominal / downside, 2) if downside > 0 else None}
 
 
+def loan_view(price: float, total_cost: float, annual_hold: float, value10: float, lvr: float = 0.8,
+              rate_pct: float = 7.0, rent_wk: float | None = None, term: int = 30) -> dict:
+    """自住 + 贷款视角（名义值，简化）：首期现金、月供、与租房相比的每年净成本、10 年后权益与现金回报。"""
+    a = ASSUMPTIONS
+    loan = price * lvr
+    cash_in = total_cost - loan
+    r = rate_pct / 100 / 12
+    n = term * 12
+    pmt = loan * r / (1 - (1 + r) ** -n) if r else loan / n
+    bal10 = loan * (1 + r) ** 120 - pmt * ((1 + r) ** 120 - 1) / r if r else loan - pmt * 120
+    rb = (rate_pct + 3) / 100 / 12
+    pmt_buf = loan * rb / (1 - (1 + rb) ** -n)
+    rent = (rent_wk or 0) * 52
+    interest_y1 = loan * rate_pct / 100
+    net_vs_rent = interest_y1 + annual_hold - rent  # 正数 = 比租同区房子每年多花（利息+持有成本−省下的租金）
+    paid10 = cash_in + (pmt * 12 + annual_hold - rent) * 10
+    equity10 = value10 * (1 - a["selling_pct"] / 100) - bal10
+    return {"lvr": lvr, "rate_pct": rate_pct, "loan": round(loan, -3), "cash_in": round(cash_in, -3),
+            "lmi": "无（贷款比例 ≤ 80%）" if lvr <= 0.8 else "需要 LMI，另计",
+            "monthly_pi": round(pmt), "monthly_pi_buffer": round(pmt_buf), "interest_y1": round(interest_y1, -2),
+            "rent_saved": round(rent, -2), "net_cost_vs_rent_y1": round(net_vs_rent, -2),
+            "equity10": round(equity10, -3), "cash_paid10": round(paid10, -3), "gain10": round(equity10 - paid10, -3),
+            "note": "名义值；省下的房租按同区独立屋中位周租不变估算；利率按假设，以银行报价为准"}
+
+
 def classify(sub: dict, ratio: float | None) -> tuple[str, str]:
     """A：优质成熟区中可能被低估；B：增长潜力区中土地性价比高。便宜本身不算机会。"""
     a = ASSUMPTIONS
@@ -180,7 +205,7 @@ def subscores(listing: dict, sub: dict, rng: dict, land: dict, rr: dict | None) 
 
 
 def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None, vetoes: dict | None = None,
-            n_comps: int = 0) -> dict:
+            n_comps: int = 0, finance: dict | None = None, budget: float | None = None) -> dict:
     """单套房屋完整分析。listing 需含 lo/hi/sale_method/land_sqm/land_pct；sub 需含 median 等郊区字段。"""
     price, pnote = purchase_estimate(listing.get("lo"), listing.get("hi"), listing.get("sale_method", ""))
     land_sqm = float(listing["land_sqm"]) if listing.get("land_sqm") else None
@@ -196,6 +221,10 @@ def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None
     st = stress(price, ret["total_cost"])
     rr = reward_risk(ret["scenarios"]["基准"][10]["net_nominal"], price, ret["total_cost"], sub.get("maxdd"))
     s, c, flags = subscores(listing, sub, rng, land, rr)
+    loan = None
+    if finance and finance.get("lvr"):
+        loan = loan_view(price, ret["total_cost"], annual_hold, ret["scenarios"]["基准"][10]["value"], finance["lvr"],
+                         finance.get("rate_pct", 7.0), sub.get("rent"))
     r = sc.score(s, c, vetoes or {}, WEIGHTS_V2)
     cls, cls_why = classify(sub, listing["ratio"])
     nb = None
@@ -208,7 +237,8 @@ def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None
             "neighbour": nb, "reno_cost": ASSUMPTIONS["reno_cost"], "cagr_base": g, "cagr_note": gnote,
             "returns": ret, "stress": st, "reward_risk": rr, "subscores": {k: (round(v, 2) if v is not None else None) for k, v in s.items()},
             "score": r, "mid": round(sum(r["range"]) / 2, 1) if r.get("range") else None, "class": cls, "class_why": cls_why,
-            "flags": flags, "suburb_median": sub["median"], "model_version": MODEL_VERSION}
+            "flags": flags, "suburb_median": sub["median"], "model_version": MODEL_VERSION, "loan": loan,
+            "fits_all_in": None if budget is None else ret["total_cost"] <= budget}
 
 
 def suburb_score(sub: dict, median_pct: float) -> dict:
@@ -243,7 +273,7 @@ def answer_six(analyses: list[dict], budget: float) -> dict:
         "土地价值最好（土地性价比分）": best(lambda a: a["subscores"]["land_value"]),
         "收益/下行风险比最好": best(lambda a: a["reward_risk"]["ratio"]),
         "降价后值得考虑（现价偏贵但质量高）": drop[0] if drop else None,
-    }
+    } | ({"自住 + 贷款 10 年净得最高（基准情景）": best(lambda a: a["loan"]["gain10"])} if any(a.get("loan") for a in pool) else {})
 
 
 def rank(analyses: list[dict]) -> list[dict]:
@@ -282,14 +312,27 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
     L += ["", "> 六问只是模型筛选结果：可比成交不足、Section 32 和规划叠加层都未查，全部处于“待核实”状态，不是购买建议。", ""]
     top = [a for a in rank(analyses) if eligible(a, budget)][:top_n]
     L += [f"### 前 {len(top)} 名候选", "",
-          "| # | 地址 | 类别 | 预计购入价 | 总成本 | 模型合理区间 | 指导价/预期 | 土地 m² | $/m² 土地（郊区参考） | 10 年基准增值 | 10 年扣通胀净收益 | 跌 20% 亏损 | 收益/风险 | 分数区间 |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+          "| # | 地址 | 类别 | 预算口径 | 预计购入价 | 总成本 | 模型合理区间 | 指导价/预期 | 土地 m² | $/m² 土地（郊区参考） | 10 年基准增值 | 10 年扣通胀净收益 | 跌 20% 亏损 | 收益/风险 | 分数区间 |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for i, a in enumerate(top, 1):
         r10 = a["returns"]["scenarios"]["基准"][10]
-        L.append(f"| {i} | {a['address']} | {a['class']} | {_m(a['price_est'])} | {_m(a['returns']['total_cost'])} | "
+        fit = "—" if a.get("fits_all_in") is None else ("两种都符合" if a["fits_all_in"] else "仅纯房价")
+        L.append(f"| {i} | {a['address']} | {a['class']} | {fit} | {_m(a['price_est'])} | {_m(a['returns']['total_cost'])} | "
                  f"{_m(a['fair']['low'])}–{_m(a['fair']['high'])} | {a['ratio']} | {int(a['land_sqm'] or 0)} | "
                  f"${a['land'].get('ppsqm', 0):,}（${a['land'].get('suburb_ppsqm', 0):,}） | {_m(r10['gain'])} | {_m(r10['net_real'])} | "
                  f"{_m(a['stress'][1]['loss_if_sold'])} | {a['reward_risk']['ratio']} | {a['score']['range'][0]}–{a['score']['range'][1]} |")
+    if top and top[0].get("loan"):
+        lv = top[0]["loan"]
+        L += ["", f"### 自住 + {int(lv['lvr'] * 100)}% 贷款视角（利率 {lv['rate_pct']}%，30 年本息）", "",
+              "| # | 地址 | 首期现金（首付+税费） | 月供 | 加 3 个百分点后月供（银行评估） | 第一年利息 | 省下的房租/年 | 比租房每年多花 | 10 年后权益 | 10 年累计投入 | 10 年净得 | 跌 20% 后权益 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for i, a in enumerate(top, 1):
+            o = a["loan"]
+            L.append(f"| {i} | {a['address']} | {_m(o['cash_in'])} | ${o['monthly_pi']:,} | ${o['monthly_pi_buffer']:,} | {_m(o['interest_y1'])} | "
+                     f"{_m(o['rent_saved']) if o['rent_saved'] else '—'} | {_m(o['net_cost_vs_rent_y1'])} | {_m(o['equity10'])} | {_m(o['cash_paid10'])} | "
+                     f"{_m(o['gain10'])} | {_m(a['stress'][1]['equity_at_lvr'])} |")
+        L += ["", f"> {lv['note']}。“10 年净得”按基准情景，等于 10 年后卖房还贷剩下的钱减去 10 年里自己掏的钱（首期现金 + 月供 + 持有成本 − 省下的房租）。"
+              "贷款 80% 时房价跌 20%，首付就全部亏完。"]
     L += ["", "### 每套要点"]
     for i, a in enumerate(top, 1):
         sco = a["subscores"]

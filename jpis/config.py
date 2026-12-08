@@ -23,7 +23,10 @@ class Config:
     private_dir: Path = DEFAULT_PRIVATE_DIR
     budget_price: float | None = None        # 纯房价预算
     budget_all_in: float | None = None       # 含印花税及费用的总预算
-    budget_mode: str | None = None           # "price" | "all_in"；未确认时为 None，报告两种口径都列
+    budget_mode: str | None = None           # "price" | "all_in" | "either"（两种都行，看性价比）；None = 未确认
+    purpose: str | None = None               # "owner"（自住）| "invest"；None = 未确认
+    lvr: float | None = None                 # 贷款比例，如 0.8；None = 未确认
+    rate_pct: float = 7.0                    # 自住浮动利率假设：现金利率约 4.85% + 约 2.15 个百分点，以银行报价为准
     stretch_pct: float = 5.0                 # 略高于预算但可能议价的上浮比例
     stale_days: int = 60                     # 长期未成交阈值
     price_drop_alert_pct: float = 3.0

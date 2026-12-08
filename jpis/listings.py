@@ -148,6 +148,8 @@ def budget_band(lo: float | None, hi: float | None, cfg, mode: str | None = None
     """返回 in / stretch / over / unknown。mode：price（纯房价）或 all_in（含印花税及费用）；
     未指定时用配置的口径，口径未确认则按纯房价。预算未配置时返回 unknown，不做假设。"""
     mode = mode or cfg.budget_mode or "price"
+    if mode == "either":  # 两种口径都可以，看性价比：筛选用较宽的纯房价口径，含税费口径另列
+        mode = "price"
     cap = cfg.budget_price if mode == "price" else None
     if mode == "all_in" and cfg.budget_all_in:
         from tools.mel_property.costs import max_price_for_all_in

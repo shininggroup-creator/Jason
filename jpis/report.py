@@ -60,6 +60,8 @@ def daily(c: sqlite3.Connection, cfg, day: str | None = None) -> str:
         lines.append("> 预算未在私密配置中设置：预算筛选未执行。")
     elif cfg.budget_mode is None:
         lines.append("> 预算口径未确认（纯房价 / 含税费），以纯房价口径筛选，含税费口径另列。")
+    elif cfg.budget_mode == "either":
+        lines.append("> 预算口径：纯房价或含税费都可以，看性价比。按纯房价 125 万筛选，每套另标是否符合含税费口径。")
     lines += ["", "## 一、今日市场及经济", *macro_lines(c), "", "## 二、房源变化"]
     any_ev = False
     for k in ("new", "relisted", "price_drop", "passed_in", "sold", "under_offer", "auction_scheduled", "missing", "withdrawn_or_unknown"):
@@ -98,7 +100,9 @@ def daily(c: sqlite3.Connection, cfg, day: str | None = None) -> str:
     lines += ["", "## 六、数据采集状态"] + ([f"- {r['job']}：{r['error']}" for r in fails] or ["- 全部成功或今日未运行采集"])
     alerts = c.execute("SELECT * FROM alerts WHERE substr(created_at,1,10)=?", (day,)).fetchall()
     lines += ["", "## 七、提醒"] + ([f"- {a['title']}（证据：{a['evidence_json']}；来源：{a['sources_json']}）" for a in alerts] or ["- 无"])
-    lines += ["", "## 八、需要 Jason 确认", "- 预算口径（纯房价 / 含印花税及费用）、自住或投资、贷款比例",
+    pending = [x for x, ok in (("预算口径（纯房价 / 含印花税及费用）", cfg.budget_mode), ("自住或投资", cfg.purpose),
+                                ("贷款比例", cfg.lvr)) if not ok]
+    lines += ["", "## 八、需要 Jason 确认"] + ([f"- {'、'.join(pending)}"] if pending else []) + ["- 银行贷款预批（可贷额度、实际利率）",
               "- 是否安排看房、是否联系中介（系统不会自行联系或出价）", "",
               "说明：指导价不是成交价；规划、产权、结构风险未经专业人员核实前不得作为购买依据。"]
     return "\n".join(lines)

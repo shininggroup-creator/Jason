@@ -14,6 +14,7 @@ CLI: python3 -m tools.jib.retrieval_eval questions.jsonl results.jsonl [--json o
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import re
 import statistics
@@ -153,12 +154,12 @@ def to_markdown(rep: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Offline retrieval evaluation.")
-    ap.add_argument("questions")
-    ap.add_argument("results")
-    ap.add_argument("--k", type=int, default=10)
-    ap.add_argument("--json", help="write JSON report here")
-    ap.add_argument("--markdown", help="write Markdown report here")
+    ap = argparse.ArgumentParser(description="离线检索评估。")
+    ap.add_argument("questions", help="题目文件")
+    ap.add_argument("results", help="检索结果文件")
+    ap.add_argument("--k", type=int, default=10, help="取前 k 条")
+    ap.add_argument("--json", help="把 JSON 报告写到这里")
+    ap.add_argument("--markdown", help="把 Markdown 报告写到这里")
     args = ap.parse_args(argv)
     rep = evaluate(load_jsonl(args.questions), load_jsonl(args.results), args.k)
     if args.json:

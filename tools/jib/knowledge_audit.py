@@ -12,6 +12,7 @@ CLI: python3 -m tools.jib.knowledge_audit <dir|cards.jsonl> [--ids ids.txt] [--m
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import difflib
 import json
 import os
@@ -143,13 +144,13 @@ def to_markdown(rep: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Batch audit skill cards.")
-    ap.add_argument("input", help="directory of cards or JSONL file")
-    ap.add_argument("--ids", help="file with known SK ids")
-    ap.add_argument("--title-threshold", type=float, default=0.85)
-    ap.add_argument("--kw-threshold", type=float, default=0.6)
-    ap.add_argument("--markdown", help="also write a Markdown report to this path")
-    ap.add_argument("--summary-only", action="store_true")
+    ap = argparse.ArgumentParser(description="批量审计技能卡。")
+    ap.add_argument("input", help="技能卡目录或 JSONL 文件")
+    ap.add_argument("--ids", help="已知 SK 编号清单文件")
+    ap.add_argument("--title-threshold", type=float, default=0.85, help="标题相似度阈值")
+    ap.add_argument("--kw-threshold", type=float, default=0.6, help="关键词相似度阈值")
+    ap.add_argument("--markdown", help="同时把 Markdown 报告写到这个路径")
+    ap.add_argument("--summary-only", action="store_true", help="只输出汇总")
     args = ap.parse_args(argv)
     known = load_ids(args.ids) if args.ids else None
     rep = audit(load_cards(args.input), known, args.title_threshold, args.kw_threshold)

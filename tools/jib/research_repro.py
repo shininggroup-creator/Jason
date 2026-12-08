@@ -17,6 +17,7 @@ Python API: record_callable(func, params, seed) / verify_callable(func, record).
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import datetime as dt
 import hashlib
 import json
@@ -27,6 +28,7 @@ import shlex
 import subprocess
 import sys
 from typing import Callable, List, Optional
+from tools.jib.zh_cli import zh_json
 
 PREVIEW = 2000
 
@@ -144,20 +146,20 @@ def main(argv=None) -> int:
     if "--" in argv:
         i = argv.index("--")
         argv, cmd = argv[:i], argv[i + 1:]
-    ap = argparse.ArgumentParser(description="Record / verify reproducible computations.")
+    ap = argparse.ArgumentParser(description="记录并复核可复现的计算。")
     sub = ap.add_subparsers(dest="action", required=True)
-    r = sub.add_parser("record")
-    r.add_argument("--out", required=True)
-    r.add_argument("--data", nargs="*", default=[])
-    r.add_argument("--code", nargs="*", default=[])
-    r.add_argument("--params", default="{}", help="JSON string or @file.json")
-    r.add_argument("--seed", type=int)
-    r.add_argument("--output", nargs="*", default=[], help="output files produced by the command")
-    r.add_argument("--cmd", help="command string (alternative to `-- cmd ...`)")
-    r.add_argument("--note", default="")
-    v = sub.add_parser("verify")
-    v.add_argument("record")
-    v.add_argument("--no-rerun", action="store_true")
+    r = sub.add_parser("record", help="运行命令并记录输入、代码和输出的哈希")
+    r.add_argument("--out", required=True, help="输出路径")
+    r.add_argument("--data", nargs="*", default=[], help="输入数据文件")
+    r.add_argument("--code", nargs="*", default=[], help="代码文件")
+    r.add_argument("--params", default="{}", help="JSON 字符串，或 @文件.json")
+    r.add_argument("--seed", type=int, help="随机种子")
+    r.add_argument("--output", nargs="*", default=[], help="命令产生的输出文件")
+    r.add_argument("--cmd", help="命令字符串（也可以用 `-- cmd ...` 传入）")
+    r.add_argument("--note", default="", help="备注")
+    v = sub.add_parser("verify", help="复核")
+    v.add_argument("record", help="记录文件")
+    v.add_argument("--no-rerun", action="store_true", help="不重新运行，只核对哈希")
     args = ap.parse_args(argv)
     if args.action == "record":
         if args.cmd:
@@ -167,13 +169,13 @@ def main(argv=None) -> int:
         rec = make_record(cmd, args.data, args.code, params, args.seed, args.output, os.getcwd(), args.note)
         with open(args.out, "w", encoding="utf-8") as fh:
             json.dump(rec, fh, ensure_ascii=False, indent=2)
-        print(json.dumps({"written": args.out, "returncode": rec.get("run", {}).get("returncode"),
+        print(zh_json({"written": args.out, "returncode": rec.get("run", {}).get("returncode"),
                           "stdout_sha256": rec.get("run", {}).get("stdout_sha256")}, ensure_ascii=False, indent=2))
         return 0
     with open(args.record, encoding="utf-8") as fh:
         rec = json.load(fh)
     res = verify_record(rec, rerun=not args.no_rerun)
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+    print(zh_json(res, ensure_ascii=False, indent=2))
     return 0 if res["reproduced"] else 1
 
 

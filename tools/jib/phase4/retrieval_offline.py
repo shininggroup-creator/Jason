@@ -15,6 +15,7 @@ python3 -m tools.jib.phase4.retrieval_offline --backup normalized.jsonl --index 
     --variants base,kw,kw+alias,kw+alias+cf --out result.json
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import math
 import re
@@ -182,15 +183,15 @@ def calibrate_threshold(eng, questions, card_first=True, grid=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backup", required=True)
-    ap.add_argument("--index", required=True)
-    ap.add_argument("--topic", required=True)
-    ap.add_argument("--questions", required=True)
-    ap.add_argument("--pr")
-    ap.add_argument("--alias")
-    ap.add_argument("--variants", default="base")
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--min-score", type=float, default=0.0)
+    ap.add_argument("--backup", required=True, help="知识备份文件")
+    ap.add_argument("--index", required=True, help="技能索引文件")
+    ap.add_argument("--topic", required=True, help="知识库 ID")
+    ap.add_argument("--questions", required=True, help="题目文件")
+    ap.add_argument("--pr", help="检索参数文件")
+    ap.add_argument("--alias", help="别名表文件")
+    ap.add_argument("--variants", default="base", help="检索变体（逗号分隔）")
+    ap.add_argument("--out", required=True, help="输出路径")
+    ap.add_argument("--min-score", type=float, default=0.0, help="最低得分阈值")
     ns = ap.parse_args()
     docs = load_corpus(ns.backup, ns.index, ns.topic)
     qs = [json.loads(l) for l in open(ns.questions, encoding="utf-8") if l.strip()]

@@ -29,6 +29,7 @@ CLI: python3 -m tools.jib.core.card_schema card.md [--title "..."]
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import copy
 import datetime as _dt
 import re
@@ -329,9 +330,9 @@ def promote(card: dict, field: str, target: str, evidence: dict) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Parse skill cards into the unified schema.")
-    ap.add_argument("files", nargs="+")
-    ap.add_argument("--title", default="")
+    ap = argparse.ArgumentParser(description="把技能卡解析成统一结构。")
+    ap.add_argument("files", nargs="+", help="要检查的文件（可多个）")
+    ap.add_argument("--title", default="", help="标题")
     args = ap.parse_args(argv)
     out = [dict(parse_card(read_text(p), args.title), file=p) for p in args.files]
     dump_json(out[0] if len(out) == 1 else out)

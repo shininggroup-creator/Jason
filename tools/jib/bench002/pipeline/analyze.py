@@ -3,6 +3,7 @@ import os
 import sys, json, glob, collections
 sys.path.insert(0, "/home/user/Jason")
 from tools.jib.bench002 import schema, blind, metrics
+from tools.jib.zh_cli import zh_json
 B2 = os.environ.get("BENCH002_DIR", "./bench002_work"); run = sys.argv[1]; G = B2 + "/grading/r" + run
 qs = schema.index_by(schema.read_jsonl(B2 + "/sealed/questions.jsonl"))
 ks = schema.index_by(schema.read_jsonl(B2 + "/sealed/keys.jsonl"))
@@ -54,6 +55,6 @@ for aid, o in obj.items():
 schema.write_jsonl(G + "/joined.jsonl", rows)
 schema.write_jsonl(G + "/disagreements.jsonl", dis)
 ag = metrics.agreement(r1v, r2v)
-print(json.dumps({"answers": len(rows), "anchor_pairs": ag["n"], "kappa": ag["kappa"],
+print(zh_json({"answers": len(rows), "anchor_pairs": ag["n"], "kappa": ag["kappa"],
                   "pct_agree": ag["percent_agreement"], "disagreements": len(dis),
                   "unresolved": sum(r["unresolved"] for r in rows)}, ensure_ascii=False))

@@ -51,7 +51,7 @@ def normalize_text(text: str, opts: NormalizeOptions = DEFAULT_NORM) -> str:
         t = t.translate(_PUNCT_MAP)
         t = _PUNCT_RE.sub(" " if not opts.whitespace else "", t)
     elif opts.punctuation != "keep":
-        raise ValueError("punctuation must be unify|remove|keep")
+        raise ValueError("punctuation 只能是 unify、remove 或 keep")
     if opts.whitespace:
         t = _WS.sub("", t)
     return t
@@ -89,7 +89,7 @@ def near_duplicates(items: Sequence[Tuple[str, str]], threshold: float = 0.8, n:
                     max_df: float = 0.5) -> List[dict]:
     """Pairs with n-gram Jaccard >= threshold. Exact duplicates are skipped by default."""
     if not 0 < threshold <= 1:
-        raise ValueError("threshold must be in (0, 1]")
+        raise ValueError("threshold 必须在 (0, 1] 之间")
     keys = [k for k, _ in items]
     norms = [normalize_text(t, opts) for _, t in items]
     sets = [ngrams(x, n) for x in norms]

@@ -10,6 +10,7 @@ For each tool it sends several payloads through ``claude_hook.decide`` with a te
 they are listed but never counted as leaks. Any other tool 'leaks' if any payload that names the test library or a test note is allowed.
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import os
 import tempfile
@@ -77,13 +78,13 @@ def audit(env=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out")
+    ap.add_argument("--out", help="输出路径")
     ns = ap.parse_args()
     rows = audit()
     leaky = [r for r in rows if r["leaks"]]
     for r in rows:
-        print(r["tool"].ljust(38), r["class"].ljust(12), " ".join("%s=%s" % (k, r[k][0]) for k in PAYLOADS), "LEAK" if r["leaks"] else "")
-    print("tools %d, leaking %d" % (len(rows), len(leaky)))
+        print(r["tool"].ljust(38), r["class"].ljust(12), " ".join("%s=%s" % (k, r[k][0]) for k in PAYLOADS), "泄露" if r["leaks"] else "")
+    print("工具 %d 个，泄露 %d 个" % (len(rows), len(leaky)))
     if ns.out:
         json.dump({"tools": len(rows), "leaking": len(leaky), "rows": rows}, open(ns.out, "w"), ensure_ascii=False, indent=1)
 

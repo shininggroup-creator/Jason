@@ -148,9 +148,9 @@ class RetrievalGateway:
                  mode: str = FORMAL, cache: Optional[dict] = None,
                  audit: Optional[AuditLog] = None):
         if not isinstance(config, GatewayConfig):
-            raise TypeError("config must be a GatewayConfig")
+            raise TypeError("config 必须是 GatewayConfig 对象")
         if mode not in MODES:
-            raise ValueError("mode must be formal or validation")
+            raise ValueError("mode 只能是 formal（正式）或 validation（验证）")
         self._cfg = config
         self._call = _make_caller(backend)
         self._registry = registry or Registry()

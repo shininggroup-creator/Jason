@@ -12,6 +12,7 @@ CLI: python3 -m tools.jib.unit_validator file.md [--jump-ratio 1000]
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import re
 import sys
 from collections import defaultdict
@@ -158,9 +159,9 @@ def validate_text(text: str, jump_ratio: float = 1000.0) -> List[Issue]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Currency / unit checks for Markdown.")
-    ap.add_argument("files", nargs="+")
-    ap.add_argument("--jump-ratio", type=float, default=1000.0)
+    ap = argparse.ArgumentParser(description="检查 Markdown 文档中的币种和单位。")
+    ap.add_argument("files", nargs="+", help="要检查的文件（可多个）")
+    ap.add_argument("--jump-ratio", type=float, default=1000.0, help="数量级跳变阈值")
     args = ap.parse_args(argv)
     reps = [issues_report(p, validate_text(read_text(p), args.jump_ratio)) for p in args.files]
     dump_json(reps[0] if len(reps) == 1 else reps)

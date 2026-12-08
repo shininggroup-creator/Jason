@@ -21,6 +21,7 @@ CLI: python3 -m tools.jib.learning_queue --queue q.json add https://example.com/
 """
 
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import datetime as dt
 import json
 import os
@@ -31,6 +32,7 @@ import uuid
 from contextlib import contextmanager
 from typing import List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from tools.jib.zh_cli import zh_json
 
 try:  # optional, POSIX only
     import fcntl  # type: ignore
@@ -78,7 +80,7 @@ def normalize_url(url: str) -> str:
 def canon_status(s: str) -> str:
     s2 = ALIASES.get(s.lower(), s) if s else s
     if s2 not in STATUSES:
-        raise ValueError("unknown status %r; use one of %s" % (s, ", ".join(STATUSES)))
+        raise ValueError("未知状态 %r；可用：%s" % (s, ", ".join(STATUSES)))
     return s2
 
 
@@ -228,19 +230,19 @@ def _brief(it: Optional[dict]) -> Optional[dict]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="JSON learning queue")
-    ap.add_argument("--queue", default=os.environ.get("JIB_QUEUE_FILE", "learning_queue.json"))
-    ap.add_argument("--max-retries", type=int, default=3)
+    ap = argparse.ArgumentParser(description="JSON 学习队列")
+    ap.add_argument("--queue", default=os.environ.get("JIB_QUEUE_FILE", "learning_queue.json"), help="队列文件")
+    ap.add_argument("--max-retries", type=int, default=3, help="最多重试次数")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("add"); a.add_argument("url"); a.add_argument("--title", default=""); a.add_argument("--meta")
-    af = sub.add_parser("add-file"); af.add_argument("file")
-    n = sub.add_parser("next"); n.add_argument("--no-claim", action="store_true")
-    u = sub.add_parser("update"); u.add_argument("id"); u.add_argument("--status"); u.add_argument("--task-id")
-    u.add_argument("--error"); u.add_argument("--note", default="")
-    r = sub.add_parser("retry"); r.add_argument("id", nargs="?"); r.add_argument("--all", action="store_true")
-    r.add_argument("--force", action="store_true")
-    sub.add_parser("resume"); sub.add_parser("stats")
-    ls = sub.add_parser("list"); ls.add_argument("--status")
+    a = sub.add_parser("add", help="添加条目"); a.add_argument("url", help="网址"); a.add_argument("--title", default="", help="标题"); a.add_argument("--meta")
+    af = sub.add_parser("add-file", help="从文件批量添加"); af.add_argument("file", help="文件")
+    n = sub.add_parser("next", help="取下一条"); n.add_argument("--no-claim", action="store_true", help="只查看，不领取")
+    u = sub.add_parser("update", help="更新条目"); u.add_argument("id", help="条目编号"); u.add_argument("--status", help="状态"); u.add_argument("--task-id")
+    u.add_argument("--error", help="错误信息"); u.add_argument("--note", default="", help="备注")
+    r = sub.add_parser("retry", help="重试失败条目"); r.add_argument("id", nargs="?", help="条目编号"); r.add_argument("--all", action="store_true", help="全部")
+    r.add_argument("--force", action="store_true", help="强制执行")
+    sub.add_parser("resume", help="恢复中断的任务"); sub.add_parser("stats", help="统计")
+    ls = sub.add_parser("list", help="列出条目"); ls.add_argument("--status", help="状态")
     args = ap.parse_args(argv)
 
     with locked(args.queue):
@@ -282,7 +284,7 @@ def main(argv=None) -> int:
             changed = False
         if changed:
             q.save()
-    print(json.dumps(out, ensure_ascii=False, indent=2))
+    print(zh_json(out, ensure_ascii=False, indent=2))
     return 0
 
 

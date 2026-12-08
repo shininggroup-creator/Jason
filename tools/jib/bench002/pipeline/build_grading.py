@@ -34,5 +34,5 @@ for ci, cs in enumerate(chunks, 1):
                      "answer_text": b.get("text", ""),
                      "answer_structured": {f: b[f] for f in ("decisions", "numbers", "choices", "refuse") if f in b}})
     schema.write_jsonl(out + "/packet_%d.jsonl" % ci, rows)
-    print("packet", ci, len(rows), cs)
-print("answers", len(ans), "leaks", len(blind.leak_check(bl)), "mapping_sha", h[:12])
+    print("评分包", ci, "条数", len(rows), "哈希", cs)
+print("答卷", len(ans), "泄露", len(blind.leak_check(bl)), "映射哈希", h[:12])

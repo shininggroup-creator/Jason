@@ -1,5 +1,6 @@
 """Audit answerer transcripts for forbidden access. usage: audit.py <group> <transcript.jsonl>..."""
 import json, sys, re
+from tools.jib.zh_cli import zh_json
 COMMON = ["b2/sealed", "keys.jsonl", "p3/blind", "scratchpad/bench", "p3/ab", "authorwork",
           "Get_GetNote", "WebFetch", "WebSearch", "firecrawl", "normalized.jsonl", "docs/jib",
           "skill-card-index", "core002", "b2/run/"]
@@ -30,4 +31,4 @@ for p in sys.argv[2:]:
                 continue
             if pat in s:
                 bad.append((pat, name, inp[:160]))
-print(json.dumps({"group": g, "tool_calls": n, "kbsearch_calls": ks, "card_reads": cr, "violations": bad[:20], "n_violations": len(bad)}, ensure_ascii=False))
+print(zh_json({"group": g, "tool_calls": n, "kbsearch_calls": ks, "card_reads": cr, "violations": bad[:20], "n_violations": len(bad)}, ensure_ascii=False))

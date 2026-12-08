@@ -12,7 +12,7 @@ FORBIDDEN = ("group", "run", "mapping")
 def _sheet_prompt(sheet: dict) -> str:
     leak = [k for k in FORBIDDEN if k in sheet]
     if leak:
-        raise AdapterError("sheet_not_blind:%s" % ",".join(leak))
+        raise AdapterError("答卷未去标识（sheet_not_blind）：%s" % ",".join(leak))
     anchors = "\n".join("- %s%s：%s" % (a["aid"], "（必须）" if a.get("must") else "", a["desc"]) for a in sheet["anchors"])
     items = "\n".join("%s. %s" % (i["iid"], i["text"]) for i in sheet.get("items") or [])
     shape = {"hits": {a["aid"]: "true/false" for a in sheet["anchors"]},
@@ -44,7 +44,7 @@ class AskRater:
         self.budget.charge(normalize_usage(r.get("usage"), RATER_SYSTEM + prompt, r.get("answer", "")))
         js = extract_json(r.get("answer", ""))
         if js is None:
-            raise AdapterError("rater_reply_not_json")
+            raise AdapterError("评分者回复不是 JSON（rater_reply_not_json）")
         return js
 
     def grade(self, sheet: dict) -> dict:
@@ -52,7 +52,7 @@ class AskRater:
         hits, reasons = js.get("hits") or {}, js.get("reasons") or {}
         missing = [a["aid"] for a in sheet["anchors"] if a["aid"] not in hits]
         if missing:
-            raise AdapterError("missing_anchor_judgement:%s" % ",".join(missing))
+            raise AdapterError("缺少锚题判定（missing_anchor_judgement）：%s" % ",".join(missing))
         return {"hits": {a["aid"]: _as_bool(hits[a["aid"]]) for a in sheet["anchors"]},
                 "reasons": {a["aid"]: str(reasons.get(a["aid"], "")) for a in sheet["anchors"]},
                 "fabrication": _as_bool(js.get("fabrication", False))}
@@ -62,7 +62,7 @@ class AskAdjudicator(AskRater):
     def decide(self, item: dict) -> bool:
         anchor = [a for a in item["anchors"] if a["aid"] == item["aid"]]
         if not anchor:
-            raise AdapterError("unknown_anchor")
+            raise AdapterError("未知锚题（unknown_anchor）")
         views = "\n".join("- 评分者%d：%s；理由：%s" % (i + 1, g["hit"], g.get("reason", ""))
                           for i, g in enumerate(item.get("grades", [])))
         prompt = (_sheet_prompt({k: v for k, v in item.items() if k not in ("aid", "grades")}) +
@@ -70,5 +70,5 @@ class AskAdjudicator(AskRater):
                       item["aid"], anchor[0]["desc"], views))
         js = self._ask(prompt)
         if "hit" not in js:
-            raise AdapterError("adjudication_missing_hit")
+            raise AdapterError("裁决缺少得分判定（adjudication_missing_hit）")
         return _as_bool(js["hit"])

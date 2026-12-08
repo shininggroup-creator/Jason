@@ -6,6 +6,7 @@ EXAM2_DIR=<dir> python3 -m tools.jib.exam002.calib score
 EXAM2_DIR=<dir> python3 -m tools.jib.exam002.calib select --n 5
 """
 import argparse
+import tools.jib.zh_cli  # noqa: F401  argparse 提示改为中文
 import json
 import os
 import random
@@ -13,6 +14,7 @@ from collections import defaultdict
 from statistics import mean
 
 from .common import D, jl, objective, verify_seal, wjl
+from tools.jib.zh_cli import zh_json
 
 INSTR = """你是一名考生，正在参加一场高难度能力测试。全程中文，JSON 键名用英文。
 题目文件：{batch}（jsonl，每行一道题，共 {n} 道）。逐题独立作答。
@@ -51,7 +53,7 @@ def prepare(runs, size, seed=2026, max_calls=40):
             out.append({"run": r, "batch": bi, "instr": inf, "afile": af, "agent": None})
     with open(D("calib", "jobs.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(json.dumps({"jobs": len(out), "questions": len(qs)}))
+    print(zh_json({"jobs": len(out), "questions": len(qs)}))
 
 
 def score():
@@ -78,7 +80,7 @@ def score():
     fam = defaultdict(list)
     for r in rows:
         fam[r["family"]].append(r["obj"] / r["max"])
-    print(json.dumps({"answers": len(rows), "missing": sum(r["missing_answer"] for r in rows),
+    print(zh_json({"answers": len(rows), "missing": sum(r["missing_answer"] for r in rows),
                       "mean": round(mean(v for vs in fam.values() for v in vs), 3)}, ensure_ascii=False))
 
 
@@ -113,16 +115,16 @@ def select(n):
            "n_discriminating": sum(t["discriminating"] for t in table)}
     with open(D("calib", "selection.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(json.dumps({k: v for k, v in out.items() if k != "table"}, ensure_ascii=False))
+    print(zh_json({k: v for k, v in out.items() if k != "table"}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["prepare", "score", "select"])
-    ap.add_argument("--n", type=int, default=5)
-    ap.add_argument("--runs", type=int, default=2)
-    ap.add_argument("--size", type=int, default=5)
-    ap.add_argument("--max-calls", type=int, default=40)
+    ap.add_argument("cmd", choices=["prepare", "score", "select"], help="子命令")
+    ap.add_argument("--n", type=int, default=5, help="数量")
+    ap.add_argument("--runs", type=int, default=2, help="每题运行次数")
+    ap.add_argument("--size", type=int, default=5, help="每批题数")
+    ap.add_argument("--max-calls", type=int, default=40, help="最多调用次数")
     ns = ap.parse_args()
     if ns.cmd == "prepare":
         prepare(ns.runs, ns.size, max_calls=ns.max_calls)

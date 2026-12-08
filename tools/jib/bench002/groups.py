@@ -45,12 +45,12 @@ class ContextBuilder:
 
     def _skill_text(self, card: str) -> str:
         if card not in self.skills:
-            raise KeyError("skill_missing:%s" % card)
+            raise KeyError("缺少技能卡（skill_missing）：%s" % card)
         return _clip(self.skills[card], self.max_ctx)
 
     def build(self, group: str, question: dict) -> dict:
         if group not in GROUPS:
-            raise ValueError("unknown group %s" % group)
+            raise ValueError("未知分组 %s" % group)
         parts, log = [], []
         card = question.get("card")
         for kind in GROUPS[group]:
@@ -87,7 +87,7 @@ class ContextBuilder:
                     log.append({"kind": "reference", "id": r.get("id"), "title": r.get("title"),
                                 "tokens": approx_tokens(t)})
                 if target and abs(got - target) > self.tol * target:
-                    raise RuntimeError("reference_length_mismatch:%d/%d" % (got, target))
+                    raise RuntimeError("参考材料长度不匹配（reference_length_mismatch）：%d/%d" % (got, target))
                 parts += buf
         ctx_tokens = sum(x["tokens"] for x in log)
         return {"group": group, "context": parts, "log": log, "context_tokens": ctx_tokens}

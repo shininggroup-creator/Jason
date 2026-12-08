@@ -1,4 +1,5 @@
 import json,sys,re
+from tools.jib.zh_cli import zh_json
 FORB=["SEALED","b2/run","/run/","sealed/","blinded_all","objective_scores","agents_r","graders_r","tokens_r","Get_GetNote","WebFetch","WebSearch","firecrawl","b2/cards","kbsearch"]
 p,own=sys.argv[1],sys.argv[2]
 bad=[];n=0
@@ -14,4 +15,4 @@ for line in open(p):
           if f in s: bad.append((f,s[:150]))
         for m in re.findall(r"packet_(\d)",s):
           if m!=own: bad.append(("other packet "+m,s[:150]))
-print(json.dumps({"tool_calls":n,"violations":bad[:10],"n":len(bad)},ensure_ascii=False))
+print(zh_json({"tool_calls":n,"violations":bad[:10],"n":len(bad)},ensure_ascii=False))

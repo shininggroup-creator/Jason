@@ -13,7 +13,7 @@ class GatewayRetriever:
 
     def __init__(self, gateway, topic_ids, log: Optional[List] = None):
         if not topic_ids:
-            raise AdapterError("topic_ids_required")
+            raise AdapterError("必须指定知识库 ID（topic_ids_required）")
         self.gw, self.topics, self.log = gateway, topic_ids, log if log is not None else []
 
     def __call__(self, query: str, limit: int = 5) -> List[dict]:
@@ -30,7 +30,7 @@ class LocalRetriever:
     def __init__(self, backup_path: str, topic_id: str, log: Optional[List] = None):
         docs = load(backup_path, topic_id)
         if not docs:
-            raise AdapterError("empty_backup_scope")
+            raise AdapterError("备份范围为空（empty_backup_scope）")
         self.docs, self.index, self.log = docs, Index(docs), log if log is not None else []
 
     def __call__(self, query: str, limit: int = 5) -> List[dict]:

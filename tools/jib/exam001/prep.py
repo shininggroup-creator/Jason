@@ -5,6 +5,7 @@ import json
 import os
 import random
 import sys
+from tools.jib.zh_cli import zh_json
 
 FORBID_Q = ("expected", "answer", "reference", "anchors", "deductions", "solution")
 
@@ -34,7 +35,7 @@ def main(kb_cmd):
     for q in qs:
         bad = [k for k in FORBID_Q if k in json.dumps(q, ensure_ascii=False)]
         if any(k in q for k in FORBID_Q) or any(k in q.get("answer_spec", {}) for k in FORBID_Q):
-            raise SystemExit("question carries answer field: %s %s" % (q["qid"], bad))
+            raise SystemExit("题目里带有答案字段：%s %s" % (q["qid"], bad))
         p = os.path.join(d, "pub", "q", q["qid"] + ".json")
         with open(p, "w", encoding="utf-8") as f:
             json.dump(q, f, ensure_ascii=False, indent=1)
@@ -50,7 +51,7 @@ def main(kb_cmd):
     with open(os.path.join(d, "jobs.json"), "w", encoding="utf-8") as f:
         json.dump(jobs, f, ensure_ascii=False, indent=1)
     base = {g: hashlib.sha256(COMMON.encode()).hexdigest()[:12] for g in "AB"}
-    print(json.dumps({"questions": len(qs), "jobs": len(jobs), "base_prompt_sha": base}))
+    print(zh_json({"questions": len(qs), "jobs": len(jobs), "base_prompt_sha": base}))
 
 
 if __name__ == "__main__":

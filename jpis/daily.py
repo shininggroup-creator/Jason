@@ -120,13 +120,15 @@ def fetch_sois(c: sqlite3.Connection, cache_dir: Path, day: str, limit: int = 12
 
 
 # ---------- 政府数据补充（只补没查过的） ----------
-def enrich_new(c: sqlite3.Connection, cache_dir: Path, limit: int = 150) -> dict:
+def enrich_new(c: sqlite3.Connection, cache_dir: Path, limit: int = 150, only_ids: set | None = None) -> dict:
     from . import listings as L
     from .adapters import schools
     zones = schools.SchoolZones(schools.download(cache_dir))
     done = {r[0] for r in c.execute("SELECT DISTINCT property_id FROM property_geo")}
     n = {"ok": 0, "other": 0, "already": 0}
     for p in L.active_properties(c):
+        if only_ids is not None and p["property_id"] not in only_ids:
+            continue
         if p["property_id"] in done:
             n["already"] += 1
             continue

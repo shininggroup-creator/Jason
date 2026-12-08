@@ -45,6 +45,12 @@ def score_item(obj, ans):
         ok = isinstance(got, bool) and got == bool(obj["expected"])
         return {"field": "applies", "ref": obj["iid"], "expected": obj["expected"], "got": got, "ok": ok,
                 "missing": got is None, "decoy": False}
+    if obj["field"] == "decisions":
+        ref = obj.get("iid") or obj.get("name")  # v1 keys use iid, v2 keys use name (same as answer_spec)
+        got = (ans.get("decisions") or {}).get(ref)
+        norm = lambda v: v.strip().lower() if isinstance(v, str) else v
+        return {"field": "decisions", "ref": ref, "expected": obj["expected"], "got": got,
+                "ok": got is not None and norm(got) == norm(obj["expected"]), "missing": got is None, "decoy": False}
     return _score_item(obj, ans)
 
 

@@ -17,6 +17,12 @@ class TestExam002Common(unittest.TestCase):
         c = common.applies_confusion({"A": items})["A"]
         self.assertEqual((c["misuse_rate"], c["false_refusal_rate"]), (1.0, 1.0))
 
+    def test_decisions_iid_or_name(self):
+        a = {"decisions": {"s1": "Continue", "d1": "乙"}}
+        self.assertTrue(common.score_item({"field": "decisions", "iid": "s1", "expected": "continue"}, a)["ok"])
+        self.assertTrue(common.score_item({"field": "decisions", "name": "d1", "expected": "乙"}, a)["ok"])
+        self.assertFalse(common.score_item({"field": "decisions", "name": "d2", "expected": "乙"}, a)["ok"])
+
     def test_fabrication_consistency(self):
         ded = [{"did": "fab1"}, {"did": "d2"}]
         g2 = [{"fabrication": True}, {"fabrication": True}]

@@ -1,7 +1,7 @@
 # JIB-BENCH-002 适配器开发：作答 / 评分 / 裁决 / 检索 / 参考资料（交 Codex）
 
 - **负责**：ChatGPT Codex（开发、测试、PR）；Claude（架构与代码审核）；Gemini（PR 审查）
-- **状态**：待办。**阻塞**：Codex 余额为 0，需 Jason 充值后开工（见 `tasks/JIB-P3-Codex-索引查重测试.md`）。
+- **状态**：基础版已由 Claude 先写（Codex 余额为 0）：`tools/jib/bench002/adapters/`，基础测试 `tests/jib/test_bench002_adapters.py` 8 项。CLI 与检索/参考资料适配器尚无端到端测试。Jason 倾向先做普通测试（Claude 实例、零费用），外部付费模型接入暂缓；以后需要时由 Codex 补全端到端测试。
 - **目标**：为已完成的引擎 `tools/jib/bench002/engine.py` 实现真实接入用的适配器。引擎、规则冻结、评分、认证逻辑**不要改**；需改动时先在 PR 里说明，由 Claude 审核。
 - **输入**（先读）：
   - `AGENTS.md`、`docs/workflows.md`

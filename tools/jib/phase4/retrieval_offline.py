@@ -78,7 +78,8 @@ class Engine:
         self.idf = {w: math.log(1 + (n - x + 0.5) / (x + 0.5)) for w, x in df.items()}
         self.k1, self.b = k1, b
 
-    def rank(self, query, top_k=10, card_first=False):
+    def rank(self, query, top_k=10, card_first=False, min_score=0.0, with_scores=False):
+        """min_score: per-query-token BM25 score below which a hit is dropped (negative-question rejection)."""
         q = set(tokens(query))
         scored = []
         for i, c in enumerate(self.tf):
@@ -87,11 +88,13 @@ class Engine:
                 f = c.get(w)
                 if f:
                     s += self.idf[w] * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self.len[i] / self.avg))
-            if s > 0:
+            if s > 0 and s / max(1, len(q)) >= min_score:
                 scored.append((s, i))
         scored.sort(key=lambda x: -x[0])
         if card_first:
             scored = [x for x in scored if self.docs[x[1]]["card"]] + [x for x in scored if not self.docs[x[1]]["card"]]
+        if with_scores:
+            return [(self.docs[i]["card"], s / max(1, len(q))) for s, i in scored[:top_k]]
         return [self.docs[i]["card"] for _, i in scored[:top_k]]
 
 
@@ -147,13 +150,34 @@ def summarize(rows):
     return res
 
 
-def run(docs, questions, variant, overlays_by_name):
+def run(docs, questions, variant, overlays_by_name, min_score=0.0):
     parts = variant.split("+")
     ovs = [overlays_by_name[p] for p in parts if p in overlays_by_name]
     eng = Engine(docs, ovs)
     cf = "cf" in parts
-    ranked = {q["qid"]: eng.rank(q["query"], 10, card_first=cf) for q in questions}
+    ranked = {q["qid"]: eng.rank(q["query"], 10, card_first=cf, min_score=min_score) for q in questions}
     return summarize(evaluate(questions, ranked))
+
+
+def calibrate_threshold(eng, questions, card_first=True, grid=None):
+    """Pick the per-token score threshold on a TRAINING question set: maximise
+    (negatives rejected) + (positives whose expected card still ranks top-5), ties -> lower threshold."""
+    grid = grid or [x / 20 for x in range(0, 41)]
+    best = None
+    tops = {q["qid"]: eng.rank(q["query"], 10, card_first=card_first, with_scores=True) for q in questions}
+    for th in grid:
+        neg_ok = pos_ok = 0
+        for q in questions:
+            hits = [c for c, sc in tops[q["qid"]] if sc >= th]
+            ok = set(q.get("expected") or []) | set(q.get("also_ok") or [])
+            if not q.get("expected"):
+                neg_ok += not any(hits)
+            else:
+                pos_ok += any(c in ok for c in hits[:5])
+        val = neg_ok + pos_ok
+        if best is None or val > best[0]:
+            best = (val, th, neg_ok, pos_ok)
+    return {"threshold": best[1], "train_neg_rejected": best[2], "train_pos_top5": best[3]}
 
 
 def main():
@@ -166,6 +190,7 @@ def main():
     ap.add_argument("--alias")
     ap.add_argument("--variants", default="base")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--min-score", type=float, default=0.0)
     ns = ap.parse_args()
     docs = load_corpus(ns.backup, ns.index, ns.topic)
     qs = [json.loads(l) for l in open(ns.questions, encoding="utf-8") if l.strip()]
@@ -176,7 +201,7 @@ def main():
         ovs["alias"] = alias_overlay(ns.alias)
     out = {"docs": len(docs), "cards": sum(1 for d in docs if d["card"]), "questions": len(qs), "variants": {}}
     for v in ns.variants.split(","):
-        out["variants"][v] = run(docs, qs, v, ovs)
+        out["variants"][v] = run(docs, qs, v, ovs, ns.min_score)
         o = out["variants"][v]["overall"]
         print(v.ljust(16), json.dumps(o, ensure_ascii=False))
     json.dump(out, open(ns.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

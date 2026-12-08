@@ -36,13 +36,43 @@ DEFAULT_PATH = os.path.join("~", ".jib", "gateway.json")
 ACCOUNT_LEVEL_TOOLS: FrozenSet[str] = frozenset({
     "search_account_content", "list_notes", "list_sprouts", "get_sprout",
     "user_notes", "sprouts",
+    "list_reference_resources",  # PHASE-004: lists synced references across the whole account
 })
 # Read tools that take a topic_id and must be checked against the whitelist.
 TOPIC_READ_TOOLS: FrozenSet[str] = frozenset({
     "search_knowledge_base", "list_knowledge_base_notes", "list_knowledge_base_directories",
     "list_knowledge_base_bloggers", "list_knowledge_base_blogger_contents",
     "list_knowledge_base_lives",
+    "get_blogger_content_detail", "get_live_detail",  # PHASE-004: both require topic_id (+ post_id / live_id)
 })
+
+# PHASE-004 hook classes. Every GetNote tool must be in exactly one class; unclassified -> blocked.
+# Read by id: the ids carry no topic, so they are checked against an allowlist of formal note ids.
+ID_READ_TOOLS: FrozenSet[str] = frozenset({
+    "get_note", "batch_get_notes", "read_note_section", "get_note_outline", "get_note_original",
+    "get_note_transcript", "get_note_chapters", "get_note_marks", "get_note_timeline", "get_note_todos",
+    "get_note_quick_note", "get_note_attachments", "share_note",
+})
+# Deleting data needs Jason's confirmation (AGENTS.md rule 8): always blocked by the hook.
+DESTRUCTIVE_TOOLS: FrozenSet[str] = frozenset({
+    "delete_note", "delete_note_tag", "delete_topic_directory", "remove_note_from_topic",
+})
+# Writes that change an existing note: blocked on formal notes while learning_safe_mode is on.
+NOTE_WRITE_TOOLS: FrozenSet[str] = frozenset({"update_note", "add_note_tags"})
+# Writes into a topic: never into the test library; into formal topics only when safe mode is off.
+TOPIC_WRITE_TOOLS: FrozenSet[str] = frozenset({"batch_add_notes_to_topic"})
+# No note content and no cross-library reach.
+META_TOOLS: FrozenSet[str] = frozenset({
+    "list_knowledge_bases", "list_subscribed_knowledge_bases", "get_quota", "get_upload_config",
+    "get_upload_operation", "get_upload_token", "get_knowledge_file_capabilities",
+    "get_knowledge_file_upload_operation", "get_knowledge_file_upload_token", "get_note_task_progress",
+    "search_workplace_knowledge", "save_note", "create_topic", "create_topic_directory",
+    "update_topic_directory", "follow_topic_blogger", "follow_topic_live", "upload_image", "upload_knowledge_file",
+})
+# Argument names checked against the real GetNote MCP schemas (2026-12-08): get_note / read_note_section /
+# get_note_outline / get_note_original use "id"; batch_get_notes uses "ids"; share_note / update_note use
+# "note_id"; batch_add_notes_to_topic uses "note_ids".
+ID_KEYS = ("id", "ids", "note_id", "note_ids")
 
 # Review ladder (standards.md §5). Higher = more trusted. Unknown is always below any floor.
 REVIEW_LEVELS: Dict[str, int] = {
@@ -154,6 +184,22 @@ class GatewayConfig:
         self.audit_log = os.path.expanduser(log) if log else None
         self.audit_salt = str(raw.get("audit_salt", "") or "")
         self.hook_extra_blocked_tools = _str_list(raw, "hook_extra_blocked_tools")
+        ids = raw.get("formal_note_ids_file")
+        self.formal_note_ids_file = os.path.expanduser(ids) if ids else None
+        self.learning_safe_mode = bool(raw.get("learning_safe_mode", True))
+
+    def formal_note_ids(self) -> FrozenSet[str]:
+        """Allowlist of note ids that may enter a formal context (built by phase4.build_note_allowlist).
+        Missing or unreadable file -> empty set, so every read-by-id is blocked (fail closed)."""
+        if not self.formal_note_ids_file:
+            return frozenset()
+        try:
+            with open(self.formal_note_ids_file, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return frozenset()
+        ids = data.get("note_ids") if isinstance(data, dict) else data
+        return frozenset(str(x) for x in ids) if isinstance(ids, list) else frozenset()
 
     @property
     def isolated(self) -> FrozenSet[str]:

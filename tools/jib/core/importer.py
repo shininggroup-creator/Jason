@@ -329,6 +329,59 @@ def _record_key(rec: dict, rel: str, idx: int) -> str:
     return "file:%s#%s" % (rel, sid or idx)
 
 
+def parse_file(fp: str, rel: str, size: int, topic_map: Dict[str, str],
+               issues: List[Issue]) -> List[Tuple[int, int, Optional[dict]]]:
+    """Parse one export file -> [(index, line, record or None if rejected)]. Never writes."""
+    name = os.path.basename(fp)
+    ext = os.path.splitext(name)[1].lower()
+    adapter = ADAPTERS.get(ext)
+    if adapter is None:
+        issues.append(Issue(rel, "unsupported_file", "%s 扩展名不支持，已存入 raw 但未解析" % rel, "warning"))
+        return []
+    if size == 0:
+        issues.append(Issue(rel, "empty_file", "%s 是空文件" % rel))
+        return []
+    with open(fp, "rb") as fh:
+        data = fh.read()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        issues.append(Issue(rel, "encoding_error", "%s 不是有效 UTF-8（字节 %d）" % (rel, e.start)))
+        return []
+    if not text.strip():
+        issues.append(Issue(rel, "empty_file", "%s 只有空白字符" % rel))
+        return []
+    objs = adapter(text, rel, issues)
+    backup = ext == ".jsonl" and bool(objs) and all(BACKUP_KEYS <= set(o) for _, o in objs[:5])
+    dtopic = _dir_topic(rel, topic_map)
+    out = []
+    for idx, (line, obj) in enumerate(objs):
+        rec = normalize_record(obj, rel, line, issues, dtopic, backup)
+        if rec is not None:
+            rec["format_adapter"] = "backup_jsonl" if backup else adapter.__name__.replace("adapt_", "")
+        out.append((idx, line, rec))
+    return out
+
+
+def iter_source_records(src_dir: str, topic_map: Optional[Dict[str, str]] = None,
+                        norm: NormalizeOptions = DEFAULT_NORM):
+    """Parse an export directory in memory (no store, no copies): yields finished records."""
+    issues: List[Issue] = []
+    for root, dirs, files in os.walk(os.path.abspath(src_dir)):
+        dirs.sort()
+        for name in sorted(files):
+            fp = os.path.join(root, name)
+            if name == BACKUP_MANIFEST_NAME or os.path.islink(fp) or not os.path.isfile(fp):
+                continue
+            rel = os.path.relpath(fp, src_dir).replace(os.sep, "/")
+            for idx, line, rec in parse_file(fp, rel, os.path.getsize(fp), topic_map or {}, issues):
+                if rec is None:
+                    continue
+                rec["record_key"] = _record_key(rec, rel, idx)
+                rec["fingerprint"] = content_hash((rec["title"] or "") + "\n" + rec["content"], norm)
+                yield rec
+
+
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
@@ -389,33 +442,11 @@ def import_dir(src_dir: str, store_dir: str, topic_map: Optional[Dict[str, str]]
             if name == BACKUP_MANIFEST_NAME:
                 _ingest_backup_manifest(fp, rel, store_dir, issues)
                 continue
-            ext = os.path.splitext(name)[1].lower()
-            adapter = ADAPTERS.get(ext)
-            if adapter is None:
-                issues.append(Issue(rel, "unsupported_file", "%s 扩展名不支持，已存入 raw 但未解析" % rel, "warning"))
-                continue
-            if size == 0:
-                issues.append(Issue(rel, "empty_file", "%s 是空文件" % rel))
-                continue
-            with open(fp, "rb") as fh:
-                data = fh.read()
-            try:
-                text = data.decode("utf-8-sig")
-            except UnicodeDecodeError as e:
-                issues.append(Issue(rel, "encoding_error", "%s 不是有效 UTF-8（字节 %d）" % (rel, e.start)))
-                continue
-            if not text.strip():
-                issues.append(Issue(rel, "empty_file", "%s 只有空白字符" % rel))
-                continue
-            objs = adapter(text, rel, issues)
-            backup = ext == ".jsonl" and bool(objs) and all(BACKUP_KEYS <= set(o) for _, o in objs[:5])
-            dtopic = _dir_topic(rel, topic_map)
-            for idx, (line, obj) in enumerate(objs):
-                rec = normalize_record(obj, rel, line, issues, dtopic, backup)
+            parsed = parse_file(fp, rel, size, topic_map, issues)
+            for idx, line, rec in parsed:
                 if rec is None:
                     stats["records_rejected"] += 1
                     continue
-                rec["format_adapter"] = "backup_jsonl" if backup else adapter.__name__.replace("adapt_", "")
                 key = _record_key(rec, rel, idx)
                 if rec["note_id"]:
                     if rec["note_id"] in batch_ids and batch_ids[rec["note_id"]] != "%s:%d" % (rel, line):

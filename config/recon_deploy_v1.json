@@ -23,7 +23,7 @@
   "candidates": {"auto_load": false, "auto_promote": false, "note": "docs/jib/recon-brain/candidates/ 下的候选卡未经认证，不得自动升级或加载"},
   "knowledge_interface": {
     "default": "closed",
-    "open_only_if": "python3 -m tools.jib.core.security_status --probe 输出“安全网关已启用”",
+    "open_only_if": "python3 -m tools.jib.core.security_status 四个阶段全部通过并输出“已安全部署”",
     "formal_knowledge": "read_only",
     "learning_safe_mode": true
   },

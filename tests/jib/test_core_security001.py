@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from _core_fixtures import FORMAL, QUAR, TEST, TOKEN, FakeBackend, config, note, raw_config
+from _core_fixtures import ledger_file as _ledger_file
 from tools.jib.core import claude_hook as hook
 from tools.jib.core import config as C
 from tools.jib.core.gateway import FORMAL as M_FORMAL, GatewayDenied, Registry, RetrievalGateway
@@ -69,8 +70,11 @@ class HookAuthorization(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.owners = os.path.join(d, "note_topics.json")
         json.dump({"notes": {"N1": [FORMAL], "NQ1": [QUAR], "NT1": [TEST]}}, open(self.owners, "w"))
+        # SECURITY-002（整合）：可写库须显式列出（writable_topics），分享须有绑定笔记和范围的 share_grants
         self.p = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK),
-                          note_topics_file=self.owners)
+                          note_topics_file=self.owners, writable_topics=[QUAR],
+                          share_grants=[{"note_id": "N1", "share_exclude_audio": False},
+                                        {"note_id": "NQ1", "share_exclude_audio": False}])
 
     def test_unauthorized_create_upload_blocked(self):
         for t, inp in (("save_note", {"title": "x"}), ("create_topic", {"name": "x"}), ("upload_image", {}),
@@ -158,10 +162,16 @@ class HookAuthorization(unittest.TestCase):
 
 
 def ledger_file(entries):
-    d = tempfile.mkdtemp()
-    p = os.path.join(d, "ledger.json")
-    json.dump({"entries": entries}, open(p, "w"))
-    return p, hashlib.sha256(open(p, "rb").read()).hexdigest()
+    # SECURITY-002（整合）：台账必须带有效期 valid_until；正式模式强制版本校验，未写版本的条目默认补 v1
+    out = []
+    for e in entries:
+        if isinstance(e, dict):
+            e = dict(e) if "version" in e else dict(e, version="v1")
+            if e["version"] is None:
+                del e["version"]
+        out.append(e)
+    entries = out
+    return _ledger_file(entries)
 
 
 class FormalRetrieval(unittest.TestCase):
@@ -184,7 +194,8 @@ class FormalRetrieval(unittest.TestCase):
         for over in ({"review_ledger_sha256": None}, {"review_ledger_sha256": "0" * 64}):
             res = self.gw([note("N1", [FORMAL])], reg, **over).search("q", FORMAL)
             self.assertEqual(res.accepted, [], over)
-            self.assertEqual(res.rejected[0]["reason"], "review_record_untrusted")
+            # 整合后：未固定哈希 -> review_record_untrusted；固定的哈希与台账不符 -> review_ledger_changed
+            self.assertIn(res.rejected[0]["reason"], ("review_record_untrusted", "review_ledger_changed"))
 
     def test_ledger_changed_after_load_rejected(self):
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
@@ -261,9 +272,10 @@ class FormalRetrieval(unittest.TestCase):
             self.assertEqual(res.accepted, [], item)
 
     def test_version_unrecorded_rejected_when_required(self):
-        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed"}])
+        # 整合后版本校验在正式模式强制执行，不再依赖 require_version_match
+        p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": None}])
         reg = Registry.from_ledger(p, h)
-        res = self.gw([dict(note("N1", [FORMAL]), version="v1")], reg, require_version_match=True).search("q", FORMAL)
+        res = self.gw([dict(note("N1", [FORMAL]), version="v1")], reg, require_version_match=False).search("q", FORMAL)
         self.assertEqual(res.accepted, [])
 
     def test_withdrawn_after_cache_not_served(self):
@@ -271,7 +283,10 @@ class FormalRetrieval(unittest.TestCase):
         reg = Registry.from_ledger(p, h)
         g = self.gw([note("N1", [FORMAL])], reg)
         self.assertEqual(len(g.search("q", FORMAL).accepted), 1)
-        reg._by_note["N1"] = "withdrawn"
+        # 整合后正式模式不使用内存中的登记表对象（改它也无效），撤销通过改写台账完成，缓存命中同样失效
+        reg._by_note["N1"] = "deployed"
+        json.dump({"valid_until": "2099-12-31", "entries": [{"note_id": "N1", "status": "withdrawn", "version": "v1"}]},
+                  open(p, "w"))
         self.assertEqual(g.search("q", FORMAL).accepted, [])
 
     def test_quarantine_candidate_via_get_note_rejected(self):
@@ -300,7 +315,13 @@ class DeploymentStatus(unittest.TestCase):
         from tools.jib.core import security_status as S
         p, h = ledger_file([{"note_id": "N1", "status": "second_reviewed", "version": "v1"}])
         cp = cfg_file(review_ledger=p, review_ledger_sha256=h, require_version_match=True)
-        r = S.check(config_path=cp, settings_path=REPO_SETTINGS, probe=True)
+        # 整合后四阶段验收：还须 Jason 对当前配置、台账和 settings 的授权记录
+        ap = os.path.join(tempfile.mkdtemp(), "approval.json")
+        r = S.check(config_path=cp, settings_path=REPO_SETTINGS, approval_path=ap)
+        self.assertFalse(r["enabled"])
+        self.assertEqual([k for k, v in r["stages"].items() if not v["ok"]], ["approval"])
+        S.write_approval_template(ap, cp, REPO_SETTINGS, approved_by="Jason（虚构测试）")
+        r = S.check(config_path=cp, settings_path=REPO_SETTINGS, probe=True, approval_path=ap)
         self.assertTrue(r["enabled"], r["blockers"])
         self.assertEqual(r["probes"], {"hook": [], "gateway": []})
 
@@ -345,7 +366,9 @@ class RealExecutionPath(unittest.TestCase):
         d = tempfile.mkdtemp()
         owners = os.path.join(d, "note_topics.json")
         json.dump({"notes": {"NQ1": [QUAR], "N1": [FORMAL]}}, open(owners, "w"))
-        cp = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK), note_topics_file=owners)
+        cp = cfg_file(write_token_sha256=sha(WRITE_TOK), share_token_sha256=sha(SHARE_TOK), note_topics_file=owners,
+                      writable_topics=[QUAR], share_grants=[{"note_id": "N1", "share_exclude_audio": False},
+                                                            {"note_id": "NQ1", "share_exclude_audio": False}])
         w = {"JIB_HOOK_WRITE_TOKEN": WRITE_TOK}
         code, err = self.run_hook({"tool_name": P + "save_note", "tool_input": {"title": "x"}}, cp, w)
         self.assertEqual(code, 2)

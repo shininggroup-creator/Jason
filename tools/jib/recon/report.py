@@ -54,12 +54,16 @@ def render(case: dict, checks: dict = None) -> str:
         names = "、".join((src[x].get("publisher") or src[x].get("title") or x)[:16] for x in m)
         L.append(f"- {g}：{names}（同源或互相引用，只算一个）")
     L += ["", "## 四、矛盾证据", ""]
-    cx = checks["contradictions"]
+    cx = [c for c in checks["contradictions"] if c.get("kind") != "假设证据相反"]
     if not cx:
         L.append("未发现。")
     for c in cx:
         st = "已解决：" + c["resolution"] if c.get("status") == "resolved" else "**未解决**"
         L.append(f"- {c['id']} {c['kind']}（{c.get('subject', '')}）：{'、'.join(c['evidence'])}｜{st}")
+    bal = checks.get("hypothesis_balance") or {}
+    if bal:
+        L += ["", "各假设的支持与反对证据（这是竞争性假设分析的正常情况，由 ACH 权衡，不是矛盾）：", ""]
+        L += [f"- {h}：支持 {v['for']} 条，反对 {v['against']} 条" for h, v in bal.items()]
     stale = [a for a in checks["ages"] if a["status"] in ("过期", "无日期", "日期晚于基准日")]
     L += ["", "## 五、时效问题", ""]
     L += [f"- {a['evidence']}：{a['status']}" + (f"（{a['age_days']} 天）" if a.get("age_days") is not None else "")

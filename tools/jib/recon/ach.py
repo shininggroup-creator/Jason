@@ -91,7 +91,7 @@ def analyse(case: dict) -> dict:
         if h.get("deception") and len(h.get("indicators") or []) < 2:
             flags.append({"code": "A01", "target": h["id"], "detail": "欺骗假设缺少正向指标（动机、能力、历史、对方可控渠道、过于凑巧的材料中至少两项）",
                           "fix": "只作备选假设，不得用来否定其他已有证据支持的结论"})
-    open_ev = {x for c in contradictions.open_items(case) for x in c.get("evidence", []) + c.get("for", []) + c.get("against", [])}
+    open_ev = {x for c in contradictions.open_facts(case) for x in c.get("evidence", [])}   # BUGFIX-001
     by_id = {e["id"]: e for e in live}
     for x in linchpins:
         e = by_id[x]

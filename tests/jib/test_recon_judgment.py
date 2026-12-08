@@ -120,3 +120,41 @@ class ReviewP1(unittest.TestCase):
         r = [{"id": "R9", "text": "认证", "scope": "后续"}]
         c = self._c(r, ["收款账户改为个人", "要求改银行转账", {"signal": "没拿到认证", "links": ["R9"]}])
         self.assertNotIn("J10", [x["code"] for x in J.check(c, "轻量")])
+
+
+class Review2Conflict(unittest.TestCase):
+    """第二轮复审：结构化范围标记互相矛盾时必须报告，不得静默选一方。"""
+
+    def _c(self, risks, signals, decision_id="D1"):
+        c = _case()
+        c["judgment"].update(risks=risks, changes_if=signals, decision_id=decision_id)
+        return c
+
+    def codes(self, c):
+        return [x["code"] for x in J.check(c, "轻量")]
+
+    def test_scope_this_vs_decision_mismatch(self):
+        cs = self.codes(self._c([], [{"signal": "收款账户改为个人", "scope": "本次", "decision": "D2"}]))
+        self.assertIn("J11", cs)
+        self.assertNotIn("J09", cs)
+
+    def test_scope_this_vs_future_link(self):
+        r = [{"id": "R9", "text": "认证", "scope": "后续"}]
+        self.assertIn("J11", self.codes(self._c(r, [{"signal": "没拿到认证", "scope": "本次", "links": ["R9"]}])))
+
+    def test_scope_future_vs_decision_match(self):
+        self.assertIn("J11", self.codes(self._c([], [{"signal": "对方失联", "scope": "后续", "decision": "D1"}])))
+
+    def test_links_disagree(self):
+        r = [{"id": "R1", "text": "账户", "scope": "本次"}, {"id": "R2", "text": "认证", "scope": "后续"}]
+        self.assertIn("J11", self.codes(self._c(r, [{"signal": "x", "links": ["R1", "R2"]}])))
+
+    def test_consistent_marks_no_conflict(self):
+        r = [{"id": "R9", "text": "认证", "scope": "后续"}]
+        cs = self.codes(self._c(r, [{"signal": "没拿到认证", "scope": "后续", "decision": "D2", "links": ["R9"]}]))
+        self.assertNotIn("J11", cs)
+        self.assertNotIn("J09", cs)
+
+    def test_conflicting_signal_counted_conservatively_in_j10(self):
+        sig = [{"signal": "a", "scope": "本次", "decision": "D2"}, "收款账户改为个人", "要求改银行转账"]
+        self.assertIn("J10", self.codes(self._c([], sig)))

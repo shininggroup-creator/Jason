@@ -18,6 +18,8 @@ Issues:
   J07 conclusion confidence >= moderate while ACH flags a weak linchpin, or the conclusion's hypothesis
       is not the ACH leader and no reason is given
   J08 nothing listed that would change the judgment
+  J11 the structured scope marks of one signal disagree (scope vs decision id vs linked items): reported,
+      never resolved silently (second review of PR #4)
   J10 (depth-aware) more stop signals for THIS decision than the chosen depth allows (light: 2, professional: 4)
 Depth "轻量" runs only J01 J02 J03 J07 J09 J10: a low-risk, reversible decision does not need a full risk,
 opportunity and assumption register (round 6-8 test T4: demanding them led to added preconditions).
@@ -102,7 +104,7 @@ def _names_option(text: str, options: List[str]) -> bool:
     return False
 
 
-LIGHT_CODES = {"J01", "J02", "J03", "J07", "J09", "J10"}
+LIGHT_CODES = {"J01", "J02", "J03", "J07", "J09", "J10", "J11"}
 MAX_STOP = {"轻量": 2, "专业": 4, "深度": 6}
 
 
@@ -121,21 +123,32 @@ def _item_scope(r: dict, j: dict):
 def signal_scope(sig, j: dict):
     """Scope of one changes_if entry. Structured marks decide first; wording is only a fallback
     (code review JIB-RECON-CODE-REVIEW-001 P1-1, P1-2).
+    Structured marks: the signal's own "scope"; its "decision" vs judgment.decision_id; the scopes of the items
+    it "links" to. If they disagree, the result is "冲突" and nothing is chosen silently (second review).
     Returns (scope, basis, misplaced, related_text): misplaced = listed for THIS decision but belongs to a later one."""
     items = {r.get("id"): r for k in ("risks", "assumptions", "opportunities") for r in (j.get(k) or []) if r.get("id")}
     d = sig if isinstance(sig, dict) else {"signal": str(sig)}
     text = str(d.get("signal", ""))
-    linked = [(items[x], _item_scope(items[x], j)[0]) for x in d.get("links") or [] if x in items]
-    future_links = [r for r, sc in linked if sc == "后续"]
-    if d.get("scope") == "后续":
-        return "后续", "scope 标识", False, ""
-    if d.get("decision") and j.get("decision_id") and d["decision"] != j["decision_id"]:
-        return "后续", "decision 编号", True, ""
-    if future_links:
-        basis = "结构化关联（标注为本次，但关联的事项属于后续决策）" if d.get("scope") == "本次" else "结构化关联"
-        return "后续", basis, True, str(future_links[0].get("text", ""))
-    if d.get("scope") == "本次" or linked:
-        return "本次", "scope 标识" if d.get("scope") == "本次" else "结构化关联", False, ""
+    marks = []                                    # (scope, source)
+    if d.get("scope") in ("本次", "后续"):
+        marks.append((d["scope"], f"scope={d['scope']}"))
+    if d.get("decision") and j.get("decision_id"):
+        marks.append(("本次" if d["decision"] == j["decision_id"] else "后续", f"decision={d['decision']}（本次为 {j['decision_id']}）"))
+    rel = ""
+    for x in d.get("links") or []:
+        if x in items:
+            sc = _item_scope(items[x], j)[0]
+            if sc:
+                marks.append((sc, f"关联 {x}={sc}"))
+                if sc == "后续" and not rel:
+                    rel = str(items[x].get("text", ""))
+    scopes = {m[0] for m in marks}
+    if len(scopes) > 1:
+        return "冲突", "；".join(m[1] for m in marks), False, rel
+    if scopes:
+        scope = scopes.pop()
+        explicit_future = d.get("scope") == "后续"
+        return scope, "；".join(m[1] for m in marks), scope == "后续" and not explicit_future, rel
     if LATER.search(text):
         return "后续", "文字推断（信号本身写的是后续决策）", True, ""
     g = ngrams(normalize_text(text), 2)
@@ -147,7 +160,8 @@ def signal_scope(sig, j: dict):
 
 
 def _this_decision_signals(j: dict) -> list:
-    return [s for s in (j.get("changes_if") or []) if signal_scope(s, j)[0] == "本次"]
+    # conflicting marks are counted as THIS decision: the conservative choice for a stop-signal cap
+    return [s for s in (j.get("changes_if") or []) if signal_scope(s, j)[0] in ("本次", "冲突")]
 
 
 def check(case: dict, depth: str = "专业") -> List[dict]:
@@ -208,6 +222,11 @@ def _check(case: dict) -> List[dict]:
                 add("J07", c.get("id", "?"), f"结论采用 {h}，但竞争性假设分析中领先的是 {res['leader']}", "说明理由（why_not_leader），或改用领先假设")
     for i, sig in enumerate(j.get("changes_if") or [], 1):
         scope, basis, misplaced, rel = signal_scope(sig, j)
+        if scope == "冲突":
+            st = sig.get("signal", "") if isinstance(sig, dict) else str(sig)
+            add("J11", f"改判信号{i}", f"“{st[:20]}”的范围标记互相矛盾：{basis}",
+                "统一 scope、decision 和 links，写清它属于本次还是后续决策")
+            continue
         if misplaced:
             st = sig.get("signal", "") if isinstance(sig, dict) else str(sig)
             add("J09", f"改判信号{i}", f"“{st[:20]}”属于后续决策" + (f"（“{rel[:16]}”）" if rel else "") + f"的核查，却列为本次决策的改判信号（依据：{basis}）",

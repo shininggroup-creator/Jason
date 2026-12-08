@@ -16,6 +16,9 @@ Input: case["triage"] (any field may be missing):
    "future_decisions": [str]}         # later decisions this one may lead to (kept separate)
 
 Rules (principle: the method serves the decision, never the reverse):
+  0. Safe default (second review of PR #4): "轻量" requires red_flags, critical_unknowns and compliance_gaps
+     to be filled in explicitly ([] = checked, nothing found) and the evidence level to be stated or derivable.
+     A missing field means "not checked", never "no risk".
   1. "轻量" needs ALL of: no red flag, no critical unknown, no blocking compliance gap, evidence not "不足"
      (code review JIB-RECON-CODE-REVIEW-001 P0-1: the amount alone never decides). A compliance gap does not
      block when it can be closed before money is committed and the decision is reversible or loss-capped.
@@ -62,7 +65,10 @@ def _evidence(case: dict, t: dict) -> str:
         if any(f["code"] == "A04" for f in res["flags"]):
             return "充分"
         return "部分" if res["scores"] and min(res["scores"].values()) < max(res["scores"].values()) else "不足"
-    return "部分"
+    return "未说明"
+
+
+RISK_FIELDS = ("red_flags", "critical_unknowns", "compliance_gaps")
 
 
 def _blocking_gaps(t: dict, reversible: bool, capped: bool) -> List[str]:
@@ -85,7 +91,9 @@ def decide(case: dict) -> dict:
     flags: List[str] = [f for f in (t.get("red_flags") or []) if f]
     unknowns: List[str] = [u for u in (t.get("critical_unknowns") or []) if u]
     gaps = _blocking_gaps(t, reversible, capped)
-    blockers = ([f"否决类信号：{'、'.join(flags)}"] if flags else []) + ([f"重大未知：{'、'.join(unknowns)}"] if unknowns else []) \
+    missing = [k for k in RISK_FIELDS if k not in t]
+    blockers = ([f"风险字段未填写：{'、'.join(missing)}（无法区分“已查无风险”和“没有查”）"] if missing else []) \
+        + (["证据充分程度未说明"] if ev == "未说明" else []) + ([f"否决类信号：{'、'.join(flags)}"] if flags else []) + ([f"重大未知：{'、'.join(unknowns)}"] if unknowns else []) \
         + ([f"合规缺口：{'、'.join(gaps)}"] if gaps else []) + (["证据不足"] if ev == "不足" else [])
     why: List[str] = []
     uncapped = not reversible and not capped

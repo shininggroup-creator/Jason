@@ -10,7 +10,8 @@ def tri(**kw):
 
 class Dispatch(unittest.TestCase):
     def test_low_risk_capped_is_light(self):
-        self.assertEqual(D.decide(tri(stake=800, reversible=False, loss_capped=True, evidence="充分"))["level"], "轻量")
+        # 第二轮复审后：轻量档要求风险字段明确填写（空列表 = 已查无发现）
+        self.assertEqual(D.decide(screened(stake=800, reversible=False, loss_capped=True, evidence="充分"))["level"], "轻量")
 
     def test_red_flag_blocks_simplification(self):
         d = D.decide(tri(stake=800, loss_capped=True, evidence="充分", red_flags=["收款户名与登记主体不符"]))
@@ -80,7 +81,7 @@ class ReviewP0(unittest.TestCase):
 
     def test_p0_1_gap_resolvable_before_commit_may_stay_light(self):
         gap = {"text": "入场前须提交公众责任险证明", "resolvable_before_commit": True}
-        self.assertEqual(D.decide(tri(stake=180, reversible=True, evidence="充分", compliance_gaps=[gap]))["level"], "轻量")
+        self.assertEqual(D.decide(screened(stake=180, reversible=True, evidence="充分", compliance_gaps=[gap]))["level"], "轻量")
 
     def test_p0_1_red_flag_irreversible_high_is_deep(self):
         d = D.decide(tri(stake=30000, evidence="部分", red_flags=["收款账户与签约主体不一致"]))
@@ -99,3 +100,32 @@ class ReviewP0(unittest.TestCase):
     def test_p0_2_costly_check_reversible_may_downgrade(self):
         d = D.decide(tri(stake=25000, reversible=True, evidence="不足", investigation_cost=30000))
         self.assertFalse(d["hold_or_decline"])
+
+
+def screened(**kw):
+    """风险字段都已明确填写（空列表表示已查过、没有发现）。"""
+    base = {"red_flags": [], "critical_unknowns": [], "compliance_gaps": []}
+    base.update(kw)
+    return {"triage": base}
+
+
+class Review2MissingFields(unittest.TestCase):
+    """第二轮复审：风险字段没填时，不能当成“已查无风险”而进入轻量档。"""
+
+    def test_missing_risk_fields_not_light(self):
+        d = D.decide(tri(stake=300, reversible=True, evidence="充分"))
+        self.assertNotEqual(d["level"], "轻量")
+        self.assertTrue(any("未填写" in w for w in d["why"]))
+
+    def test_partially_missing_fields_not_light(self):
+        d = D.decide({"triage": {"stake": 300, "reversible": True, "evidence": "充分", "red_flags": [], "critical_unknowns": []}})
+        self.assertNotEqual(d["level"], "轻量")
+
+    def test_evidence_not_stated_not_light(self):
+        self.assertNotEqual(D.decide(screened(stake=300, reversible=True))["level"], "轻量")
+
+    def test_explicitly_screened_low_risk_is_light(self):
+        self.assertEqual(D.decide(screened(stake=300, reversible=True, evidence="充分"))["level"], "轻量")
+
+    def test_missing_fields_do_not_lower_high_risk(self):
+        self.assertEqual(D.decide(tri(stake=60000, evidence="不足"))["level"], "深度")

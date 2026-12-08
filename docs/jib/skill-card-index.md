@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 464 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 494 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -453,6 +453,36 @@
 | SK-437 | 沉没成本与创业停止决策：只看前瞻增量 ｜ Sunk Costs in Startup Kill Decisions | P2-Batch-13（B级） |
 | SK-438 | 规划谬误与参考类预测：创业工期和预算的外部视角修正 ｜ Planning Fallacy and Reference Class Forecasting for Startups | P2-Batch-13（B级） |
 | SK-439 | 真伪 PMF 判定：增长、留存、盈利缺一不可 ｜ Real vs False Product-Market Fit | P2-Batch-13（B级） |
+| SK-440 | AI 价值链与利润池：芯片、云、模型、应用 ｜ AI Value Chain and Profit Pools: Chips, Cloud, Models, Apps | P2-Batch-15（A级） |
+| SK-441 | GPU 算力供需：从 NVIDIA 10-K 读周期、集中度与风险 ｜ GPU Compute Supply and Demand from NVIDIA 10-K | P2-Batch-15（A级） |
+| SK-442 | 大模型训练成本结构与 6ND 估算 ｜ LLM Training Cost Structure and the 6ND Estimate | P2-Batch-15（A级） |
+| SK-443 | 推理成本与 token 定价：一次请求多少钱 ｜ Inference Cost and Token Pricing per Request | P2-Batch-15（A级） |
+| SK-444 | 推理价格下降曲线与产品规划 ｜ Inference Price Decline Curves and Product Planning | P2-Batch-15（A级） |
+| SK-445 | Kaplan 缩放定律及其商业含义 ｜ Kaplan Scaling Laws and Their Business Implications | P2-Batch-15（A级） |
+| SK-446 | Chinchilla 算力最优与"为推理而过训练" ｜ Chinchilla Compute-Optimal Training and Over-training for Inference | P2-Batch-15（A级） |
+| SK-447 | 开源与闭源模型的竞争格局 ｜ Open-Weight vs Closed Model Competition | P2-Batch-15（B级） |
+| SK-448 | AI 应用单位经济学：推理成本压缩毛利 ｜ AI App Unit Economics: Inference Costs Compress Gross Margin | P2-Batch-15（A级） |
+| SK-449 | AI 护城河：数据、分发、工作流嵌入与"套壳"风险 ｜ AI Moats: Data, Distribution, Workflow Embedding and Wrapper Risk | P2-Batch-15（B级） |
+| SK-450 | AI 产品定价：按席位、按用量、按结果 ｜ AI Pricing Models: Per Seat, Usage-Based, Outcome-Based | P2-Batch-15（A级） |
+| SK-451 | AI Agent 经济学：多步成功率、自动化率与人机分工 ｜ AI Agent Economics: Compounding Success, Automation Rate and Human-in-the-Loop | P2-Batch-15（A级） |
+| SK-452 | Agent 评估方法：pass@k、pass^k 与成本-准确率前沿 ｜ Evaluating Agents: pass@k, pass^k and the Cost-Accuracy Frontier | P2-Batch-15（A级） |
+| SK-453 | 生产率实证一：生成式 AI 客服研究（Brynjolfsson-Li-Raymond） ｜ Productivity Evidence I: Generative AI at Work in Customer Support | P2-Batch-15（A级） |
+| SK-454 | 生产率实证二：Copilot 随机实验与 Noy-Zhang 写作实验 ｜ Productivity Evidence II: Copilot RCT and Noy-Zhang Writing Experiment | P2-Batch-15（A级） |
+| SK-455 | 生产率反向证据：资深开发者变慢、锯齿边界与零工资效应 ｜ Counter-Evidence on AI Productivity: Slowdowns, the Jagged Frontier and Null Earnings Effects | P2-Batch-15（A级） |
+| SK-456 | 劳动力暴露度：GPTs are GPTs 的方法与误读 ｜ Occupational Exposure to LLMs: Method and Misreadings of "GPTs are GPTs" | P2-Batch-15（A级） |
+| SK-457 | 宏观生产率的保守估计：Acemoglu 的 Hulten 定理算法 ｜ Conservative Macro Estimates: Acemoglu's Hulten-Theorem Calculation | P2-Batch-15（A级） |
+| SK-458 | AI 采纳曲线：个人、员工与企业口径为何差这么多 ｜ AI Adoption Curves: Why Individual, Worker and Firm Measures Differ | P2-Batch-15（A级） |
+| SK-459 | 企业 AI 落地障碍：从试点到生产的漏斗 ｜ Enterprise AI Adoption Barriers: The Pilot-to-Production Funnel | P2-Batch-15（B级） |
+| SK-460 | 评测与基准的局限：数据污染与 Goodhart 定律 ｜ Limits of AI Benchmarks: Data Contamination and Goodhart's Law | P2-Batch-15（A级） |
+| SK-461 | 欧盟《人工智能法》风险分级与合规时间表 ｜ EU AI Act Risk Tiers and Compliance Timeline | P2-Batch-15（A级） |
+| SK-462 | 中国生成式 AI 监管要点：《暂行办法》与《标识办法》 ｜ China's Generative AI Rules: Interim Measures and Labeling Measures | P2-Batch-15（A级） |
+| SK-463 | 训练数据与版权风险：合理使用、授权与输出侵权 ｜ Training Data and Copyright Risk: Fair Use, Licensing and Output Infringement | P2-Batch-15（B级） |
+| SK-464 | 中小企业 AI 落地 ROI 测算框架 ｜ SME AI ROI Framework with Monte Carlo | P2-Batch-15（A级） |
+| SK-465 | 幻觉与可靠性的业务风险控制 ｜ Managing Business Risk from Hallucinations and Unreliable AI Output | P2-Batch-15（A级） |
+| SK-466 | AI 资本开支回本测算："6000 亿美元问题" ｜ AI Capex Payback: The "$600B Question" | P2-Batch-15（A级） |
+| SK-467 | 模型路由与级联：成本与质量的权衡 ｜ Model Routing and Cascades: Trading Off Cost and Quality | P2-Batch-15（A级） |
+| SK-468 | 训练数据授权的商业机制：Reddit 案例 ｜ The Economics of Data Licensing for AI: The Reddit Case | P2-Batch-15（A级） |
+| SK-469 | AI 产业与应用经济学综合诊断清单 ｜ AI Industry and Application Economics: Integrated Diagnostic Checklist | P2-Batch-15（B级） |
 | SK-470 | 三表勾稽：利润表、资产负债表、现金流量表如何互相校验 ｜ Three-Statement Linkage and Tie-out Checks | P2-Batch-11（A级） |
 | SK-471 | 自由现金流 FCFF 与 FCFE：口径、计算与常见混用 ｜ Free Cash Flow to the Firm (FCFF) vs Free Cash Flow to Equity (FCFE) | P2-Batch-11（A级） |
 | SK-472 | WACC 估计：无风险利率、ERP、beta 与权重 ｜ Estimating WACC: Risk-free Rate, ERP, Beta and Weights | P2-Batch-11（A级） |

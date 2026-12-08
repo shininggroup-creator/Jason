@@ -1,6 +1,6 @@
 # JIB 技能卡编号索引
 
-更新：2026-12-07 ｜ 维护：Claude ｜ 共 399 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
+更新：2026-12-07 ｜ 维护：Claude ｜ 共 419 张（SK-001～SK-174 第一阶段；SK-175 起第二阶段，编号段内可能留空）
 来源：从学习库按笔记类型列出的标题自动生成。本文件只记编号和名称，不含笔记 ID。
 
 ## 用法：写新卡时的引用检查（Jason 2026-12-07 要求，长期执行）
@@ -258,6 +258,26 @@
 | SK-242 | 结论自动逻辑检查清单 ｜ Automated Logic Checklist for Conclusions | P2-Batch-03（A级） |
 | SK-243 | 可复现性补充：种子方差与运行清单 ｜ Reproducibility Supplement: Seed Variance and Run Manifest | P2-Batch-03（A级） |
 | SK-244 | 因果方法选择路线图与稳健性/证伪检验 ｜ Choosing a Causal Design and Robustness Checks | P2-Batch-03（A级） |
+| SK-245 | 供需均衡与冲击识别：价格变化来自供给还是需求 ｜ Supply-Demand Equilibrium & Shock Identification | P2-Batch-12（A级） |
+| SK-246 | 价格弹性：估算方法与商业定价 ｜ Price Elasticity of Demand for Pricing | P2-Batch-12（A级） |
+| SK-247 | 收入弹性与交叉价格弹性：识别替代品与互补品 ｜ Income & Cross-Price Elasticity | P2-Batch-12（B级） |
+| SK-248 | 边际分析与利润最大化：MR=MC 与加成定价 ｜ Marginal Analysis & Profit Maximization | P2-Batch-12（A级） |
+| SK-249 | 机会成本与经济利润：算上放弃的工资，生意到底赚不赚钱 ｜ Opportunity Cost & Economic Profit | P2-Batch-12（A级） |
+| SK-250 | 沉没成本的经济决策面：继续还是止损（升级补充卡） ｜ Sunk Costs in Business Decisions | P2-Batch-12（A级） |
+| SK-251 | 固定成本、可变成本、盈亏平衡与经营杠杆 ｜ Cost Structure, Break-even & Operating Leverage | P2-Batch-12（A级） |
+| SK-252 | 规模经济与范围经济：如何检验是否真实存在 ｜ Testing Economies of Scale & Scope | P2-Batch-12（B级） |
+| SK-253 | 消费者剩余、生产者剩余与支付意愿 ｜ Consumer & Producer Surplus, Willingness to Pay | P2-Batch-12（A级） |
+| SK-254 | 价格歧视：一级、二级、三级与合法边界 ｜ Price Discrimination: Degrees & Legal Limits | P2-Batch-12（A级） |
+| SK-255 | 外部性与庇古税：市场失灵中的商业机会与监管风险 ｜ Externalities & Pigouvian Taxes | P2-Batch-12（B级） |
+| SK-256 | 公共品与搭便车：非排他产品如何收费与商业化 ｜ Public Goods, Free Riders & Monetization | P2-Batch-12（B级） |
+| SK-257 | 拍卖与价格发现：机制选择与赢家诅咒 ｜ Auctions & Price Discovery | P2-Batch-12（A级） |
+| SK-258 | 做市、买卖价差与询价：中间商如何靠价差和库存定价 ｜ Market Making, Bid-Ask Spread & RFQ | P2-Batch-12（B级） |
+| SK-259 | 产能过剩的经济机制：停产点、退出壁垒与行业周期 ｜ Overcapacity, Shutdown Point & Exit Barriers | P2-Batch-12（B级） |
+| SK-260 | 库存清算与尾货定价：时间价值、持有成本、残值与渠道冲突 ｜ Clearance & Markdown Pricing | P2-Batch-12（A级） |
+| SK-261 | 需求曲线估计：价格实验、历史数据与联合分析 ｜ Estimating Demand Curves | P2-Batch-12（A级） |
+| SK-262 | 税负归宿与价格管制：成本冲击由谁承担、限价会造成什么 ｜ Tax Incidence & Price Controls | P2-Batch-12（A级） |
+| SK-263 | 市场结构与定价权：用 Lerner 指数判断谁能加价 ｜ Market Structure & Pricing Power (Lerner Index) | P2-Batch-12（B级） |
+| SK-264 | 从经济机制判断商业机会：谁的剩余没被获取、哪里价格发现失灵（综合卡） ｜ Spotting Business Opportunities from Economic Mechanisms | P2-Batch-12（B级） |
 | SK-265 | 科斯企业边界理论：企业为何存在、规模止于何处 ｜ Coase Theory of the Firm Boundary | P2-Batch-05（A级） |
 | SK-266 | 科斯定理与社会成本：零交易成本基准与制度比较 ｜ Coase Theorem and the Problem of Social Cost | P2-Batch-05（A级） |
 | SK-267 | 交易维度与治理匹配：资产专用性、不确定性、频率 ｜ Williamson Transaction Dimensions and Discriminating Alignment | P2-Batch-05（A级） |

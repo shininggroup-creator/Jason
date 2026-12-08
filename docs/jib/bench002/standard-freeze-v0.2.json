@@ -1,0 +1,10 @@
+{
+  "standard_version": "v0.2-draft",
+  "standard_file": "docs/jib/bench002/standard-v0.2-draft.md",
+  "standard_sha256": "c5138aa09a1bfa07694169280b214c0684f9529bc856c2dae3cafaff1079174c",
+  "rules_file": "config/bench002_rules_v0.2.json",
+  "rules_sha256": "c368a6cfed04cd6da403a37847dbe529e55118e4d285b2267a3a4d7546742555",
+  "review_status": "claude_reviewed_draft",
+  "frozen_by": "Claude",
+  "frozen_at": "2026-12-08T02:54:14+00:00"
+}

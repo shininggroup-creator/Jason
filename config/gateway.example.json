@@ -1,0 +1,26 @@
+{
+  "_comment": "示例配置，只含占位符。复制到 ~/.jib/gateway.json（或 JIB_GATEWAY_CONFIG 指定的路径）后填入真实知识库 ID。真实配置不得提交到仓库。",
+  "formal_whitelist": [
+    "KB_FORMAL_FAKE"
+  ],
+  "quarantine": [
+    "KB_QUARANTINE_FAKE"
+  ],
+  "test": [
+    "KB_TEST_FAKE"
+  ],
+  "review_floor": "second_reviewed",
+  "below_floor_policy": "reject",
+  "validation_token_sha256": null,
+  "allow_authorized_flag": false,
+  "audit_log": "~/.jib/gateway_audit.jsonl",
+  "audit_salt": "",
+  "hook_extra_blocked_tools": [],
+  "write_token_sha256": null,
+  "share_token_sha256": null,
+  "review_ledger": "~/.jib/review_ledger.json",
+  "review_ledger_sha256": null,
+  "require_version_match": true,
+  "learning_safe_mode": true,
+  "note_topics_file": "~/.jib/note_topics.json"
+}

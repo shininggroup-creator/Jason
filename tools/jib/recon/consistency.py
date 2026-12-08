@@ -6,6 +6,8 @@ from __future__ import annotations
 from typing import List
 
 from tools.jib.logic_validator import check_causal_absolute
+from tools.jib.recon.contradictions import FACT_KINDS, HYP_KIND, _hyp_marks
+from tools.jib.recon.gaps import ABSENT, LIMIT
 from tools.jib.recon.model import independence_groups, source_origin
 
 LEVEL = {"high": 3, "高": 3, "moderate": 2, "中": 2, "medium": 2, "low": 1, "低": 1}
@@ -19,11 +21,31 @@ def level(conf) -> int:
     return LEVEL.get(str(conf).strip().lower(), 0)
 
 
+def _absence_unbounded(e: dict) -> bool:
+    """A "not found" item that names no channel coverage: a gap, not proof of absence (SK-081)."""
+    text = str(e.get("claim", ""))
+    is_abs = e.get("kind") == "absence" or bool(ABSENT.search(text))
+    return is_abs and not e.get("coverage") and not LIMIT.search(text + " " + str(e.get("note", "")))
+
+
+def scope(c: dict, ev: dict, hyps: List[str]):
+    """Hypotheses a conclusion is about (JIB-RECON-BUGFIX-001).
+    Explicit conclusions[].hypothesis (str or list) wins; otherwise the hypotheses every cited item supports;
+    None when it cannot be told (then every hypothesis is in scope: the conservative old behaviour)."""
+    h = c.get("hypothesis")
+    if h:
+        return {h} if isinstance(h, str) else set(h), True
+    sets = [_hyp_marks(ev[x])[0] for x in c.get("evidence", []) if x in ev and _hyp_marks(ev[x])[0]]
+    inferred = set.intersection(*sets) if sets else set()
+    return (inferred or None), False
+
+
 def check(case: dict) -> List[dict]:
     groups = independence_groups(case)
     ev = {e["id"]: e for e in case.get("evidence", [])}
     open_cx = [c for c in case.get("contradictions", []) if c.get("status") != "resolved"]
     origin = {s["id"]: source_origin(s, case) for s in case.get("sources", [])}
+    hyps = [h.get("id") for h in case.get("hypotheses", [])]
     issues = []
     for c in case.get("conclusions", []):
         cid, cited = c.get("id", "?"), c.get("evidence", [])
@@ -42,15 +64,35 @@ def check(case: dict) -> List[dict]:
         fresh = [e for e in good if e.get("age_status") in (None, "有效")]
         stale = [e["id"] for e in good if e.get("age_status") == "过期"]
         spec_only = all(e.get("kind") in ("speculation", "inference") for e in good)
-        against = []
+        # Contradicting evidence, scoped (JIB-RECON-BUGFIX-001):
+        #  - 假设证据相反 on H counts only when the conclusion is about H, and only H's AGAINST items count.
+        #    Evidence for a rival hypothesis is competition (ACH), not a contradiction of this conclusion;
+        #    evidence supporting several hypotheses is not against any of them.
+        #  - factual conflicts (数值冲突) count when the conclusion cites one side.
+        #  - 口径差异 / 时点差异 are not contradictions (verification V01 / timeliness handle them).
+        #  - "not found" without channel coverage is a gap, not a contradiction (reported separately).
+        sc, explicit = scope(c, ev, hyps)
+        against, absent = [], []
         for cx in open_cx:
-            if cx.get("kind") == "假设证据相反":
-                if set(cx.get("for", [])) & set(cited):
+            if cx.get("kind") == HYP_KIND:
+                if sc is None:          # scope unknown: old conservative rule
+                    if set(cx.get("for", [])) & set(cited):
+                        against += [x for x in cx.get("against", []) if x not in cited]
+                    elif set(cx.get("against", [])) & set(cited):
+                        against += [x for x in cx.get("for", []) if x not in cited]
+                elif cx.get("subject") in sc:
                     against += [x for x in cx.get("against", []) if x not in cited]
-                elif set(cx.get("against", [])) & set(cited):
-                    against += [x for x in cx.get("for", []) if x not in cited]
-            elif set(cx["evidence"]) & set(cited):
+            elif cx.get("kind") in FACT_KINDS and set(cx.get("evidence", [])) & set(cited):
                 against += [x for x in cx["evidence"] if x not in cited]
+        for x in list(against):
+            if x in ev and _absence_unbounded(ev[x]):
+                against.remove(x)
+                absent.append(x)
+        if absent:
+            issues.append({"conclusion": cid, "type": "未查到不等于不存在", "detail": sorted(set(absent))})
+        if lv >= 3 and against and not explicit and (sc is None or len(sc) > 1):
+            issues.append({"conclusion": cid, "type": "结论假设范围不明",
+                           "detail": "结论没写 hypothesis，所引证据同时支持多个假设，无法判断哪些反证针对它"})
         own = [e for e in good if origin.get(e["source"]) in ("subject", "subject_relay", "interested")]
         if lv >= 2 and own and len(own) == len(good):
             issues.append({"conclusion": cid, "type": "依据全为对方自述",

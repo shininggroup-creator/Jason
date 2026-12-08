@@ -148,8 +148,11 @@ def _contradictions(case, **_):
     register(case)
     contradictions.update_ledger(case)
     open_ = contradictions.open_items(case)
-    issues = [{"code": "未解决矛盾", "target": c["id"], "detail": f"{c['kind']}：{c.get('subject', '')}",
-               "fix": review.FIX["未解决矛盾"]} for c in open_]
+    issues = []
+    for c in open_:
+        t = review.CX_TYPE.get(c.get("kind"), "未解决矛盾")
+        issues.append({"code": t, "target": c["id"], "detail": f"{c['kind']}：{c.get('subject', '')}",
+                       "fix": review.FIX[t]})
     issues += [i for i in verification.check(case) if i["code"] == "V05"]
     return issues, {"ledger": case.get("contradictions", [])}
 

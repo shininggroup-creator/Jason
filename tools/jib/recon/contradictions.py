@@ -16,11 +16,46 @@ def _num(v):
         return None
 
 
+FACT_KINDS = ("数值冲突",)          # genuinely incompatible statements about one fact
+BASIS_KIND, PERIOD_KIND, HYP_KIND = "口径差异", "时点差异", "假设证据相反"
+
+
+def _period(e: dict):
+    m = e.get("metric") if isinstance(e.get("metric"), dict) else {}
+    p = e.get("period") or m.get("period")
+    return normalize_text(str(p)) if p not in (None, "") else None
+
+
+def _basis_differs(a: dict, b: dict) -> bool:
+    """Both items describe their basis and a shared key (other than period) differs (BUGFIX-001)."""
+    ma, mb = a.get("metric"), b.get("metric")
+    if not (isinstance(ma, dict) and isinstance(mb, dict)):
+        return False
+    return any(normalize_text(str(ma[k])) != normalize_text(str(mb[k])) for k in set(ma) & set(mb) if k != "period")
+
+
+def _hyp_marks(e: dict):
+    """(supported, contradicted) hypotheses: explicit ACH marks (C / I / II) count as well as supports/contradicts."""
+    sup, con = set(e.get("supports", [])), set(e.get("contradicts", []))
+    for h, m in (e.get("ach") or {}).items():
+        if m == "C":
+            sup.add(h)
+        elif m in ("I", "II"):
+            con.add(h)
+    return sup, con
+
+
 def detect(case: dict, rel_tol: float = 0.05) -> List[dict]:
     """New contradictions:
     - value: two evidence items on the same subject (+unit) whose values differ by > rel_tol
-      (non-numeric values: differ after normalisation);
-    - hypothesis: one item supports H while another contradicts H.
+      (non-numeric values: differ after normalisation). Classified (JIB-RECON-BUGFIX-001):
+        口径差异  both items state a basis (metric) and it differs  -> not comparable, not a factual conflict
+        时点差异  both items state an observation period and it differs -> a change over time, not a conflict
+        数值冲突  otherwise (same or unknown basis and period) -> a genuine factual contradiction; an item with no
+                 basis or period stays here: what was not stated is not assumed to differ
+    - hypothesis (假设证据相反): one item supports H while another contradicts H. This is a tension inside ONE
+      hypothesis for ACH to weigh, not a factual contradiction; evidence supporting several hypotheses only
+      matters for the hypothesis that also has evidence against it.
     Existing ledger entries (same evidence set) keep their status."""
     found = []
     by_subj = defaultdict(list)
@@ -36,17 +71,23 @@ def detect(case: dict, rel_tol: float = 0.05) -> List[dict]:
                 else:
                     diff = normalize_text(str(a["value"])) != normalize_text(str(b["value"]))
                 if diff:
-                    found.append({"evidence": sorted([a["id"], b["id"]]), "kind": "数值冲突",
+                    pa, pb = _period(a), _period(b)
+                    kind = (BASIS_KIND if _basis_differs(a, b) else
+                            PERIOD_KIND if pa and pb and pa != pb else "数值冲突")
+                    found.append({"evidence": sorted([a["id"], b["id"]]), "kind": kind,
                                   "subject": a["subject"], "values": [a["value"], b["value"]]})
     sup, con = defaultdict(set), defaultdict(set)
     for e in case.get("evidence", []):
-        for h in e.get("supports", []):
+        if e.get("status") == "retracted":
+            continue
+        s_, c_ = _hyp_marks(e)
+        for h in s_:
             sup[h].add(e["id"])
-        for h in e.get("contradicts", []):
+        for h in c_:
             con[h].add(e["id"])
     for h in sup:
         if con.get(h):
-            found.append({"evidence": sorted(sup[h] | con[h]), "kind": "假设证据相反", "subject": h,
+            found.append({"evidence": sorted(sup[h] | con[h]), "kind": HYP_KIND, "subject": h,
                           "for": sorted(sup[h]), "against": sorted(con[h])})
     return found
 

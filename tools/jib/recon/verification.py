@@ -21,8 +21,9 @@ Issues:
   V03 stage overstated: the conclusion relies on a later stage (e.g. approved / funded / under construction)
       than any cited evidence shows, or no cited evidence states a stage at all
   V04 extrapolation: a forecast conclusion cites only backward-looking evidence and names no driver
-  V05 interested party vs independent record: a value conflict where one side comes from a party with a
-      stake (subject / interested origin) and the other from an independent source
+  V05 interested party vs independent record: a value conflict (or a basis difference, e.g. guide price vs
+      sale records) where one side comes from a party with a stake (subject / interested origin) and the other
+      from an independent source
 """
 from __future__ import annotations
 
@@ -120,14 +121,21 @@ def check(case: dict) -> List[dict]:
                 add("V04", cid, "预测结论只引用了历史数据，没有写明推动未来变化的因素及其证据",
                     "列出驱动因素（供需、政策、利率、项目进度等）并各自给出证据；没有就把结论改为“历史上……”的描述")
 
-    # V05: interested party vs independent record (reuses the contradiction ledger fields)
+    # V05: interested party vs independent record (reuses the contradiction ledger fields). Also on 口径差异
+    # (JIB-RECON-BUGFIX-001): an agent's guide / asking price against independent sale records differs in basis,
+    # yet that gap is exactly the promotional-vs-actual signal; the basis difference must not hide it.
     for cx in case.get("contradictions", []):
-        if cx.get("kind") != "数值冲突" or cx.get("status") == "resolved":
+        if cx.get("kind") not in ("数值冲突", "口径差异") or cx.get("status") == "resolved":
             continue
         sides = [ev.get(x) for x in cx.get("evidence", []) if x in ev]
         origins = [source_origin(srcs.get(e.get("source"), {}), case) in INTERESTED for e in sides]
         if any(origins) and not all(origins):
-            add("V05", cx.get("id", "?"),
-                f"“{cx.get('subject', '')}”：利益相关方给出的数值与独立记录不符",
-                "以独立记录为准（如官方成交登记、审计报表），利益相关方的数字只作为其主张引用")
+            if cx["kind"] == "口径差异":
+                add("V05", cx.get("id", "?"),
+                    f"“{cx.get('subject', '')}”：利益相关方的数字与独立记录口径不同（如指导价与实际成交），且数值不一致",
+                    "不要用利益相关方口径的数字代替独立记录；决策以独立记录为准，并写明两者差距")
+            else:
+                add("V05", cx.get("id", "?"),
+                    f"“{cx.get('subject', '')}”：利益相关方给出的数值与独立记录不符",
+                    "以独立记录为准（如官方成交登记、审计报表），利益相关方的数字只作为其主张引用")
     return issues

@@ -14,7 +14,7 @@ import json
 import sys
 
 from tools.jib.zh_cli import zh_json
-from tools.jib.recon import ach, contradictions, judgment, report, requirements, review, source_map, update
+from tools.jib.recon import ach, contradictions, depth, judgment, report, requirements, review, source_map, update
 
 
 def _load(p):
@@ -66,6 +66,9 @@ def main(argv=None) -> int:
     h.add_argument("case", help="案件文件（JSON）")
     g = sub.add_parser("judge", help="综合研判检查：结论是否落到决策、概率用语、风险与机会、关键假设")
     g.add_argument("case", help="案件文件（JSON）")
+    g.add_argument("--depth", choices=["轻量", "专业", "深度"], default="专业", help="分析深度（由 cli depth 给出）")
+    d = sub.add_parser("depth", help="分析深度调度：按决策风险、可逆性、证据和成本选轻量、专业或深度")
+    d.add_argument("case", help="案件文件（JSON，含 triage 段）")
     u = sub.add_parser("update", help="动态更新与复盘：撤回证据、观察指标触发、修改纪律、预测记分")
     u.add_argument("case", help="案件文件（JSON）")
     u.add_argument("--before", help="更新前的案件文件，用来比较领先假设是否改变")
@@ -84,9 +87,12 @@ def main(argv=None) -> int:
         before = _load(a.before) if a.before else None
         sys.stdout.write(update.render(case, before))
         return 1 if update.check(case, before) else 0
+    if a.cmd == "depth":
+        sys.stdout.write(depth.render(case))
+        return 0
     if a.cmd == "judge":
-        sys.stdout.write(judgment.render(case))
-        return 1 if judgment.check(case) else 0
+        sys.stdout.write(judgment.render(case, a.depth))
+        return 1 if judgment.check(case, a.depth) else 0
     if a.cmd == "ach":
         res = ach.analyse(case)
         sys.stdout.write(ach.render(res))

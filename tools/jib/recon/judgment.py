@@ -18,6 +18,9 @@ Issues:
   J07 conclusion confidence >= moderate while ACH flags a weak linchpin, or the conclusion's hypothesis
       is not the ACH leader and no reason is given
   J08 nothing listed that would change the judgment
+  J10 (depth-aware) more stop signals for THIS decision than the chosen depth allows (light: 2, professional: 4)
+Depth "轻量" runs only J01 J02 J03 J07 J09 J10: a low-risk, reversible decision does not need a full risk,
+opportunity and assumption register (round 6-8 test T4: demanding them led to added preconditions).
   J09 scope creep: a check that belongs to a LATER decision (scope "后续", or text naming a later/bigger
       order) shows up among the signals that would stop or change THIS decision. Found in the round 6-8
       test: the bottom line said "the test report only matters for the big order", yet the stop list said
@@ -98,7 +101,27 @@ def _names_option(text: str, options: List[str]) -> bool:
     return False
 
 
-def check(case: dict) -> List[dict]:
+LIGHT_CODES = {"J01", "J02", "J03", "J07", "J09", "J10"}
+MAX_STOP = {"轻量": 2, "专业": 4, "深度": 6}
+
+
+def _this_decision_signals(j: dict) -> list:
+    return [s for s in (j.get("changes_if") or []) if not (isinstance(s, dict) and s.get("scope") == "后续")]
+
+
+def check(case: dict, depth: str = "专业") -> List[dict]:
+    out = _check(case)
+    j = case.get("judgment") or {}
+    n = len(_this_decision_signals(j))
+    if n > MAX_STOP.get(depth, 4):
+        out.append({"code": "J10", "target": "changes_if", "detail": f"本次决策的停止或改判信号有 {n} 条，超过{depth}档上限 {MAX_STOP.get(depth, 4)} 条",
+                    "fix": "只保留真正会让人停手的信号；其他改为后续决策的检查或观察项"})
+    if depth == "轻量":
+        out = [x for x in out if x["code"] in LIGHT_CODES]
+    return out
+
+
+def _check(case: dict) -> List[dict]:
     out: List[dict] = []
     add = lambda code, target, detail, fix: out.append({"code": code, "target": target, "detail": detail, "fix": fix})
     j = case.get("judgment") or {}
@@ -160,10 +183,10 @@ def check(case: dict) -> List[dict]:
     return out
 
 
-def render(case: dict) -> str:
-    iss = check(case)
+def render(case: dict, depth: str = "专业") -> str:
+    iss = check(case, depth)
     j = case.get("judgment") or {}
-    L = ["# 综合研判检查", "", f"结论：{j.get('bottom_line', '（未写）')}", f"建议：{j.get('recommendation', '（未写）')}", "",
+    L = [f"# 综合研判检查（{depth}档）", "", f"结论：{j.get('bottom_line', '（未写）')}", f"建议：{j.get('recommendation', '（未写）')}", "",
          f"## 待修正事项（{len(iss)}）", ""]
     L += [f"- [{x['code']}] {x['target']}：{x['detail']}。{x['fix']}" for x in iss] or ["- 无"]
     return "\n".join(L) + "\n"

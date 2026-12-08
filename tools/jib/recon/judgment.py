@@ -21,8 +21,9 @@ Issues:
   J10 (depth-aware) more stop signals for THIS decision than the chosen depth allows (light: 2, professional: 4)
 Depth "轻量" runs only J01 J02 J03 J07 J09 J10: a low-risk, reversible decision does not need a full risk,
 opportunity and assumption register (round 6-8 test T4: demanding them led to added preconditions).
-  J09 scope creep: a check that belongs to a LATER decision (scope "后续", or text naming a later/bigger
-      order) shows up among the signals that would stop or change THIS decision. Found in the round 6-8
+  J09 scope creep: a check that belongs to a LATER decision shows up among the signals that would stop or
+      change THIS decision. Decided by structure first ("scope", "decision" vs judgment.decision_id, "links"
+      to risk/assumption ids); wording ("大单", "明年" ...) and text similarity are only fallbacks. Found in the round 6-8
       test: the bottom line said "the test report only matters for the big order", yet the stop list said
       "no test report -> pause the sample order", turning a deferred check into a precondition.
 Bare Chinese "可能" is NOT treated as a band word: in everyday Chinese it usually means "possible",
@@ -105,8 +106,48 @@ LIGHT_CODES = {"J01", "J02", "J03", "J07", "J09", "J10"}
 MAX_STOP = {"轻量": 2, "专业": 4, "深度": 6}
 
 
+def _item_scope(r: dict, j: dict):
+    """Scope of a risk / assumption / opportunity: explicit "scope", then "decision" vs judgment.decision_id,
+    then (auxiliary) wording. Returns ("本次" | "后续" | None, basis)."""
+    if r.get("scope") in ("本次", "后续"):
+        return r["scope"], "scope 标识"
+    if r.get("decision") and j.get("decision_id"):
+        return ("本次" if r["decision"] == j["decision_id"] else "后续"), "decision 编号"
+    if LATER.search(str(r.get("text", ""))):
+        return "后续", "文字推断"
+    return None, ""
+
+
+def signal_scope(sig, j: dict):
+    """Scope of one changes_if entry. Structured marks decide first; wording is only a fallback
+    (code review JIB-RECON-CODE-REVIEW-001 P1-1, P1-2).
+    Returns (scope, basis, misplaced, related_text): misplaced = listed for THIS decision but belongs to a later one."""
+    items = {r.get("id"): r for k in ("risks", "assumptions", "opportunities") for r in (j.get(k) or []) if r.get("id")}
+    d = sig if isinstance(sig, dict) else {"signal": str(sig)}
+    text = str(d.get("signal", ""))
+    linked = [(items[x], _item_scope(items[x], j)[0]) for x in d.get("links") or [] if x in items]
+    future_links = [r for r, sc in linked if sc == "后续"]
+    if d.get("scope") == "后续":
+        return "后续", "scope 标识", False, ""
+    if d.get("decision") and j.get("decision_id") and d["decision"] != j["decision_id"]:
+        return "后续", "decision 编号", True, ""
+    if future_links:
+        basis = "结构化关联（标注为本次，但关联的事项属于后续决策）" if d.get("scope") == "本次" else "结构化关联"
+        return "后续", basis, True, str(future_links[0].get("text", ""))
+    if d.get("scope") == "本次" or linked:
+        return "本次", "scope 标识" if d.get("scope") == "本次" else "结构化关联", False, ""
+    if LATER.search(text):
+        return "后续", "文字推断（信号本身写的是后续决策）", True, ""
+    g = ngrams(normalize_text(text), 2)
+    for r in (j.get(k) or [] for k in ("risks", "assumptions", "opportunities")):
+        for it in r:
+            if _item_scope(it, j)[0] == "后续" and len(g & ngrams(normalize_text(f"{it.get('text', '')} {it.get('indicator', '')}"), 2)) >= 3:
+                return "后续", "辅助：文字相似", True, str(it.get("text", ""))
+    return "本次", "默认", False, ""
+
+
 def _this_decision_signals(j: dict) -> list:
-    return [s for s in (j.get("changes_if") or []) if not (isinstance(s, dict) and s.get("scope") == "后续")]
+    return [s for s in (j.get("changes_if") or []) if signal_scope(s, j)[0] == "本次"]
 
 
 def check(case: dict, depth: str = "专业") -> List[dict]:
@@ -165,19 +206,12 @@ def _check(case: dict) -> List[dict]:
             h = c.get("hypothesis")
             if h and res["leader"] and h != res["leader"] and not c.get("why_not_leader"):
                 add("J07", c.get("id", "?"), f"结论采用 {h}，但竞争性假设分析中领先的是 {res['leader']}", "说明理由（why_not_leader），或改用领先假设")
-    later = [r for k in ("risks", "assumptions", "opportunities") for r in (j.get(k) or [])
-             if r.get("scope") == "后续" or (r.get("scope") != "本次" and LATER.search(str(r.get("text", ""))))]
     for i, sig in enumerate(j.get("changes_if") or [], 1):
-        st = sig.get("signal", "") if isinstance(sig, dict) else str(sig)
-        if isinstance(sig, dict) and sig.get("scope") == "后续":
-            continue
-        g = ngrams(normalize_text(st), 2)
-        for r in later:
-            shared = g & ngrams(normalize_text(f"{r.get('text', '')} {r.get('indicator', '')}"), 2)
-            if len(shared) >= 3:
-                add("J09", f"改判信号{i}", f"“{st[:20]}”属于后续决策（“{str(r.get('text', ''))[:16]}”）的核查，却列为本次决策的改判信号",
-                    "后续决策的核查单独列出、写明属于哪个决策；不要把它变成本次决策的前提")
-                break
+        scope, basis, misplaced, rel = signal_scope(sig, j)
+        if misplaced:
+            st = sig.get("signal", "") if isinstance(sig, dict) else str(sig)
+            add("J09", f"改判信号{i}", f"“{st[:20]}”属于后续决策" + (f"（“{rel[:16]}”）" if rel else "") + f"的核查，却列为本次决策的改判信号（依据：{basis}）",
+                "后续决策的核查单独列出、写明属于哪个决策（scope 或 decision）；不要把它变成本次决策的前提")
     if not (j.get("changes_if") or case.get("gaps")):
         add("J08", "changes_if", "没有写出什么情况会改变判断", "列出会推翻或修正判断的信号")
     return out

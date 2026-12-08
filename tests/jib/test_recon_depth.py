@@ -20,7 +20,8 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(D.decide(tri(stake=60000, reversible=False, loss_capped=False, evidence="不足"))["level"], "深度")
 
     def test_check_costlier_than_stake_caps_depth(self):
-        d = D.decide(tri(stake=25000, evidence="不足", investigation_cost=30000))
+        # 审核 P0-2 后：只有损失可逆或有上限时才因费用降档；不可逆的情形见 ReviewP0
+        d = D.decide(tri(stake=25000, reversible=True, evidence="不足", investigation_cost=30000))
         self.assertEqual(d["level"], "专业")
 
     def test_high_but_sufficient_stays_professional(self):
@@ -61,3 +62,40 @@ class LightJudgment(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewP0(unittest.TestCase):
+    """JIB-RECON-CODE-REVIEW-001：只按金额分档、费用高就降档的问题。"""
+
+    def test_p0_1_low_stake_insufficient_evidence_not_light(self):
+        self.assertNotEqual(D.decide(tri(stake=500, reversible=True, evidence="不足"))["level"], "轻量")
+
+    def test_p0_1_critical_unknown_not_light(self):
+        d = D.decide(tri(stake=500, loss_capped=True, evidence="充分", critical_unknowns=["收货人是否真实存在"]))
+        self.assertNotEqual(d["level"], "轻量")
+
+    def test_p0_1_compliance_gap_not_light(self):
+        d = D.decide(tri(stake=900, loss_capped=True, evidence="充分", compliance_gaps=["产品未做强制安全认证即上架销售"]))
+        self.assertNotEqual(d["level"], "轻量")
+
+    def test_p0_1_gap_resolvable_before_commit_may_stay_light(self):
+        gap = {"text": "入场前须提交公众责任险证明", "resolvable_before_commit": True}
+        self.assertEqual(D.decide(tri(stake=180, reversible=True, evidence="充分", compliance_gaps=[gap]))["level"], "轻量")
+
+    def test_p0_1_red_flag_irreversible_high_is_deep(self):
+        d = D.decide(tri(stake=30000, evidence="部分", red_flags=["收款账户与签约主体不一致"]))
+        self.assertEqual(d["level"], "深度")
+
+    def test_p0_2_costly_check_with_fraud_risk_keeps_depth_and_holds(self):
+        d = D.decide(tri(stake=25000, evidence="不足", investigation_cost=30000, red_flags=["收款账户为第三方公司"]))
+        self.assertEqual(d["level"], "深度")
+        self.assertTrue(d["hold_or_decline"])
+
+    def test_p0_2_costly_check_irreversible_holds(self):
+        d = D.decide(tri(stake=25000, evidence="不足", investigation_cost=30000))
+        self.assertEqual(d["level"], "深度")
+        self.assertTrue(d["hold_or_decline"])
+
+    def test_p0_2_costly_check_reversible_may_downgrade(self):
+        d = D.decide(tri(stake=25000, reversible=True, evidence="不足", investigation_cost=30000))
+        self.assertFalse(d["hold_or_decline"])

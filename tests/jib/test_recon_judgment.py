@@ -82,3 +82,41 @@ class TScope(unittest.TestCase):
 
     def test_no_false_alarm(self):
         self.assertNotIn("J09", codes(_case()))
+
+
+class ReviewP1(unittest.TestCase):
+    """JIB-RECON-CODE-REVIEW-001：J09 结构化校验、J10 字符串信号范围。"""
+
+    def _c(self, risks, signals):
+        c = _case()
+        c["judgment"].update(risks=risks, changes_if=signals)
+        return c
+
+    def test_p1_1_structured_link_to_future_item_without_text_overlap(self):
+        r = [{"id": "R9", "text": "认证文件不齐", "scope": "后续", "likelihood": "约 30%", "impact": "高", "indicator": "索要"}]
+        c = self._c(r, [{"signal": "供应商迟迟不回邮件", "links": ["R9"]}])
+        self.assertIn("J09", [x["code"] for x in J.check(c, "轻量")])
+
+    def test_p1_1_explicit_this_decision_scope_beats_text_similarity(self):
+        r = [{"id": "R9", "text": "大单前测试报告不齐", "scope": "后续", "likelihood": "约 30%", "impact": "高", "indicator": "索要测试报告"}]
+        c = self._c(r, [{"signal": "样品到货后测试报告与型号不符", "scope": "本次"}])
+        self.assertNotIn("J09", [x["code"] for x in J.check(c, "轻量")])
+
+    def test_p1_1_decision_id_mismatch_is_future(self):
+        c = self._c([{"id": "R9", "text": "认证", "decision": "D2", "likelihood": "低", "impact": "高", "indicator": "x"}],
+                    [{"signal": "没拿到认证", "links": ["R9"]}])
+        c["judgment"]["decision_id"] = "D1"
+        self.assertIn("J09", [x["code"] for x in J.check(c, "轻量")])
+
+    def test_p1_1_future_wording_in_string_signal(self):
+        c = self._c([], ["明年大单前拿不到 RCM 证书"])
+        self.assertIn("J09", [x["code"] for x in J.check(c, "轻量")])
+
+    def test_p1_2_string_future_signals_not_counted_in_j10(self):
+        c = self._c([], ["收款账户改为个人", "要求改银行转账", "明年大单前查 RCM", "以后签长约前查市政许可"])
+        self.assertNotIn("J10", [x["code"] for x in J.check(c, "轻量")])
+
+    def test_p1_2_linked_future_dict_not_counted_in_j10(self):
+        r = [{"id": "R9", "text": "认证", "scope": "后续"}]
+        c = self._c(r, ["收款账户改为个人", "要求改银行转账", {"signal": "没拿到认证", "links": ["R9"]}])
+        self.assertNotIn("J10", [x["code"] for x in J.check(c, "轻量")])

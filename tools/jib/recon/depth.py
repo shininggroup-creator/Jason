@@ -11,16 +11,23 @@ Input: case["triage"] (any field may be missing):
    "evidence": "充分"|"部分"|"不足",    # if missing, inferred from ACH (A04 -> 充分)
    "investigation_cost": number,      # cost of the next check (money; time converted by the user)
    "red_flags": [str],                # veto signals seen in the material
+   "critical_unknowns": [str],        # unknowns that could flip THIS decision (who is paid, is the product legal...)
+   "compliance_gaps": [str | {"text", "resolvable_before_commit": bool}],  # legal/safety requirements not yet met
    "future_decisions": [str]}         # later decisions this one may lead to (kept separate)
 
 Rules (principle: the method serves the decision, never the reverse):
-  1. Red flags (payment to a person/third party, identity mismatch, safety/legal ban on sale, fraud signs)
-     force at least "专业", however small the stake: guards against over-simplifying.
+  1. "轻量" needs ALL of: no red flag, no critical unknown, no blocking compliance gap, evidence not "不足"
+     (code review JIB-RECON-CODE-REVIEW-001 P0-1: the amount alone never decides). A compliance gap does not
+     block when it can be closed before money is committed and the decision is reversible or loss-capped.
+     Any of these present -> at least "专业"; with a stake >= HIGH that is irreversible and uncapped -> "深度".
   2. Low risk (stake <= LOW, or reversible / loss capped with stake < HIGH) -> "轻量".
      Sufficient evidence and risk not high -> "轻量".
   3. High risk (stake >= HIGH, irreversible, loss not capped) with evidence "不足" -> "深度".
   4. Otherwise "专业".
-  5. If the next check costs more than the money it protects (stake), do not go deeper than "专业".
+  5. If the next check costs more than the money it protects (stake): when nothing serious is involved
+     (no red flag / unknown / blocking gap, and the loss is reversible or capped) go no deeper than "专业".
+     When safety, law, fraud or an irreversible loss is involved, do NOT drop the checks: keep the depth and set
+     hold_or_decline = True, i.e. postpone or refuse the deal if the checks are not worth paying for (P0-2).
 Checks needed only for a FUTURE decision never become conditions of the current one (see judgment J09);
 they are listed under "后续决策" with the decision they belong to.
 """
@@ -28,16 +35,12 @@ from __future__ import annotations
 
 import copy
 import json
-import re
 import sys
 from typing import List, Optional
 
 from tools.jib.recon import ach
 
 LOW, HIGH = 2000, 20000
-RED = re.compile(r"私人账户|个人账户|第三方账户|第三国账户|改账户|户名不符|名称不一致|查无此|冒用|伪造|禁止销售|不得销售|召回|安全事故|诈骗|骗局|"
-                 r"personal account|third.party account|name mismatch|forged|fake|recall|banned", re.I)
-
 PLAN = {
     "轻量": {"tools": ["judge --depth 轻量"],
             "output": "开头一句话给出决定；理由不超过 3 条；本次决策的停止信号最多 2 条；后续决策的检查单独列出",
@@ -62,36 +65,56 @@ def _evidence(case: dict, t: dict) -> str:
     return "部分"
 
 
+def _blocking_gaps(t: dict, reversible: bool, capped: bool) -> List[str]:
+    out = []
+    for g in t.get("compliance_gaps") or []:
+        if isinstance(g, dict):
+            if g.get("resolvable_before_commit") and (reversible or capped):
+                continue
+            out.append(str(g.get("text", "")))
+        elif g:
+            out.append(str(g))
+    return out
+
+
 def decide(case: dict) -> dict:
     t = case.get("triage") or {}
     stake: Optional[float] = t.get("stake")
     reversible, capped = bool(t.get("reversible")), bool(t.get("loss_capped"))
     ev = _evidence(case, t)
-    text = " ".join(map(str, t.get("red_flags") or []))
     flags: List[str] = [f for f in (t.get("red_flags") or []) if f]
+    unknowns: List[str] = [u for u in (t.get("critical_unknowns") or []) if u]
+    gaps = _blocking_gaps(t, reversible, capped)
+    blockers = ([f"否决类信号：{'、'.join(flags)}"] if flags else []) + ([f"重大未知：{'、'.join(unknowns)}"] if unknowns else []) \
+        + ([f"合规缺口：{'、'.join(gaps)}"] if gaps else []) + (["证据不足"] if ev == "不足" else [])
     why: List[str] = []
-    high = stake is not None and stake >= HIGH and not reversible and not capped
+    uncapped = not reversible and not capped
+    high = stake is not None and stake >= HIGH and uncapped
     low = stake is not None and (stake <= LOW or ((reversible or capped) and stake < HIGH))
     if stake is None:
         why.append("没有给出本次决策的金额，按中等风险处理")
-    if high and ev == "不足":
+    if high and (ev == "不足" or flags or unknowns or gaps):
         level = "深度"
-        why.append(f"高风险（金额 {stake}，不可逆、损失无上限）且证据不足")
-    elif low or (ev == "充分" and not high):
+        why.append(f"高风险（金额 {stake}，不可逆、损失无上限），并且" + "；".join(blockers))
+    elif (low or (ev == "充分" and not high)) and not blockers:
         level = "轻量"
         why.append("低风险：" + "、".join(x for x, ok in ((f"金额 {stake}", stake is not None and stake <= LOW), ("可逆", reversible), ("损失有上限", capped)) if ok)
                    if low else f"证据{ev}，风险不高")
     else:
         level = "专业"
-        why.append(f"风险中等或证据{ev}")
+        why.append(("不得简化：" + "；".join(blockers)) if blockers else f"风险中等或证据{ev}")
+    hold = False
     cost = t.get("investigation_cost")
-    if level == "深度" and cost is not None and stake is not None and cost >= stake:
-        level = "专业"
-        why.append(f"下一步核查费用（{cost}）不低于本次金额（{stake}），不再加深")
-    if (flags or RED.search(text)) and level == "轻量":
-        level = "专业"
-        why.append("出现否决类信号：" + "、".join(flags)[:60] + "，不得简化")
-    return {"level": level, "evidence": ev, "why": why, **PLAN[level],
+    if cost is not None and stake is not None and cost >= stake and level != "轻量":
+        serious = bool(flags or unknowns or gaps) or uncapped
+        if serious:
+            hold = True
+            why.append(f"下一步核查费用（{cost}）不低于本次金额（{stake}），但涉及安全、法律、欺诈或不可逆损失：不省略核查；"
+                       "不值得花这笔核查费，就暂缓或放弃这笔交易")
+        elif level == "深度":
+            level = "专业"
+            why.append(f"下一步核查费用（{cost}）不低于本次金额（{stake}），损失可逆或有上限，不再加深")
+    return {"level": level, "evidence": ev, "why": why, **PLAN[level], "hold_or_decline": hold,
             "goal": t.get("goal", ""), "future_decisions": t.get("future_decisions") or []}
 
 
@@ -100,6 +123,8 @@ def render(case: dict) -> str:
     L = [f"# 分析深度：{d['level']}", "", f"- 服务的决策：{d['goal'] or '（未写）'}", f"- 证据充分程度：{d['evidence']}",
          "- 理由：" + "；".join(d["why"]), "- 调用工具：" + "、".join(f"`cli {x}`" for x in d["tools"]),
          f"- 输出要求：{d['output']}", ""]
+    if d["hold_or_decline"]:
+        L[-1:-1] = ["- **建议：在必要核查完成前暂缓交易；核查不值得做，就放弃交易，不要跳过核查直接成交**"]
     if d["future_decisions"]:
         L += ["## 后续决策（单独处理，不作为本次决策的前提）", ""] + [f"- {x}" for x in d["future_decisions"]] + [""]
     return "\n".join(L)

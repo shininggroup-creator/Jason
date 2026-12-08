@@ -41,6 +41,7 @@ def main(argv=None) -> int:
     a = sp.add_parser("discover"); a.add_argument("--agency", action="append", choices=["jellis", "barryplant", "fletchers", "buxton"])
     a.add_argument("--max-pages", type=int, default=300); a.add_argument("--recheck-days", type=int, default=3)
     a.add_argument("--no-import", action="store_true", help="只写 TSV，不导入数据库")
+    a.add_argument("--all-suburbs", action="store_true", help="不按 114 个目标郊区筛选（覆盖四家中介站点地图的全部房源，需多天建缓存）")
     args = ap.parse_args(argv)
     cfg = config.load(args.private_dir)
     c = db.connect(cfg.db_path)
@@ -91,7 +92,7 @@ def main(argv=None) -> int:
         from datetime import date
         from .adapters import agency
         day = date.today().isoformat()
-        subs = agency.load_target_suburbs(config.REPO_ROOT / "private" / "mel_property" / "suburbs.json")
+        subs = None if args.all_suburbs else agency.load_target_suburbs(config.REPO_ROOT / "private" / "mel_property" / "suburbs.json")
         cache_dir = cfg.private_dir / "cache"
         res = agency.discover(args.agency, subs, max_pages=args.max_pages, recheck_days=args.recheck_days,
                               cache_path=cache_dir / "agency_cache.json")

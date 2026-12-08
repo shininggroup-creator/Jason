@@ -30,3 +30,9 @@
   - 不得修改正式技能卡。
   - 题库不得进入得到大脑或公开仓库。
   - 本会话曾作答 BENCH-001，不能担任 BENCH-001 的作答者或评分者；BENCH-002 的题库由独立实例编写。
+
+## IMPLEMENTATION 阶段（2026-12-08，Claude）
+- **状态**：待审（引擎与虚构数据测试完成；真实正式测试未执行）
+- **产出**：`tools/jib/bench002/{engine,freeze,grading,groups,binding,isolation,skilltype,binom_check}.py`、`pipeline/reanalyze.py`、`config/bench002_rules_v0.2.json`、`docs/jib/bench002/standard-freeze-v0.2.json`、`docs/jib/bench002/implementation-report.md`、`tests/jib/test_bench002_engine.py`（34 项）
+- **待 Jason**：确认知识库接入、题库私有长期存储位置、预算（异源评分为付费 API）；批准后重新命题 v2 题库。
+- **待 Codex**：实现真实 answerer / rater 适配器（接口见报告第三节），只用虚构数据测试，走 PR。

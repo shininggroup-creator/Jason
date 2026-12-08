@@ -14,7 +14,7 @@ import json
 import sys
 
 from tools.jib.zh_cli import zh_json
-from tools.jib.recon import ach, contradictions, judgment, report, requirements, review, source_map
+from tools.jib.recon import ach, contradictions, judgment, report, requirements, review, source_map, update
 
 
 def _load(p):
@@ -66,6 +66,9 @@ def main(argv=None) -> int:
     h.add_argument("case", help="案件文件（JSON）")
     g = sub.add_parser("judge", help="综合研判检查：结论是否落到决策、概率用语、风险与机会、关键假设")
     g.add_argument("case", help="案件文件（JSON）")
+    u = sub.add_parser("update", help="动态更新与复盘：撤回证据、观察指标触发、修改纪律、预测记分")
+    u.add_argument("case", help="案件文件（JSON）")
+    u.add_argument("--before", help="更新前的案件文件，用来比较领先假设是否改变")
     a = ap.parse_args(argv)
     case = _load(a.case)
     if a.cmd == "check":
@@ -77,6 +80,10 @@ def main(argv=None) -> int:
         else:
             sys.stdout.write(_check_text(res))
         return 1 if res["corrections"] else 0
+    if a.cmd == "update":
+        before = _load(a.before) if a.before else None
+        sys.stdout.write(update.render(case, before))
+        return 1 if update.check(case, before) else 0
     if a.cmd == "judge":
         sys.stdout.write(judgment.render(case))
         return 1 if judgment.check(case) else 0

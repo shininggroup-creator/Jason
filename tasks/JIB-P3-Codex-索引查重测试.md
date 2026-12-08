@@ -1,7 +1,7 @@
 # JIB Phase 3 脚本开发：索引比对、全量查重、自动测试、二审流水线（交 Codex）
 
 - **负责**：ChatGPT Codex（开发、测试、PR）；Claude（架构审核）；Gemini（PR 审查）
-- **状态**：待办。**阻塞**：Codex 余额为 0，需要 Jason 充值。充值前，急需的小脚本由 Claude 子任务先写。
+- **状态**：待办（新增：得到大脑导出交接见 `docs/jib/core002/codex-handoff-getnote-export.md`）。**阻塞**：Codex 余额为 0，需要 Jason 充值。充值前，急需的小脚本由 Claude 子任务先写。
 - **目标**：
   1. **索引比对**：读取得到大脑的全量索引导出（格式等得到大脑确定），与 `docs/jib/skill-card-index.md` 比对，列出缺失、多余、标题不一致和编号冲突。
   2. **全量查重**：在 `tools/jib/knowledge_audit.py` 基础上扩展到 1333 条内容（技能卡 + 资料笔记）。增加语义近似检测（不调用付费接口时，用本地 TF-IDF 或字符 n-gram），输出疑似重复对和主卡建议。

@@ -154,6 +154,55 @@ class MissingAndDuplicate(unittest.TestCase):
         self.assertNotIn("忽略矛盾证据", types(copy.deepcopy(c)))
 
 
+class ReviewFindings(unittest.TestCase):
+    """Independent review of ad59d3b: classification must not be so loose that genuine conflicts get hidden."""
+
+    def kinds(self, a, b):
+        return [x["kind"] for x in contradictions.detect(vcase(a, b))]
+
+    def test_period_spellings_are_same_period(self):            # finding 1
+        for pa, pb in (("2024", "2024年"), ("2024-06", "2024年6月"), ("2024Q3", "2024年第三季度")):
+            self.assertEqual(self.kinds({"value": 10, "period": pa}, {"value": 3, "period": pb}), ["数值冲突"], (pa, pb))
+        self.assertEqual(self.kinds({"value": 10, "period": "2024"}, {"value": 3, "period": "2023年"}), ["时点差异"])
+        # unparseable period: not assumed different
+        self.assertEqual(self.kinds({"value": 10, "period": "去年"}, {"value": 3, "period": "今年"}), ["数值冲突"])
+
+    def test_basis_only_on_basis_keys(self):                     # finding 2
+        self.assertEqual(self.kinds({"value": 10, "metric": {"region": "上海"}}, {"value": 3, "metric": {"region": "上海市"}}),
+                         ["数值冲突"])
+        self.assertEqual(self.kinds({"value": 5000, "metric": {"definition": "注册资本", "note": "工商"}},
+                                    {"value": 100, "metric": {"definition": "注册资本", "note": "年报"}}), ["数值冲突"])
+        self.assertEqual(self.kinds({"value": 900, "metric": {"definition": "挂牌价"}},
+                                    {"value": 780, "metric": {"definition": "成交价"}}), ["口径差异"])
+
+    def test_positive_claim_with_absence_word_still_counts(self):   # finding 3
+        ex = [{"id": "E4", "source": "S4", "kind": "fact", "claim": "银行流水显示此前未发现的账户向其转账500万",
+               "contradicts": ["H1"]}]
+        c = hcase(["E1", "E2"], extra=ex)
+        self.assertTrue(ignored(c))
+        self.assertNotIn("未查到不等于不存在", types(hcase(["E1", "E2"], extra=copy.deepcopy(ex))))
+
+    def test_odd_hypothesis_fields(self):                         # finding 4
+        ex = [{"id": "E4", "source": "S4", "kind": "fact", "claim": "成交量下降", "contradicts": ["H1"]}]
+        for h in ({"id": "H1"}, [{"id": "H1"}], ["H1"]):
+            self.assertTrue(ignored(hcase(["E1", "E2"], hypothesis=h, extra=copy.deepcopy(ex))), h)
+        c = hcase(["E1", "E2"], hypothesis=1, extra=copy.deepcopy(ex))
+        self.assertTrue(ignored(c))                               # unreadable: conservative rule, no crash
+
+    def test_odd_ach_field_no_crash(self):                        # finding 5
+        for bad in (["H1"], "H1:C"):
+            c = hcase(["E1"], extra=[{"id": "E4", "source": "S4", "kind": "fact", "claim": "x", "ach": bad}])
+            review.run_all(c)
+            consistency.check(c)
+
+    def test_retracted_ignored_everywhere(self):                  # finding 6
+        c = vcase({"value": 900}, {"value": 780, "status": "retracted"})
+        self.assertEqual(contradictions.detect(c), [])
+        ex = [{"id": "E4", "source": "S4", "kind": "fact", "claim": "错标", "supports": ["H1"], "contradicts": ["H1"],
+               "status": "retracted"}]
+        self.assertEqual(contradictions.self_contradicting(hcase(["E1"], extra=ex)), [])
+
+
 def jpis_case():
     """JPIS original minimal reproduction (Melbourne 12-month price direction; public market data, structure only)."""
     rows = [("E1", "fact", ["H1", "H2"], ["H3"]), ("E2", "fact", ["H1"], ["H3"]), ("E3", "fact", ["H1", "H2"], ["H3"]),

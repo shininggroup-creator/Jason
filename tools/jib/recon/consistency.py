@@ -7,7 +7,7 @@ from typing import List
 
 from tools.jib.logic_validator import check_causal_absolute
 from tools.jib.recon.contradictions import FACT_KINDS, HYP_KIND, _hyp_marks
-from tools.jib.recon.gaps import ABSENT, LIMIT
+from tools.jib.recon.gaps import LIMIT
 from tools.jib.recon.model import independence_groups, source_origin
 
 LEVEL = {"high": 3, "高": 3, "moderate": 2, "中": 2, "medium": 2, "low": 1, "低": 1}
@@ -22,10 +22,11 @@ def level(conf) -> int:
 
 
 def _absence_unbounded(e: dict) -> bool:
-    """A "not found" item that names no channel coverage: a gap, not proof of absence (SK-081)."""
+    """A "not found" item (kind == "absence", as in ACH A03) that names no channel coverage: a gap, not proof
+    of absence (SK-081). Wording alone does not decide it: "转账来自此前未发现的账户" is a positive finding."""
     text = str(e.get("claim", ""))
-    is_abs = e.get("kind") == "absence" or bool(ABSENT.search(text))
-    return is_abs and not e.get("coverage") and not LIMIT.search(text + " " + str(e.get("note", "")))
+    return (e.get("kind") == "absence" and not e.get("coverage")
+            and not LIMIT.search(text + " " + str(e.get("note", ""))))
 
 
 def scope(c: dict, ev: dict, hyps: List[str]):
@@ -33,8 +34,17 @@ def scope(c: dict, ev: dict, hyps: List[str]):
     Explicit conclusions[].hypothesis (str or list) wins; otherwise the hypotheses every cited item supports;
     None when it cannot be told (then every hypothesis is in scope: the conservative old behaviour)."""
     h = c.get("hypothesis")
-    if h:
-        return {h} if isinstance(h, str) else set(h), True
+    if h not in (None, "", [], {}):
+        items = h if isinstance(h, list) else [h]
+        ids = set()
+        for x in items:
+            x = x.get("id") if isinstance(x, dict) else x
+            if isinstance(x, (str, int)) and str(x):
+                ids.add(str(x))
+        known = set(map(str, hyps)) if hyps else ids
+        if ids and ids <= known:
+            return ids, True
+        return None, False      # unreadable or unknown hypothesis: conservative old rule, nothing silently dropped
     sets = [_hyp_marks(ev[x])[0] for x in c.get("evidence", []) if x in ev and _hyp_marks(ev[x])[0]]
     inferred = set.intersection(*sets) if sets else set()
     return (inferred or None), False

@@ -3,6 +3,7 @@ until a resolution is written. Unresolved contradictions must surface in the rep
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import defaultdict
 from typing import List
 
@@ -20,24 +21,52 @@ FACT_KINDS = ("数值冲突",)          # genuinely incompatible statements abou
 BASIS_KIND, PERIOD_KIND, HYP_KIND = "口径差异", "时点差异", "假设证据相反"
 
 
+_CN_Q = {"一": "1", "二": "2", "三": "3", "四": "4"}
+
+
 def _period(e: dict):
+    """Canonical observation period ("2024", "2024-Q3", "2024-06"), or None when absent or not parseable.
+    Spelling variants of one period ("2024" / "2024年", "2024-06" / "2024年6月") compare equal (independent
+    review of BUGFIX-001); an unparseable period returns None so the pair stays a factual conflict."""
     m = e.get("metric") if isinstance(e.get("metric"), dict) else {}
     p = e.get("period") or m.get("period")
-    return normalize_text(str(p)) if p not in (None, "") else None
+    if p in (None, ""):
+        return None
+    t = str(p).strip()
+    y = re.fullmatch(r"(\d{4})\s*年?(?:\s*[-/.]?\s*(?:[Qq]\s*([1-4])|第\s*([1-4一二三四])\s*季度?|(\d{1,2})\s*月?))?", t)
+    if not y:
+        return None
+    year, q1, q2, mon = y.groups()
+    if q1 or q2:
+        return f"{year}-Q{q1 or _CN_Q.get(q2, q2)}"
+    if mon:
+        return f"{year}-{int(mon):02d}" if 1 <= int(mon) <= 12 else None
+    return year
+
+
+BASIS_KEYS = ("definition", "unit", "geography", "region", "basis", "method", "scope")
 
 
 def _basis_differs(a: dict, b: dict) -> bool:
-    """Both items describe their basis and a shared key (other than period) differs (BUGFIX-001)."""
+    """Both items describe their basis and a basis key differs (BUGFIX-001). Only basis keys count (notes or
+    other fields do not), and a value contained in the other ("上海" / "上海市") is the same basis."""
     ma, mb = a.get("metric"), b.get("metric")
     if not (isinstance(ma, dict) and isinstance(mb, dict)):
         return False
-    return any(normalize_text(str(ma[k])) != normalize_text(str(mb[k])) for k in set(ma) & set(mb) if k != "period")
+    for k in set(ma) & set(mb) & set(BASIS_KEYS):
+        x, y = normalize_text(str(ma[k])), normalize_text(str(mb[k]))
+        if x and y and x not in y and y not in x:
+            return True
+    return False
 
 
 def _hyp_marks(e: dict):
     """(supported, contradicted) hypotheses: explicit ACH marks (C / I / II) count as well as supports/contradicts."""
-    sup, con = set(e.get("supports", [])), set(e.get("contradicts", []))
-    for h, m in (e.get("ach") or {}).items():
+    def ids(v):
+        return {str(x) for x in v if isinstance(x, (str, int))} if isinstance(v, list) else set()
+    sup, con = ids(e.get("supports")), ids(e.get("contradicts"))
+    ach_marks = e.get("ach") if isinstance(e.get("ach"), dict) else {}
+    for h, m in ach_marks.items():
         if m == "C":
             sup.add(h)
         elif m in ("I", "II"):
@@ -60,6 +89,8 @@ def detect(case: dict, rel_tol: float = 0.05) -> List[dict]:
     found = []
     by_subj = defaultdict(list)
     for e in case.get("evidence", []):
+        if e.get("status") == "retracted":
+            continue
         if e.get("subject") and e.get("value") not in (None, ""):
             by_subj[(normalize_text(e["subject"]), normalize_text(str(e.get("unit", ""))))].append(e)
     for (subj, _), items in by_subj.items():
@@ -148,6 +179,8 @@ def self_contradicting(case: dict) -> List[dict]:
     """One evidence item both supports and contradicts the same hypothesis: a coding error to fix."""
     out = []
     for e in case.get("evidence", []):
+        if e.get("status") == "retracted":
+            continue
         s_, c_ = _hyp_marks(e)
         both = sorted(s_ & c_)
         if both:

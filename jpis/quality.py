@@ -196,3 +196,99 @@ def evidence(a: dict, soi_date: str | None, today: str) -> dict:
     good = sum(1 for _, s, _ in items if s in ("有", "通过", "已查", "新"))
     level = "较充分" if good >= 4 else ("部分" if good >= 2 else "不足")
     return {"level": level, "items": items}
+
+
+# ---------- JPIS-RANKING-006：价格说明状态、可比成交质量、A/B 榜 ----------
+SOI_STATUS = ("有可比成交", "中介注明无可比成交", "PDF解析失败", "尚未获取价格说明", "可比成交质量不足")
+
+
+def soi_status(c, pid: str, valid_n: int, raw_n: int, text_of=None) -> str:
+    """区分五种状态。PDF 乱码不能当成没有成交记录。"""
+    doc = c.execute("SELECT local_path FROM listing_documents WHERE property_id=? AND kind='soi' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+    if not doc:
+        return "尚未获取价格说明"
+    if raw_n > 0:
+        return "有可比成交" if valid_n >= 2 else "可比成交质量不足"
+    text = ""
+    path = doc["local_path"] if hasattr(doc, "keys") else doc[0]
+    try:
+        text = text_of(path) if text_of else (soi_pdf_text(path) if path and Path(path).exists() else "")
+    except Exception:  # noqa: BLE001
+        text = ""
+    letters = sum(ch.isalpha() for ch in text)
+    if not text.strip() or letters < 0.3 * len(text.strip()) or "Comparable" not in text:
+        return "PDF解析失败"
+    seg = text[text.find("Comparable property 1"):] if "Comparable property 1" in text else text[text.find("Comparable"):]
+    if re.search(r"Address\s+N/?A", seg) or "no comparable" in seg.lower():
+        return "中介注明无可比成交"
+    return "PDF解析失败"
+
+
+def soi_pdf_text(path) -> str:
+    from .adapters import soi as _S
+    return _S.pdf_text(path)
+
+
+def comp_quality(c, pid: str, subject_land: float | None, today: str, max_age_days: int = 183) -> dict:
+    """可比成交有效性：时效（6 个月内，按价格说明法定口径）+ 相似度（土地面积在 0.6–1.67 倍内）。只数有效的。"""
+    from datetime import date
+    rows = c.execute("""SELECT s.address, s.sold_date, s.price, s.land_sqm, cs.adjusted_price FROM comparable_sales cs
+                        JOIN sold_properties s ON s.id=cs.sold_id WHERE cs.subject_property_id=?""", (pid,)).fetchall()
+    t = date.fromisoformat(today)
+    valid, why = [], []
+    for r in rows:
+        age = (t - date.fromisoformat(r["sold_date"])).days if r["sold_date"] else None
+        ratio = (r["land_sqm"] / subject_land) if (r["land_sqm"] and subject_land) else None
+        bad = []
+        if age is None or age > max_age_days:
+            bad.append("超过 6 个月" if age else "无成交日期")
+        if ratio is None:
+            bad.append("缺土地面积")
+        elif not (0.6 <= ratio <= 1.67):
+            bad.append(f"土地相差过大（{ratio:.1f} 倍）")
+        (why if bad else valid).append(r if not bad else f"{r['address']}：{'、'.join(bad)}")
+    return {"raw_n": len(rows), "valid_n": len(valid), "excluded": why,
+            "valid_prices": [r["adjusted_price"] for r in valid if r["adjusted_price"]]}
+
+
+def confidence_label(a: dict) -> str:
+    ev = a.get("evidence_meta") or {}
+    vn = ev.get("valid_n", 0)
+    geo = bool((a.get("extra") or {}).get("zones"))
+    indep = (a.get("cross_check") or {}).get("independent")
+    if vn >= 5 and geo and indep:
+        return "高"
+    if vn >= 2 and geo:
+        return "中"
+    return "低"
+
+
+def a_list_ok(a: dict) -> tuple[bool, list[str]]:
+    """A 榜门槛：≥2 笔有效可比成交、政府规划/灾害初查完成、土地面积核实、房屋基本信息已知、未被否决。返回 (是否入选, 缺的项)。"""
+    miss = []
+    ev = a.get("evidence_meta") or {}
+    if ev.get("valid_n", 0) < 2:
+        miss.append(f"有效可比成交 {ev.get('valid_n', 0)} 笔（{ev.get('soi_status', '—')}）")
+    if not (a.get("extra") or {}).get("zones"):
+        miss.append("政府规划和灾害风险未查")
+    land = next((x for x in (a.get("checks") or []) if x["item"] == "实际可用面积"), None)
+    if not land or land["status"] == "风险" or "缺政府地块" in land["detail"]:
+        miss.append("土地面积未核实或与挂牌不符")
+    if not ev.get("beds") and a.get("prop_type") == "house":
+        miss.append("房屋基本信息（房间数/面积）缺")
+    if a.get("prop_type") == "townhouse":
+        t = next((x for x in (a.get("checks") or []) if x["item"] == "产权类型"), None)
+        if t and t["status"] == "风险":
+            miss.append("分层产权/共有财产待核")
+    if (a.get("score") or {}).get("status") == "否决":
+        miss.append("有否决项")
+    return (not miss, miss)
+
+
+def b_list_ok(a: dict) -> bool:
+    """B 榜（潜在捡漏）：指导价明显低于模型（预计成交/模型 ≤0.9）或土地性价比突出（≥0.7），且升值潜力不差（≥0.5）。"""
+    s = a.get("subscores") or {}
+    mexp = (a.get("fair") or {}).get("model")
+    pr = a.get("prices") or {}
+    cheap = bool(mexp and pr.get("expected_sale") and pr["expected_sale"] / mexp <= 0.9)
+    return (cheap or (s.get("land_value") or 0) >= 0.7) and (s.get("growth_potential") or 0) >= 0.5

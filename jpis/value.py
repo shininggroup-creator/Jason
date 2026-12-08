@@ -308,8 +308,32 @@ def suburb_score(sub: dict, median_pct: float) -> dict:
     return {"sub": s, "score": r, "mid": round(sum(r["range"]) / 2, 1)}
 
 
+def finalize_prices(a: dict) -> dict:
+    """RANKING-006：补“建议放弃价格”和“估值可信度”；不满足 A 榜门槛的，买入价标“待核实”。"""
+    from . import quality as Q
+    ok, miss = Q.a_list_ok(a)
+    a["a_list"], a["a_missing"], a["b_list"] = ok, miss, (not ok) and Q.b_list_ok(a)
+    p = a["prices"]
+    p["walk_away"] = p.get("fair_mid")  # 超过合理市场价值中值即放弃
+    a["confidence_label"] = Q.confidence_label(a)
+    if not ok:
+        p["buy_note"] = "待核实"
+    return a
+
+
+def _buy(a):
+    return "待核实" if a["prices"].get("buy_note") or not has_evidence(a) else _m(a["prices"].get("suggested_max"))
+
+
+def _walk(a):
+    w = a["prices"].get("walk_away", a["prices"].get("fair_mid"))
+    return "待核实" if a["prices"].get("buy_note") or not has_evidence(a) or w is None else _m(w)
+
+
 def has_evidence(a: dict) -> bool:
-    """进入推荐前 10 的门槛：至少 2 笔可比成交（模型估值不看房屋本身，单靠模型容易高估小旧房）。"""
+    """进入推荐（A 榜）的门槛。有 finalize_prices 结果时用 A 榜标准，否则至少 2 笔可比成交。"""
+    if "a_list" in a:
+        return a["a_list"]
     return ((a.get("fair") or {}).get("comps") or {}).get("n", 0) >= 2
 
 
@@ -389,43 +413,52 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
               f"{n_g}/{len(analyses)} 套已查政府规划叠加层，{n_b} 套位于山火易发区。其余未发现洪水、山火相关规划限制，**这不代表没有灾害风险**"
               "（须查 Melbourne Water 洪水高程、保险报价）。产权（Section 32）和房屋结构都还没查。", ""]
     ranked = [a for a in rank(analyses) if eligible(a, budget)]
-    # 最值得关注的 3 套：独立屋+联排综合排名前 3，优先独立核对通过、证据较充分的
-    pool = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and has_evidence(a)][:10]
-    top3 = sorted(pool, key=lambda a: (not (a.get("cross_check") or {}).get("independent"), pool.index(a)))[:3]
-    L += ["### 最值得关注的 3 套（从前 10 名中选，独立核对通过的优先）"]
-    for i, a in enumerate(top3, 1):
-        p = a["prices"]
-        L.append(f"{i}. **{a['address']}**：指导价 {a['guide_text']}，预计成交 {_m(p['expected_sale'])}，合理估值 {_rng(a, 'fair_low', 'fair_high')}，"
-                 f"建议买入上限 {_m(p['suggested_max'])}；10 年基准增值 {_m(a['returns']['scenarios']['基准'][10]['gain'])}；"
-                 f"{'独立核对通过' if (a.get('cross_check') or {}).get('independent') else '未通过独立核对，须人工核实'}。")
-    if not top3:
-        L.append("今天没有符合条件的房源。")
-    L.append("")
     for t in ("house", "townhouse", "apartment"):
         xs = [a for a in ranked if a["prop_type"] == t and has_evidence(a)][:top_n]
         L += [f"### {TYPE_LABEL[t]} 前 {len(xs)} 名（至少 2 笔可比成交）", ""]
         if not xs:
             L += ["今天没有符合条件的房源（或本类型尚未采集）。", ""]
             continue
-        L += ["| # | 地址 | 类别 | 预算口径 | 指导价 | 预计成交价 | 合理估值 | 建议买入上限 | 独立核对 | 土地 m² | 10 年基准增值 | 跌 20% 亏损 | 分数区间 | 机会 |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        L += ["| # | 地址 | 指导价 | 预计成交价 | 合理市场价值 | 高性价比买入价 | 建议放弃价 | 5/10/20 年基准增值 | 可信度 | 有效成交 | 土地 m² | 跌 20% 亏损 | 机会 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for i, a in enumerate(xs, 1):
-            r10 = a["returns"]["scenarios"]["基准"][10]
-            cv = a.get("cross_check") or {}
-            fit = "—" if a.get("fits_all_in") is None else ("两种都符合" if a["fits_all_in"] else "仅纯房价")
-            L.append(f"| {i} | {a['address']} | {a['class']} | {fit} | {a['guide_text']} | {_m(a['prices']['expected_sale'])} | {_rng(a, 'fair_low', 'fair_high')} | "
-                     f"{_m(a['prices']['suggested_max'])} | {'通过' if cv.get('independent') else '未通过'} | {int(a['land_sqm'] or 0) or '—'} | "
-                     f"{_m(r10['gain'])} | {_m(a['stress'][1]['loss_if_sold'])} | {a['score']['range'][0]}–{a['score']['range'][1]} | "
-                     f"{'；'.join(a.get('tags') or []) or '—'} |")
+            sc_ = a["returns"]["scenarios"]["基准"]
+            ev = a.get("evidence_meta") or {}
+            L.append(f"| {i} | {a['address']} | {a['guide_text']} | {_m(a['prices']['expected_sale'])} | {_rng(a, 'fair_low', 'fair_high')} | "
+                     f"{_buy(a)} | {_walk(a)} | {_m(sc_[5]['gain'])} / {_m(sc_[10]['gain'])} / {_m(sc_[20]['gain'])} | "
+                     f"{a.get('confidence_label', '—')} | {ev.get('valid_n', (a['fair'].get('comps') or {}).get('n', 0))} | {int(a['land_sqm'] or 0) or '—'} | "
+                     f"{_m(a['stress'][1]['loss_if_sold'])} | {'；'.join(a.get('tags') or []) or '—'} |")
+            if t == "townhouse":
+                chk = {x["item"]: x for x in (a.get("checks") or [])}
+                L.append(f"|  | ↳ 产权：{chk.get('产权类型', {}).get('status', '待核')}；业主委员会费用：{chk.get('业主委员会费用', {}).get('status', '待核')}；"
+                         f"土地：{chk.get('实际可用面积', {}).get('status', '待核')} |" + " |" * 11)
         L.append("")
     top = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and has_evidence(a)][:top_n]
-    weak = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and not has_evidence(a)][:top_n]
-    if weak:
-        L += ["### 模型高分但缺成交证据（须人工核实，不进入推荐）", "",
-              "| 地址 | 指导价 | 模型区间 | 土地 m² | 原因 |", "|---|---|---|---|---|"]
-        L += [f"| {a['address']} | {a['guide_text']} | {_rng(a, 'fair_low', 'fair_high')} | {int(a['land_sqm'] or 0)} | "
-              f"可比成交 {((a['fair'].get('comps') or {}).get('n', 0))} 笔；模型不看房屋大小和状况 |" for a in weak]
-        L.append("")
+    blist = [a for a in ranked if a["prop_type"] in ("house", "townhouse") and not has_evidence(a)
+             and a.get("b_list", True)][:top_n]
+    L += [f"### 潜在捡漏机会（B 榜）前 {len(blist)} 名：不给购买建议，须优先补充调查", ""]
+    if blist:
+        L += ["| # | 地址 | 类型 | 指导价 | 模型估值 | 土地 m² | 10 年基准增值 | 价格说明状态 | 待核实事项 |", "|---|---|---|---|---|---|---|---|---|"]
+        for i, a in enumerate(blist, 1):
+            ev = a.get("evidence_meta") or {}
+            L.append(f"| {i} | {a['address']} | {TYPE_LABEL[a['prop_type']][:3]} | {a['guide_text']} | {_m(a['fair'].get('model'))} | "
+                     f"{int(a['land_sqm'] or 0)} | {_m(a['returns']['scenarios']['基准'][10]['gain'])} | {ev.get('soi_status', '—')} | "
+                     f"{'；'.join(a.get('a_missing') or ['可比成交不足'])} |")
+    else:
+        L.append("今天没有符合条件的房源。")
+    L.append("")
+    # 最值得优先调查的 3 套：A 榜前 2 + B 榜第 1（B 榜只为调查，不是买入建议）
+    pri = top[:2] + blist[:1] if blist else top[:3]
+    L += ["### 最值得优先调查的 3 套"]
+    for i, a in enumerate(pri, 1):
+        tag = "A 榜（有成交证据）" if has_evidence(a) else "B 榜（潜在捡漏，原因未查明前不能认定）"
+        L.append(f"{i}. **{a['address']}**（{tag}）：指导价 {a['guide_text']}，预计成交 {_m(a['prices']['expected_sale'])}，"
+                 f"合理市场价值 {_rng(a, 'fair_low', 'fair_high')}，高性价比买入价 {_buy(a)}，建议放弃价 {_walk(a)}，可信度 {a.get('confidence_label', '—')}。")
+    L.append("")
+    if any("evidence_meta" in a for a in analyses):
+        from collections import Counter
+        cnt = Counter((a.get("evidence_meta") or {}).get("soi_status", "—") for a in analyses)
+        L += ["### 价格说明状态（进入估值的房源）", "；".join(f"{k} {v} 套" for k, v in cnt.most_common()) + "。PDF 解析失败不等于没有成交记录。", ""]
     if top and top[0].get("loan"):
         lv = top[0]["loan"]
         L += [f"### 自住 + {int(lv['lvr'] * 100)}% 贷款视角（利率 {lv['rate_pct']}%，30 年本息）", "",

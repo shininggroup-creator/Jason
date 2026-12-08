@@ -83,7 +83,8 @@ class TestValue(unittest.TestCase):
     def test_no_comps_goes_to_weak_list(self):
         a = V.analyze(lst(), SUB)
         md = V.render([a], 1_250_000, "2026-12-08")
-        self.assertIn("缺成交证据", md)
+        self.assertIn("潜在捡漏", md)
+        self.assertIn("待核实", md)
         self.assertIn("前 0 名", md)
 
     def test_answer_six_and_render(self):
@@ -140,4 +141,4 @@ class TestLoanView(unittest.TestCase):
         self.assertIsNotNone(a["loan"])
         md = V.render([a], 1_250_000, "2026-12-08")
         self.assertIn("贷款视角", md)
-        self.assertIn("仅纯房价", md)
+        self.assertIn("建议放弃价", md)

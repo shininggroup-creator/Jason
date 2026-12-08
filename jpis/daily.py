@@ -212,10 +212,16 @@ def analyze_all(c: sqlite3.Connection, sub_of, neighbour_of, budget: float, fina
         g = c.execute("SELECT parcel_json FROM property_geo WHERE property_id=? ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
         shp = json.loads(g["parcel_json"]) if g and g["parcel_json"] not in (None, "null") else None
         chk = Q.title_checks(pt, parcels.get(pid), shp, land)
+        cq = Q.comp_quality(c, pid, land, today)
+        comps = SOI.comps_estimate(cq["valid_prices"]) if cq["valid_prices"] else None  # 只用有效（相似、6 个月内）的成交
         a = V.analyze(rec, sub_of(p["suburb"]), neighbour_of(p["suburb"]), enrich.vetoes_for(c, pid), finance=finance,
-                      budget=budget, comps=enrich.comps_for(c, pid), extra=enrich.geo_extra(c, pid), prop_type=pt,
+                      budget=budget, comps=comps, extra=enrich.geo_extra(c, pid), prop_type=pt,
                       citations=Q.comp_citations(c, pid), checks=chk, price_drop_pct=_price_drop_pct(c, pid))
         a["property_id"] = pid
+        a["evidence_meta"] = {"raw_n": cq["raw_n"], "valid_n": cq["valid_n"], "excluded": cq["excluded"][:3],
+                              "soi_status": Q.soi_status(c, pid, cq["valid_n"], cq["raw_n"]), "beds": p.get("beds"),
+                              "building_sqm": p.get("building_sqm")}
+        V.finalize_prices(a)
         a["url"] = (p.get("urls") or [None])[0]
         out.append(a)
     return out, skip

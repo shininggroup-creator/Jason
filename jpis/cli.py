@@ -10,6 +10,8 @@
   report [--day D]             生成日报（私密目录）
   tick                         调度入口：运行所有到期任务
   status                       最近运行记录与来源状态
+  discover [--agency X] [--max-pages N] [--recheck-days D] [--no-import]
+                               中介官网房源发现 → private/jpis/cache/discover-<日期>.tsv，再导入（不完整扫描）
 """
 from __future__ import annotations
 
@@ -36,6 +38,9 @@ def main(argv=None) -> int:
     a = sp.add_parser("report"); a.add_argument("--day")
     a = sp.add_parser("enrich"); a.add_argument("--only", help="只处理地址包含此文字的房源")
     a = sp.add_parser("import-soi"); a.add_argument("file"); a.add_argument("address"); a.add_argument("--url")
+    a = sp.add_parser("discover"); a.add_argument("--agency", action="append", choices=["jellis", "barryplant", "fletchers", "buxton"])
+    a.add_argument("--max-pages", type=int, default=300); a.add_argument("--recheck-days", type=int, default=3)
+    a.add_argument("--no-import", action="store_true", help="只写 TSV，不导入数据库")
     args = ap.parse_args(argv)
     cfg = config.load(args.private_dir)
     c = db.connect(cfg.db_path)
@@ -82,6 +87,21 @@ def main(argv=None) -> int:
             print("找不到该房源（先导入房源）"); return 1
         d = enrich.import_soi(c, pid, args.file, args.url, row["land_sqm"])
         print(json.dumps({"comparables": d["comparables"], "estimate": d["estimate"]}, ensure_ascii=False, indent=1))
+    elif args.cmd == "discover":
+        from datetime import date
+        from .adapters import agency
+        day = date.today().isoformat()
+        subs = agency.load_target_suburbs(config.REPO_ROOT / "private" / "mel_property" / "suburbs.json")
+        cache_dir = cfg.private_dir / "cache"
+        res = agency.discover(args.agency, subs, max_pages=args.max_pages, recheck_days=args.recheck_days,
+                              cache_path=cache_dir / "agency_cache.json")
+        out = agency.write_tsv(res["records"], cache_dir / f"discover-{day}.tsv")
+        summary = {"tsv": str(out), "records": len(res["records"]), "target_suburbs": len(subs) if subs else None,
+                   "stats": {k: {kk: vv for kk, vv in v.items() if kk != "errors"} | {"errors": v["errors"][:5]}
+                             for k, v in res["stats"].items()}}
+        if not args.no_import:
+            summary["import"] = files.import_listings(c, out, platform="agency", source_id="agency_pages", day=day, complete=False)
+        print(json.dumps(summary, ensure_ascii=False, indent=1, default=str))
     elif args.cmd == "tick":
         print(json.dumps(pipeline.tick(c, cfg), ensure_ascii=False, indent=1, default=str))
     elif args.cmd == "status":

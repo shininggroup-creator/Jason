@@ -43,7 +43,7 @@ def _check_text(res: dict) -> str:
     return "\n".join(L) + "\n"
 
 
-def main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="recon")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="登记编号并运行全部检查")
@@ -72,6 +72,11 @@ def main(argv=None) -> int:
     u = sub.add_parser("update", help="动态更新与复盘：撤回证据、观察指标触发、修改纪律、预测记分")
     u.add_argument("case", help="案件文件（JSON）")
     u.add_argument("--before", help="更新前的案件文件，用来比较领先假设是否改变")
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = build_parser()
     a = ap.parse_args(argv)
     case = _load(a.case)
     if a.cmd == "check":

@@ -10,3 +10,8 @@ gateway.json
 jib_store/
 jib_index/
 bench_runs/
+
+# MEL-PROPERTY：私人购房资料（预算、意向房屋、出价策略）只放本地或私密存储，永不提交
+private/
+data/mel_property/cache/
+data/mel_property/*.sqlite

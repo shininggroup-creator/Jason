@@ -88,7 +88,7 @@ class TestValue(unittest.TestCase):
         self.assertNotIn("4 Fake St, Testville", [a["address"] for k, a in six.items() if a and not k.startswith("降价")])
         md = V.render(xs, 1_250_000, "2026-12-08", V.sensitivity(xs, n=30))
         self.assertIn("今日六问", md)
-        self.assertIn("不是估值", md)
+        self.assertIn("四种价格", md)
         self.assertIn("Richville", md)
 
     def test_suburb_score_separate(self):

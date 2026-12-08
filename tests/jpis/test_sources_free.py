@@ -140,11 +140,28 @@ class TestValueWithComps(unittest.TestCase):
         self.assertIn("可比成交", a["fair"]["basis"])
         self.assertGreater(a["score"]["confidence"], b["score"]["confidence"])
 
-    def test_townhouse_flags(self):
-        a = V.analyze(dict(LST, land_sqm="250"), SUB, prop_type="townhouse")
-        self.assertTrue(any("联排" in f for f in a["flags"]))
-        self.assertLess(a["cagr_base"], V.analyze(LST, SUB)["cagr_base"])
-        self.assertEqual(a["prop_type"], "townhouse")
+    def test_townhouse_no_unit_median_valuation(self):
+        sub = dict(SUB, unit_median=600_000, unit_cagr10=3.0)
+        a = V.analyze(dict(LST, land_sqm="250"), sub, prop_type="townhouse")
+        self.assertIsNone(a["fair"]["expected"])  # 不用 unit 中位价代替
+        self.assertIsNone(a["ratio"])
+        self.assertIsNone(a["prices"]["suggested_max"])
+        self.assertIn("price_value", a["score"]["missing"])
+        self.assertTrue(any("无同类成交" in f for f in a["flags"]))
+        comps = {"expected": 800_000, "low": 720_000, "high": 880_000, "n": 3, "spread": 4.0}
+        b = V.analyze(dict(LST, land_sqm="250", lo=780_000, hi=820_000), sub, prop_type="townhouse", comps=comps)
+        self.assertEqual(b["fair"]["expected"], 800_000)
+        self.assertGreater(b["score"]["confidence"], a["score"]["confidence"])
+
+    def test_four_prices_separate(self):
+        comps = {"expected": 1_150_000, "low": 1_035_000, "high": 1_265_000, "n": 3, "spread": 5.0}
+        a = V.analyze(LST, SUB, comps=comps)
+        p = a["prices"]
+        self.assertEqual(p["guide_high"], 1_100_000)
+        self.assertEqual(p["expected_sale"], 1_100_000)
+        self.assertIsNotNone(p["fair_mid"])
+        self.assertLess(p["suggested_max"], p["fair_mid"])
+        self.assertIn("status", a["cross_check"])
 
 
 if __name__ == "__main__":
@@ -192,3 +209,55 @@ class TestEnrichDB(unittest.TestCase):
         enrich.import_soi(self.c, "p1", None, None, 700, text=SOI_TEXT)  # 重复导入不重复写
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM comparable_sales").fetchone()[0], 2)
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM sold_properties").fetchone()[0], 2)
+
+
+class TestQuality(unittest.TestCase):
+    def setUp(self):
+        from jpis import db, sources, quality
+        self.c = db.connect(":memory:"); sources.seed(self.c); quality.ensure(self.c)
+        for pid in ("p1", "p2"):
+            self.c.execute("INSERT INTO properties(property_id,address,address_norm,first_seen,last_seen) VALUES(?,?,?,?,?)",
+                           (pid, pid, pid, "2026-12-01", "2026-12-01"))
+
+    def test_dedup_across_formats(self):
+        from jpis import quality as Q
+        for i, (addr, pid) in enumerate([("22 Fake St TESTVILLE 3999", "p1"), ("22 FAKE STREET TESTVILLE VIC 3999", "p2"),
+                                         ("22 Fake St, Testville", "p1")]):
+            self.c.execute("INSERT INTO sold_properties(address,sold_date,price,source_id,collected_at) VALUES(?,?,?,?,?)",
+                           (addr, "2026-11-14", 1_206_000, "agency_soi", "x"))
+            sid = self.c.execute("SELECT MAX(id) FROM sold_properties").fetchone()[0]
+            self.c.execute("INSERT INTO comparable_sales(subject_property_id,sold_id,adjusted_price,created_at) VALUES(?,?,?,?)",
+                           (pid, sid, 1_206_000, "x"))
+        r = Q.dedup_sales(self.c)
+        self.assertEqual(r["unique_sales"], 1)
+        self.assertEqual(r["merged_duplicates"], 2)
+        self.assertEqual(r["links"], 2)  # p1 的重复链接被删除
+        self.assertEqual(r["cited_by_multiple"], 1)
+
+    def test_cross_validate(self):
+        from jpis import quality as Q
+        c = {"expected": 1_000_000, "n": 3}
+        self.assertTrue(Q.cross_validate(c, 1_050_000)["independent"])
+        self.assertFalse(Q.cross_validate(c, 800_000)["independent"])
+        self.assertFalse(Q.cross_validate(None, 800_000)["independent"])
+
+    def test_title_checks(self):
+        from jpis import quality as Q
+        r = Q.title_checks("townhouse", {"plan_number": "PS123456", "common_property": True}, None, None, None, "Owners Corporation fees $1,200")
+        st = {x["item"]: x["status"] for x in r}
+        self.assertEqual(st["产权类型"], "风险")
+        self.assertEqual(st["业主委员会费用"], "风险")
+        h = Q.title_checks("house", {"plan_number": "LP12345"}, {"area_sqm": 700, "width_m": 15, "depth_m": 46, "compactness": 0.6}, 700)
+        self.assertEqual({x["item"]: x["status"] for x in h}["实际可用面积"], "已核")
+
+    def test_documents_and_tags(self):
+        from jpis import quality as Q
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as f:
+            f.write(b"%PDF-1.4 fake")
+        self.assertTrue(Q.save_document(self.c, "p1", "soi", "https://example.com/a.pdf", f.name, "2026-12-01"))
+        self.assertFalse(Q.save_document(self.c, "p1", "soi", "https://example.com/a.pdf", f.name, "2026-12-01"))  # 同一文件不重复
+        os.unlink(f.name)
+        a = {"ratio": 0.95, "cagr_base": 4.8, "class": "B", "land": {}, "neighbour": {}}
+        tags = Q.opportunity_tags(a, price_drop_pct=5)
+        self.assertEqual(len(tags), 3)

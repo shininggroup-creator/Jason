@@ -3,6 +3,7 @@
 python3 -m tools.jib.recon.cli check  case.json [--write]   # register ids, run every check, print JSON
 python3 -m tools.jib.recon.cli report case.json [--out r.md]
 python3 -m tools.jib.recon.cli resolve case.json CX-xxxxxx "resolution text"
+python3 -m tools.jib.recon.cli req case.json [--out plan.md]   # requirement decomposition check + collection order
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import argparse
 import json
 import sys
 
-from tools.jib.recon import contradictions, report, review
+from tools.jib.recon import contradictions, report, requirements, review
 
 
 def _load(p):
@@ -36,6 +37,9 @@ def main(argv=None) -> int:
     s.add_argument("case")
     s.add_argument("cx")
     s.add_argument("text")
+    q = sub.add_parser("req")
+    q.add_argument("case")
+    q.add_argument("--out")
     a = ap.parse_args(argv)
     case = _load(a.case)
     if a.cmd == "check":
@@ -46,6 +50,14 @@ def main(argv=None) -> int:
                   sys.stdout, ensure_ascii=False, indent=1)
         print()
         return 1 if res["corrections"] else 0
+    if a.cmd == "req":
+        req = case.get("requirement", case)
+        md = requirements.render(req)
+        if a.out:
+            open(a.out, "w", encoding="utf-8").write(md)
+        else:
+            sys.stdout.write(md)
+        return 1 if requirements.check(req) else 0
     if a.cmd == "report":
         md = report.render(case)
         if a.out:

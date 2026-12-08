@@ -1,0 +1,71 @@
+"""命令行：python3 -m jpis.cli <命令>
+
+  init                         建库并登记来源
+  collect                      运行官方数据适配器（各来源独立）
+  import-historical FILE SRC   导入历史价格 CSV/Excel
+  import-sold FILE SRC         导入成交记录
+  import-listings FILE PLATFORM SRC [--complete] [--day D]
+  import-vg FILE               导入 VG 郊区文件（手动下载）
+  growth REGION [--type house] [--series median] [--freq Q]
+  report [--day D]             生成日报（私密目录）
+  tick                         调度入口：运行所有到期任务
+  status                       最近运行记录与来源状态
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from . import config, db, growth, pipeline, report, sources
+from .adapters import files
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="jpis")
+    ap.add_argument("--private-dir")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    sp.add_parser("init"); sp.add_parser("collect"); sp.add_parser("tick"); sp.add_parser("status")
+    a = sp.add_parser("import-historical"); a.add_argument("file"); a.add_argument("source")
+    a = sp.add_parser("import-sold"); a.add_argument("file"); a.add_argument("source")
+    a = sp.add_parser("import-listings"); a.add_argument("file"); a.add_argument("platform"); a.add_argument("source")
+    a.add_argument("--complete", action="store_true"); a.add_argument("--day")
+    a = sp.add_parser("import-vg"); a.add_argument("file")
+    a = sp.add_parser("growth"); a.add_argument("region"); a.add_argument("--type", default="house")
+    a.add_argument("--series", default="median"); a.add_argument("--freq", default="Q"); a.add_argument("--until")
+    a = sp.add_parser("report"); a.add_argument("--day")
+    args = ap.parse_args(argv)
+    cfg = config.load(args.private_dir)
+    c = db.connect(cfg.db_path)
+    sources.seed(c)
+    if args.cmd == "init":
+        print(f"数据库：{cfg.db_path}；来源 {c.execute('SELECT COUNT(*) FROM source_registry').fetchone()[0]} 个")
+    elif args.cmd == "collect":
+        print(json.dumps(pipeline.collect(c), ensure_ascii=False, indent=1))
+    elif args.cmd == "import-historical":
+        print(files.import_historical(c, args.file, args.source))
+    elif args.cmd == "import-sold":
+        print(files.import_sold(c, args.file, args.source))
+    elif args.cmd == "import-listings":
+        from datetime import date
+        print(json.dumps(files.import_listings(c, args.file, platform=args.platform, source_id=args.source,
+                                               day=args.day or date.today().isoformat(), complete=args.complete), ensure_ascii=False))
+    elif args.cmd == "import-vg":
+        print(files.import_vg_file(c, args.file))
+    elif args.cmd == "growth":
+        print(json.dumps(growth.analyze(c, args.region, args.type, args.series, args.freq, exclude_after=args.until),
+                         ensure_ascii=False, indent=1, default=str))
+    elif args.cmd == "report":
+        print(report.write_daily(c, cfg, args.day))
+    elif args.cmd == "tick":
+        print(json.dumps(pipeline.tick(c, cfg), ensure_ascii=False, indent=1, default=str))
+    elif args.cmd == "status":
+        for r in c.execute("SELECT job, run_key, status, started_at, records, error FROM job_runs ORDER BY run_id DESC LIMIT 15"):
+            print(dict(r))
+        for r in c.execute("SELECT source_id, access, enabled, last_success, last_failure FROM source_registry"):
+            print(dict(r))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

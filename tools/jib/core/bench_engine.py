@@ -46,7 +46,7 @@ from typing import Dict, List, Optional
 
 from ..common import dump_json
 from .config import sha256_file
-from .dedup import ngrams, normalize_text
+from .dedup import NormalizeOptions, ngrams, normalize_text
 from .gateway import GatewayDenied
 
 MODES = ("baseline", "knowledge", "skill", "combined")
@@ -138,19 +138,28 @@ def load_locked_jsonl(path: str, expected_sha256: str) -> List[dict]:
 # ---------------------------------------------------------------------------
 
 
+_CONTAM_NORM = NormalizeOptions(punctuation="remove")  # punctuation edits must not hide a leak
+
+
+def _norm(text: str) -> str:
+    return normalize_text(text, _CONTAM_NORM)
+
+
 class _ProtectedSet:
     """n-gram fingerprints of rubric texts. Holds no raw text."""
 
     def __init__(self, rubric: List[dict], n: int):
         self.n = n
         self.entries = []
-        for r in rubric:
-            text = " ".join(str(r.get(k) or "") for k in ("rubric", "reference_answer"))
-            self.entries.append((str(r["qid"]), ngrams(normalize_text(text), n)))
+        for r in rubric:  # rubric and reference answer are protected separately
+            for k in ("rubric", "reference_answer"):
+                text = str(r.get(k) or "")
+                if text.strip():
+                    self.entries.append((str(r["qid"]), ngrams(_norm(text), n)))
 
     def check(self, answerer_input: str, question: str, threshold: float, min_ngrams: int) -> Optional[dict]:
-        inp = ngrams(normalize_text(answerer_input), self.n)
-        q = ngrams(normalize_text(question), self.n)
+        inp = ngrams(_norm(answerer_input), self.n)
+        q = ngrams(_norm(question), self.n)
         worst = None
         for qid, grams in self.entries:
             prot = grams - q
@@ -163,10 +172,10 @@ class _ProtectedSet:
 
 
 def contamination_overlap(answerer_input: str, protected_text: str, question: str = "", n: int = 6) -> float:
-    prot = ngrams(normalize_text(protected_text), n) - ngrams(normalize_text(question), n)
+    prot = ngrams(_norm(protected_text), n) - ngrams(_norm(question), n)
     if not prot:
         return 0.0
-    return len(prot & ngrams(normalize_text(answerer_input), n)) / len(prot)
+    return len(prot & ngrams(_norm(answerer_input), n)) / len(prot)
 
 
 # ---------------------------------------------------------------------------

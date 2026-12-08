@@ -30,7 +30,7 @@ from .config import (ACCOUNT_LEVEL_TOOLS, TOPIC_READ_TOOLS, ConfigError, as_topi
                      load_config, token_matches)
 
 TOKEN_ENV = "JIB_HOOK_VALIDATION_TOKEN"
-GETNOTE_RE = re.compile(r"^mcp__(?P<server>[^_].*?getnote.*?)__(?P<tool>[A-Za-z0-9_]+)$", re.I)
+GETNOTE_RE = re.compile(r"^mcp__(?P<server>.*?getnote.*?)__(?P<tool>[A-Za-z0-9_]+)$", re.I)
 ACCOUNT_RECALL_RE = re.compile(r"/open/api/v1/resource/recall(?!/knowledge)")
 
 

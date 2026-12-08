@@ -2,3 +2,11 @@ __pycache__/
 *.pyc
 *.lock
 .env
+
+# JIB-CORE-002 local data (real config, import stores, audit logs, bench runs)
+.jib/
+gateway.json
+!config/gateway.example.json
+jib_store/
+jib_index/
+bench_runs/

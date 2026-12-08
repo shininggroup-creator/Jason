@@ -66,7 +66,7 @@ FIELD_MAP: Dict[str, List[str]] = {
     "content_complete": ["content_complete", "contentComplete"],
 }
 REQUIRED = ["content"]
-BACKUP_KEYS = {"note_id", "content_complete"}           # marks the normalised backup JSONL
+BACKUP_KEYS = {"note_id", "content_complete"}  # a .jsonl with these keys in its first 20 rows = backup JSONL
 BACKUP_REQUIRED = ["note_id", "content", "content_complete"]
 
 
@@ -314,10 +314,11 @@ def _copy_readonly(src: str, store_dir: str, sha: str) -> str:
 
 def _dir_topic(rel: str, topic_map: Dict[str, str]) -> Optional[str]:
     parts = rel.replace("\\", "/").split("/")[:-1]
-    for i, p in enumerate(parts):
+    for i in range(len(parts) - 1, -1, -1):  # innermost directory wins
+        p = parts[i]
         if p in topic_map:
             return topic_map[p]
-        if p.lower() in TOPIC_DIR_MARKERS and i + 1 < len(parts):
+        if i + 1 < len(parts) and p.lower() in TOPIC_DIR_MARKERS and parts[i + 1].lower() not in TOPIC_DIR_MARKERS:
             return topic_map.get(parts[i + 1], parts[i + 1])
     return None
 
@@ -352,7 +353,7 @@ def parse_file(fp: str, rel: str, size: int, topic_map: Dict[str, str],
         issues.append(Issue(rel, "empty_file", "%s 只有空白字符" % rel))
         return []
     objs = adapter(text, rel, issues)
-    backup = ext == ".jsonl" and bool(objs) and all(BACKUP_KEYS <= set(o) for _, o in objs[:5])
+    backup = ext == ".jsonl" and any(BACKUP_KEYS <= set(o) for _, o in objs[:20])
     dtopic = _dir_topic(rel, topic_map)
     out = []
     for idx, (line, obj) in enumerate(objs):

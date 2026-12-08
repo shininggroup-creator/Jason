@@ -1,0 +1,265 @@
+{
+ "question": "虚构公司 Harbor Foods 是否会关闭 Geelong 工厂？",
+ "decision": "是否继续向该工厂供货",
+ "as_of": "2026-12-01",
+ "budget": {
+  "max_steps": 10,
+  "saturation_steps": 2
+ },
+ "sources": [
+  {
+   "id": "S1",
+   "publisher": "Wire A",
+   "url": "https://www.wire-a.example/news/1?utm_source=x",
+   "published": "2026-11-20",
+   "reliability": "B",
+   "text": "Harbor Foods will close its Geelong plant in March and move 120 jobs to a new site, the company said in a statement on Monday."
+  },
+  {
+   "id": "S2",
+   "publisher": "Paper B",
+   "url": "https://paper-b.example/a",
+   "published": "2026-11-21",
+   "reliability": "C",
+   "text": "Harbor Foods will close its Geelong plant in March and move 120 jobs to a new site, the company said in a statement on Monday. Shares were flat."
+  },
+  {
+   "id": "S3",
+   "publisher": "Council minutes",
+   "url": "https://council.example/m",
+   "published": "2026-11-25",
+   "reliability": "A",
+   "text": "Planning permit for site rehabilitation lodged by Harbor Foods."
+  },
+  {
+   "id": "S4",
+   "publisher": "Forum post",
+   "url": "https://forum.example/t/9",
+   "published": "2025-01-10",
+   "reliability": "F",
+   "text": "someone says the plant is expanding"
+  },
+  {
+   "id": "S5",
+   "publisher": "Blog C",
+   "url": "https://blog-c.example/p",
+   "published": "2026-11-22",
+   "reliability": "D",
+   "cites": [
+    "S1"
+   ],
+   "text": "Short note."
+  }
+ ],
+ "hypotheses": [
+  {
+   "id": "H1",
+   "text": "关闭"
+  },
+  {
+   "id": "H2",
+   "text": "扩产"
+  }
+ ],
+ "evidence": [
+  {
+   "id": "E1",
+   "source": "S1",
+   "claim": "公司声明称 3 月关闭工厂",
+   "kind": "reported",
+   "supports": [
+    "H1"
+   ],
+   "subject": "Geelong 岗位迁移数",
+   "value": 120
+  },
+  {
+   "id": "E2",
+   "source": "S2",
+   "claim": "公司声明称 3 月关闭工厂",
+   "supports": [
+    "H1"
+   ]
+  },
+  {
+   "id": "E3",
+   "source": "S3",
+   "claim": "2026-11-25 提交场地修复规划许可",
+   "kind": "fact",
+   "supports": [
+    "H1"
+   ]
+  },
+  {
+   "id": "E4",
+   "source": "S4",
+   "claim": "工厂可能扩产",
+   "kind": "fact",
+   "supports": [
+    "H2"
+   ],
+   "contradicts": [
+    "H1"
+   ]
+  },
+  {
+   "id": "E5",
+   "source": "S5",
+   "claim": "迁移岗位 150 个",
+   "kind": "reported",
+   "subject": "Geelong 岗位迁移数",
+   "value": 150
+  }
+ ],
+ "conclusions": [
+  {
+   "id": "C1",
+   "text": "工厂肯定会在 3 月关闭",
+   "confidence": "high",
+   "evidence": [
+    "E1",
+    "E2",
+    "E5"
+   ]
+  },
+  {
+   "id": "C2",
+   "text": "工厂将关闭",
+   "confidence": "moderate",
+   "evidence": [
+    "E1",
+    "E3"
+   ]
+  }
+ ],
+ "log": [
+  {
+   "step": 1,
+   "action": "search",
+   "new_evidence": [
+    "E1"
+   ],
+   "conclusion_changed": true
+  },
+  {
+   "step": 2,
+   "action": "search",
+   "new_evidence": [
+    "E2"
+   ]
+  },
+  {
+   "step": 3,
+   "action": "search",
+   "new_evidence": [
+    "E5"
+   ]
+  },
+  {
+   "step": 4,
+   "action": "search",
+   "new_evidence": []
+  }
+ ],
+ "gaps": [
+  "未取得公司官网原始声明"
+ ],
+ "_说明": "全部为虚构示例，只用于熟悉格式。真实任务复制本文件后替换内容，真实案件文件放在仓库外（含客户或供应商信息时不得提交）。",
+ "requirement": {
+  "question": "虚构公司 Harbor Foods 是否会关闭 Geelong 工厂？",
+  "decision": "是否继续向该工厂供货",
+  "options": [
+   "继续供货",
+   "缩减供货并改预付",
+   "停止供货"
+  ],
+  "deadline": "2026-12-31",
+  "as_of": "2026-12-01",
+  "sub_questions": [
+   {
+    "id": "Q1",
+    "text": "公司是否已正式公告关闭工厂",
+    "decision_link": {
+     "停止供货": "已公告关闭则停止"
+    },
+    "hypotheses": [
+     "是",
+     "否"
+    ],
+    "indicators": [
+     "公司正式声明"
+    ],
+    "sources": [
+     "公司官网",
+     "交易所公告"
+    ],
+    "knockout": true,
+    "impact": 5,
+    "uncertainty": 4,
+    "cost": 1
+   },
+   {
+    "id": "Q2",
+    "text": "场地是否有关闭或改建的政府审批记录",
+    "decision_link": {
+     "缩减供货并改预付": "有审批记录则缩减"
+    },
+    "hypotheses": [
+     "是",
+     "否"
+    ],
+    "indicators": [
+     "规划许可"
+    ],
+    "sources": [
+     "市政会议记录"
+    ],
+    "knockout": false,
+    "impact": 4,
+    "uncertainty": 3,
+    "cost": 1
+   },
+   {
+    "id": "Q3",
+    "text": "现有应收账款能否按期收回",
+    "decision_link": {
+     "继续供货": "能按期收回才继续"
+    },
+    "hypotheses": [
+     "能",
+     "不能"
+    ],
+    "indicators": [
+     "付款记录"
+    ],
+    "sources": [
+     "内部账务"
+    ],
+    "knockout": false,
+    "impact": 4,
+    "uncertainty": 3,
+    "cost": 1
+   }
+  ],
+  "stop": {
+   "max_steps": 10,
+   "max_sources": 10,
+   "saturation_steps": 2,
+   "sufficient_if": "Q1 有官方来源确认"
+  }
+ },
+ "triage": {
+  "goal": "决定是否继续向该工厂供货",
+  "stake": 20000,
+  "reversible": false,
+  "loss_capped": false,
+  "evidence": "部分",
+  "investigation_cost": 300,
+  "red_flags": [],
+  "critical_unknowns": [
+   "公司官网原始声明"
+  ],
+  "compliance_gaps": [],
+  "future_decisions": []
+ }
+}

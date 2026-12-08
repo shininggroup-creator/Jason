@@ -1,0 +1,31 @@
+{
+  "_comment": "侦察大脑部署状态（JIB-RECON-DEPLOY-001）。V1.0 试运行版，未通过全面能力认证。修改本文件不会改变任何安全规则：知识接口是否打开只由 security_status 实测结果决定。",
+  "name": "Jason-Recon-Brain",
+  "version": "1.0-trial",
+  "status": "试运行",
+  "certified": false,
+  "deployed_on": "2026-12-08",
+  "run_mode": "standalone_tools",
+  "model_changed": false,
+  "capabilities": [
+    {"key": "requirements", "zh": "情报需求拆解", "cli": "req"},
+    {"key": "source_map", "zh": "来源地图", "cli": "sources"},
+    {"key": "verification", "zh": "证据鉴别（来源独立性、可信度、时效、重复计权、矛盾台账）", "cli": "check"},
+    {"key": "gaps", "zh": "信息缺口", "cli": "check"},
+    {"key": "ach", "zh": "竞争性假设分析", "cli": "ach"},
+    {"key": "judgment", "zh": "综合研判", "cli": "judge"},
+    {"key": "stop_rule", "zh": "停止规则与信息价值", "cli": "check"},
+    {"key": "update", "zh": "动态纠错", "cli": "update"},
+    {"key": "review", "zh": "反馈复盘（预测记分）", "cli": "update"},
+    {"key": "depth", "zh": "轻量、专业、深度三档调度", "cli": "depth"},
+    {"key": "report", "zh": "中文情报报告骨架", "cli": "report"}
+  ],
+  "candidates": {"auto_load": false, "auto_promote": false, "note": "docs/jib/recon-brain/candidates/ 下的候选卡未经认证，不得自动升级或加载"},
+  "knowledge_interface": {
+    "default": "closed",
+    "open_only_if": "python3 -m tools.jib.core.security_status --probe 输出“安全网关已启用”",
+    "formal_knowledge": "read_only",
+    "learning_safe_mode": true
+  },
+  "paid_calls": false
+}

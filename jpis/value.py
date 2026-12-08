@@ -383,6 +383,18 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
               f"{n_g}/{len(analyses)} 套已查政府规划叠加层，{n_b} 套位于山火易发区。其余未发现洪水、山火相关规划限制，**这不代表没有灾害风险**"
               "（须查 Melbourne Water 洪水高程、保险报价）。产权（Section 32）和房屋结构都还没查。", ""]
     ranked = [a for a in rank(analyses) if eligible(a, budget)]
+    # 最值得关注的 3 套：独立屋+联排综合排名前 3，优先独立核对通过、证据较充分的
+    pool = [a for a in ranked if a["prop_type"] in ("house", "townhouse")][:10]
+    top3 = sorted(pool, key=lambda a: (not (a.get("cross_check") or {}).get("independent"), pool.index(a)))[:3]
+    L += ["### 最值得关注的 3 套（从前 10 名中选，独立核对通过的优先）"]
+    for i, a in enumerate(top3, 1):
+        p = a["prices"]
+        L.append(f"{i}. **{a['address']}**：指导价 {a['guide_text']}，预计成交 {_m(p['expected_sale'])}，合理估值 {_rng(a, 'fair_low', 'fair_high')}，"
+                 f"建议买入上限 {_m(p['suggested_max'])}；10 年基准增值 {_m(a['returns']['scenarios']['基准'][10]['gain'])}；"
+                 f"{'独立核对通过' if (a.get('cross_check') or {}).get('independent') else '未通过独立核对，须人工核实'}。")
+    if not top3:
+        L.append("今天没有符合条件的房源。")
+    L.append("")
     for t in ("house", "townhouse", "apartment"):
         xs = [a for a in ranked if a["prop_type"] == t][:top_n]
         L += [f"### {TYPE_LABEL[t]} 前 {len(xs)} 名", ""]

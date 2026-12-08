@@ -60,7 +60,11 @@ def sha(p):
 def load_keys():
     seal = json.load(open(D("sealed", "SEAL.json"), encoding="utf-8"))
     kp = D("sealed", "keys.jsonl")
-    want = [v for k, v in seal.items() if "key" in k and isinstance(v, str) and len(v) == 64]
+    flat = dict(seal)
+    for v in seal.values():
+        if isinstance(v, dict):
+            flat.update(v)  # e.g. {"sha256": {"keys.jsonl": "..."}}
+    want = [v for k, v in flat.items() if "key" in k and isinstance(v, str) and len(v) == 64]
     if not want or sha(kp) not in want:
         raise SystemExit("keys.jsonl sha256 does not match SEAL.json - refusing to score")
     return {k["qid"]: k for k in jl(kp)}

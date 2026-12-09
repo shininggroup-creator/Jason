@@ -1,0 +1,52 @@
+{
+ "certified": false,
+ "version": "0.1-candidate",
+ "note": "JPIS-WATER-001 水岸专项清单（项目自有，经 checklist 参数传入侦察大脑）",
+ "checklists": {
+  "qld_waterfront": {
+   "title": "昆州水岸住宅",
+   "items": [
+    {
+     "id": "W04",
+     "kw": "边界|地籍|DCDB|lot|boundary",
+     "risk": "地块边界是否到水面（中间是否隔着公共保留地）"
+    },
+    {
+     "id": "W05",
+     "kw": "洪水|风暴潮|storm tide|flood",
+     "risk": "洪水及风暴潮"
+    },
+    {
+     "id": "W06",
+     "kw": "审批|tidal works|批准|approval",
+     "risk": "码头 / 浮桥审批"
+    },
+    {
+     "id": "W07",
+     "kw": "水域使用权|海床|许可|allocation|lease",
+     "risk": "水域与州有海床使用权"
+    },
+    {
+     "id": "W08",
+     "kw": "水深|潮汐|桥|净高|航道|draft|bridge",
+     "risk": "航道、水深、潮汐、桥梁净高"
+    },
+    {
+     "id": "W09",
+     "kw": "护岸墙|revetment|维护责任",
+     "risk": "护岸墙和码头维护责任"
+    },
+    {
+     "id": "W10",
+     "kw": "修复|更换|维修成本|repair",
+     "risk": "水岸设施修复成本"
+    },
+    {
+     "id": "W11",
+     "kw": "产权|地役权|规划|覆盖层|overlay|easement",
+     "risk": "产权限制与规划覆盖层"
+    }
+   ]
+  }
+ }
+}

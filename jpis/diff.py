@@ -8,8 +8,11 @@ def _key(a: dict) -> str:
     return a.get("property_id") or a["address"]
 
 
-def compare_rankings(prev: list[dict], cur: list[dict], top_n: int = 10) -> dict:
-    """prev / cur 为按名次排好的分析结果（含 address、prop_type、prices、score）。按类型分别比较。"""
+def compare_rankings(prev: list[dict], cur: list[dict], top_n: int = 10, watch: dict | None = None) -> dict:
+    """prev / cur 为按名次排好的分析结果（含 address、prop_type、prices、score）。按类型分别比较。
+    watch：今天仍在库、但因销售状态（Under Offer/Contract/待核实）不进主名单的 {property_id: 状态}。
+    这些房源从名单移出不是市场下架，单列为 to_watch，不计入 gone / left_top。"""
+    watch = watch or {}
     out = {}
     for t in ("house", "townhouse", "apartment"):
         p = [a for a in prev if a.get("prop_type", "house") == t]
@@ -17,7 +20,7 @@ def compare_rankings(prev: list[dict], cur: list[dict], top_n: int = 10) -> dict
         pr = {_key(a): i + 1 for i, a in enumerate(p)}
         cr = {_key(a): i + 1 for i, a in enumerate(c)}
         entered = [a["address"] for a in c[:top_n] if pr.get(_key(a), 10**6) > top_n]
-        left = [a["address"] for a in p[:top_n] if cr.get(_key(a), 10**6) > top_n]
+        left = [a["address"] for a in p[:top_n] if cr.get(_key(a), 10**6) > top_n and _key(a) not in watch]
         moves = []
         for a in c[:top_n]:
             k = _key(a)
@@ -25,7 +28,8 @@ def compare_rankings(prev: list[dict], cur: list[dict], top_n: int = 10) -> dict
                 moves.append((a["address"], pr[k], cr[k]))
         out[t] = {"entered_top": entered, "left_top": left, "moves": moves,
                   "new_listings": [a["address"] for a in c if _key(a) not in pr],
-                  "gone": [a["address"] for a in p if _key(a) not in cr]}
+                  "gone": [a["address"] for a in p if _key(a) not in cr and _key(a) not in watch],
+                  "to_watch": [a["address"] for a in p if _key(a) not in cr and _key(a) in watch]}
     return out
 
 
@@ -69,6 +73,9 @@ def render(cmp: dict, changes: list[dict], alerts: list[str], prev_day: str | No
             continue
         L.append(f"- **{lab[t]}**：新房源 {len(d['new_listings'])} 套，消失（可能已售或撤盘）{len(d['gone'])} 套；"
                  f"新进前 10：{'、'.join(d['entered_top']) or '无'}；跌出前 10：{'、'.join(d['left_top']) or '无'}。")
+        if d.get("to_watch"):
+            L.append(f"  - 转入观察名单 {len(d['to_watch'])} 套（销售状态为 Under Offer/Under Contract 或待核实，不是市场下架）："
+                     + "、".join(d["to_watch"][:8]) + ("等" if len(d["to_watch"]) > 8 else ""))
         for addr, a, b in d["moves"][:5]:
             L.append(f"  - {addr}：第 {a} → 第 {b} 名")
     for x in changes:

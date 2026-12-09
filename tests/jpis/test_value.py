@@ -11,7 +11,7 @@ RICH = dict(SUB, suburb="Richville", median=1_400_000)
 
 def lst(**kw):
     d = {"address": "1 Fake St, Testville", "suburb": "Testville", "guide_text": "$900k", "sale_method": "PT",
-         "lo": 900_000, "hi": 900_000, "land_sqm": "650", "land_pct": 0.5}
+         "lo": 900_000, "hi": 900_000, "land_sqm": "650", "land_pct": 0.5, "status": "for_sale"}
     d.update(kw)
     return d
 

@@ -96,3 +96,34 @@ class TestStatusFlowsFromDatabase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Live012Wrapup(unittest.TestCase):
+    """LIVE-012 收尾：旧缓存缺状态不得默认在售；状态口径调整移出的房源不得被日报当作市场下架。"""
+
+    def test_missing_status_is_verify_not_available(self):
+        a = A("x", "for_sale")
+        del a["sale_status"]
+        self.assertEqual(V.sale_bucket(a), "verify")
+        self.assertFalse(V.eligible(a, 1_250_000))
+        self.assertEqual([w["address"] for w in V.watch_list([a], 1_250_000)], ["x"])
+
+    def test_diff_moves_status_changes_to_watch_not_gone(self):
+        from jpis import diff
+        prev = [{"property_id": "p1", "address": "1 A St", "prop_type": "house"},
+                {"property_id": "p2", "address": "2 B St", "prop_type": "house"}]
+        cur = [{"property_id": "p1", "address": "1 A St", "prop_type": "house"}]
+        cmp_ = diff.compare_rankings(prev, cur, watch={"p2": "under_offer"})
+        h = cmp_["house"]
+        self.assertEqual(h["gone"], [])
+        self.assertEqual(h["to_watch"], ["2 B St"])
+        txt = "\n".join(diff.render(cmp_, [], [], "2026-12-09"))
+        self.assertIn("转入观察名单", txt)
+        self.assertNotIn("消失（可能已售或撤盘）1", txt)
+
+    def test_diff_without_watch_keeps_old_behaviour(self):
+        from jpis import diff
+        prev = [{"property_id": "p2", "address": "2 B St", "prop_type": "house"}]
+        h = diff.compare_rankings(prev, [])["house"]
+        self.assertEqual(h["gone"], ["2 B St"])
+        self.assertEqual(h["to_watch"], [])

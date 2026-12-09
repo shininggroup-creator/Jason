@@ -253,8 +253,13 @@ def coverage_lines(col: dict | None, steps: Steps, skip: dict, n_ranked: int, ta
     return L
 
 
+def watch_status(analyses: list[dict], budget: float) -> dict:
+    """今天在库但因销售状态进观察名单的房源 {property_id: 状态}，供日报区分“转入观察”和“市场下架”。"""
+    return {a["property_id"]: a.get("sale_status") or "unknown" for a in V.watch_list(analyses, budget) if a.get("property_id")}
+
+
 def rank_ids(analyses: list[dict], budget: float) -> list[dict]:
     """供次日比较保存的精简排名。"""
-    keep = ("property_id", "address", "prop_type", "prices", "tags", "class", "ratio", "url", "a_list", "b_list", "confidence_label")
+    keep = ("property_id", "address", "prop_type", "prices", "tags", "class", "ratio", "url", "a_list", "b_list", "confidence_label", "sale_status")
     return [{k: a.get(k) for k in keep} | {"score_mid": a.get("mid")}
             for a in V.rank(analyses) if V.eligible(a, budget)]

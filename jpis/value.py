@@ -293,6 +293,8 @@ def analyze(listing: dict, sub: dict, neighbour: tuple[str, float] | None = None
             "flags": flags, "suburb_median": sub["median"], "model_version": MODEL_VERSION, "loan": loan,
             "fits_all_in": None if budget is None else ret["total_cost"] <= budget, "prop_type": prop_type,
             "extra": extra or {}})
+    if "status" in listing:  # 旁路脚本直接用数据库行调用时也带上销售状态
+        out["sale_status"] = listing.get("status") or "unknown"
     out["tags"] = Q.opportunity_tags(out, price_drop_pct)
     return out
 
@@ -344,9 +346,9 @@ EXIT = ("sold", "withdrawn", "withdrawn_or_unknown", "leased", "for_lease")
 
 def sale_bucket(a: dict) -> str:
     """销售状态分组：available 可直接购买 / watch 观察（已有买家）/ exit 退出（保留历史）/ verify 待核实。
-    没有 sale_status 字段的分析结果来自加入该字段之前的调用方，按原行为视为在售；字段存在但为空或未知，一律待核实。"""
+    没有 sale_status 字段（旧缓存、旁路脚本）或字段为空/未知，一律待核实，不默认在售。"""
     if "sale_status" not in a:
-        return "available"
+        return "verify"
     s = a.get("sale_status") or "unknown"
     return "available" if s in AVAILABLE else "watch" if s in WATCH else "exit" if s in EXIT else "verify"
 

@@ -29,7 +29,8 @@ from tools.jib.recon.source_map import ROOT
 
 CHECKLISTS = os.path.join(ROOT, "config", "recon_domain_checklists.json")
 ABSENT = re.compile(r"查不到|未查到|未发现|没有记录|无记录|no record|not found|未见", re.I)
-SEARCH_ABSENT = re.compile(r"查不到|未查到|未检索到|没有记录|无记录|no record|not found", re.I)
+SEARCH_ABSENT = re.compile(r"查不到|未查到|未检索到|没有记录|无记录|no record|not found|"
+                           r"(检索|搜索|查询|查阅|查找)\S{0,8}?(未发现|无结果|没有结果)", re.I)
 LIMIT = re.compile(r"覆盖|局限|不收录|只收录|只有|未必|不等于|coverage", re.I)
 # R11 shared rules for "not found" items (gaps G5, ACH A03, consistency) and indicator links (G3)
 LIMIT_STRICT = re.compile(r"覆盖|局限|不收录|只收录|仅收录|不等于|coverage|(仅|只)(查|检索|搜索|浏览|看)", re.I)
@@ -51,11 +52,18 @@ MET_YES = {"yes", "true", "met", "是", "满足", "已满足"}
 MET_PART = {"partial", "part", "部分", "部分满足"}
 MET_NO = {"no", "false", "not_met", "否", "未满足", "不满足"}
 STATUS_NOT_MET = {"pending", "submitted", "applied", "requested", "in_progress", "awaiting", "draft", "planned",
-                  "待回复", "待答复", "处理中", "已申请", "申请中", "已提交", "审批中", "待批", "询价中", "草案"}
+                  "rejected", "denied", "refused", "declined", "expired", "unanswered", "no_reply",
+                  "待回复", "待答复", "处理中", "已申请", "申请中", "已提交", "审批中", "待批", "询价中", "草案",
+                  "驳回", "被驳回", "拒绝", "被拒", "未获批", "未答复", "未回复", "已过期"}
+# statuses that say nothing against the requirement; any other declared status is not trusted blindly
+STATUS_OK = {"", "valid", "active", "current", "final", "confirmed", "verified", "approved", "granted", "issued",
+             "completed", "received", "answered", "有效", "现行", "已确认", "已核实", "已批准", "获批", "已获批", "已签发",
+             "已完成", "已收到", "已答复"}
 STATUS_UNKNOWN = {"unknown", "unclear", "未知", "不明", "不详"}
 # wording only raises "needs checking"; it never marks a requirement as met
 NOT_MET_TEXT = re.compile(r"未答复|尚未答复|未收到(书面)?(答复|回复)|尚未(收到|取得|获得|获批|批准)|处理中|待回复|待答复|审批中|"
-                          r"待批|申请中|已提交.{0,6}申请|询价中|pending|awaiting", re.I)
+                          r"待批|申请中|已提交.{0,6}申请|询价中|审核中|未出结果|(还)?没有(收到)?(答复|回复)|未回复|pending|awaiting|"
+                          r"under review|no reply", re.I)
 # asking / listing figures linked to an indicator that asks for an actual sale price
 ASK_TEXT = re.compile(r"挂牌|指导价|要价|asking|listing", re.I)
 SOLD_TEXT = re.compile(r"成交|过户|sold|sale price", re.I)
@@ -63,9 +71,10 @@ SOLD_TEXT = re.compile(r"成交|过户|sold|sale price", re.I)
 # value; a date, time range or note alone does not say what was searched
 CHANNEL_KEY = re.compile(r"渠道|来源|数据源|平台|网站|系统|数据库|检索词|检索键|关键词|(?<!时间)(?<!日期)范围|"
                          r"(^|[_\-\s])(sources?|channels?|platforms?|sites?|websites?|urls?|databases?|registry|registries|"
-                         r"systems?|scope|query|queries|keywords?|search_terms?)($|[_\-\s])", re.I)
+                         r"systems?|scope|query|queries|keywords?|search_terms?|feeds?|db|dbs|portals?|news)($|[_\-\s])", re.I)
 # keys about when / how much / remarks never name a channel, also under a channel key
-NON_CHANNEL_KEY = re.compile(r"date|time|cost|fee|price|note|remark|日期|时间|费用|价格|备注", re.I)
+NON_CHANNEL_KEY = re.compile(r"(^|[_\-\s])(dates?|times?|timestamp|costs?|fees?|prices?|notes?|remarks?)($|[_\-\s])|"
+                             r"日期|时间|费用|价格|备注", re.I)
 
 
 def is_retracted(e: dict) -> bool:
@@ -201,7 +210,7 @@ def requirement_met(e: dict, ind: dict, met=None) -> str:
     Uses the declared link "met", evidence.status and evidence.stage against indicator.requires_stage. Wording that
     says the matter is still pending only ever leads to 需核实 (field and text disagree, or no field says)."""
     from .verification import stage_rank
-    m = str(met).strip().lower() if met is not None else ""
+    m = str(met).strip().lower() if met is not None else None
     st = str(e.get("status") or "").strip().lower()
     claim = str(e.get("claim", ""))
     pending_text = bool(NOT_MET_TEXT.search(claim)) or (
@@ -210,7 +219,11 @@ def requirement_met(e: dict, ind: dict, met=None) -> str:
         return "否"
     if m in STATUS_UNKNOWN or st in STATUS_UNKNOWN:
         return "未知"
+    if m is not None and m not in MET_YES | MET_PART:
+        return "未知"                     # a declared "met" that cannot be read never passes
     need = stage_rank(ind.get("requires_stage"))
+    if ind.get("requires_stage") and need < 0:
+        return "未知"                     # requirement stage not on the stage ladder: cannot be checked
     if need >= 0:
         have = stage_rank(e.get("stage"))
         if have < 0:
@@ -219,8 +232,8 @@ def requirement_met(e: dict, ind: dict, met=None) -> str:
             return "否"
     if m in MET_PART:
         return "部分"
-    if pending_text:
-        return "需核实"
+    if pending_text or st not in STATUS_OK:
+        return "需核实"                   # wording says pending, or a status this check does not know
     return "是"
 
 
@@ -304,11 +317,12 @@ def indicator_status(case: dict):
             note, report, met = "", True, None
             if strong:
                 status = "已关联"
-                found = {e.get("id"): requirement_met(e, ind, mets.get((qid, ind["id"], id(e)))) for e in strong}
+                found = [(e.get("id", f"#{n}"), requirement_met(e, ind, mets.get((qid, ind["id"], id(e)))))
+                         for n, e in enumerate(strong)]
                 for met in ("是", "部分", "需核实", "否", "未知"):
-                    if met in found.values():
+                    if met in [v for _, v in found]:
                         break
-                ids = ", ".join(str(i) for i, v in found.items() if v == met)
+                ids = ", ".join(str(i) for i, v in found if v == met)
                 if met == "是":
                     report = False
                 else:

@@ -588,3 +588,63 @@ class M023RequirementMetTests(unittest.TestCase):
         issues, rows = gaps.indicator_status(c)
         self.assertEqual(_g3(issues), [])
         self.assertEqual(rows[0]["status"], "关联不明确")
+
+
+class CloseoutReviewTests(unittest.TestCase):
+    """Independent review of e6bc629: unrecognised values must not pass (P1-1); "检索未发现" used to support (P1-2)."""
+    H = ReviewFindingsTests.H
+
+    def _run(self, ind, ev):
+        return M023RequirementMetTests._run(self, ind, ev)
+
+    def _case(self, ev):
+        return G5CoverageTests._case(self, ev)
+
+    def _flags(self, ev):
+        return G5CoverageTests._flags(self, ev)
+
+    I = {"id": "I1", "text": "主管部门书面答复"}
+
+    def test_p1_1_rejected_is_not_met(self):
+        for st in ("rejected", "驳回", "未答复"):
+            g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": "x", "status": st}])
+            self.assertEqual(rows["I1"]["met"], "否", st)
+
+    def test_p1_1_unrecognised_status_needs_checking(self):
+        for st in ("under review", "weird_value"):
+            g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": "x", "status": st}])
+            self.assertNotEqual(rows["I1"]["met"], "是", st)
+            self.assertTrue(g3, st)
+
+    def test_p1_1_recognised_ok_status_still_passes(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": "收到书面答复", "status": "valid"}])
+        self.assertEqual(rows["I1"]["met"], "是")
+
+    def test_p1_1_unrecognised_met_or_stage_is_unknown(self):
+        for link in ({"id": "I1", "met": "maybe"}, {"id": "I1", "met": 0}, {"id": "I1", "met": ""}):
+            g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": [link], "claim": "x"}])
+            self.assertEqual(rows["I1"]["met"], "未知", link)
+        ind = {"id": "I1", "text": "认证", "requires_stage": "获批"}
+        g3, rows = self._run(ind, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": "x", "stage": "approved"}])
+        self.assertEqual(rows["I1"]["met"], "未知")
+
+    def test_p1_2_search_found_nothing_used_to_support(self):
+        for ev in ({"id": "E1", "kind": "fact", "claim": "裁判文书网检索未发现该公司诉讼", "supports": ["H2"]},
+                   {"id": "E1", "kind": "fact", "claim": "搜索后未发现该公司诉讼", "ach": {"H1": "I", "H2": "CC"}}):
+            g5 = [r for r in gaps.check(self._case(ev)) if r["code"] == "G5"]
+            self.assertTrue(g5, ev)
+
+    def test_p2_1_feed_or_timeline_keys_are_channels(self):
+        for cov in ({"rss_feeds": "某行业新闻源"}, {"candidate_sites": "法院网"}, {"timeline_db": "裁判文书网"}):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"], "coverage": cov}
+            self.assertEqual(gaps.coverage_state(ev), "valid", cov)
+
+    def test_p2_5_evidence_without_id_not_merged(self):
+        g3, rows = self._run(self.I, [{"kind": "fact", "indicators": ["I1"], "claim": "x", "status": "pending"},
+                                      {"kind": "fact", "indicators": ["I1"], "claim": "y", "status": "rejected"}])
+        self.assertEqual(rows["I1"]["met"], "否")
+
+    def test_p2_2_more_pending_wordings_need_checking(self):
+        for claim in ("尚在审核中，未出结果", "还没有回复", "Application under review, no reply yet"):
+            g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": claim}])
+            self.assertEqual(rows["I1"]["met"], "需核实", claim)

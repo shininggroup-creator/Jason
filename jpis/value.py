@@ -375,7 +375,7 @@ def answer_six(analyses: list[dict], budget: float) -> dict:
     def best(key, rev=True, flt=lambda a: True):
         xs = [a for a in pool if flt(a) and key(a) is not None]
         return sorted(xs, key=key, reverse=rev)[0] if xs else None
-    over = [a for a in analyses if a["score"].get("status") != "否决" and a["ratio"] and a["ratio"] > 1.05]
+    over = [a for a in analyses if a["score"].get("status") != "否决" and sale_bucket(a) == "available" and a["ratio"] and a["ratio"] > 1.05]
     drop = sorted(over, key=lambda a: -(a["mid"] or 0))[:1]
     return {
         "最划算（综合分最高）": best(lambda a: a["mid"]),
@@ -477,7 +477,7 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
     if wl:
         lab = {"under_offer": "Under Offer", "under_contract": "Under Contract"}
         L += [f"### 观察名单（{len(wl)} 套）：已有买家或状态待核实，不作为当前可直接购买的推荐", ""]
-        L += [f"- {a['address']}：{lab.get(a.get('sale_status'), '状态待核实')}；预计成交 {_m(a['price_est'])}。交易失败重新上市后会自动回到推荐名单。"
+        L += [f"- {a['address']}：{lab.get(a.get('sale_status'), '状态待核实')}；预计成交 {_m(a['price_est'])}。" + ("交易失败重新上市后会自动回到推荐名单。" if a.get('sale_status') in lab else "核实为在售后回到推荐名单。")
               for a in wl[:10]]
         L.append("")
     # 最值得优先调查的 3 套：A 榜前 2 + B 榜第 1（B 榜只为调查，不是买入建议）

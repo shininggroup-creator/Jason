@@ -127,3 +127,22 @@ class Live012Wrapup(unittest.TestCase):
         h = diff.compare_rankings(prev, [])["house"]
         self.assertEqual(h["gone"], ["2 B St"])
         self.assertEqual(h["to_watch"], [])
+
+
+class ReviewFix(unittest.TestCase):
+    """独立复审发现：六问“降价后值得考虑”从全部结果里挑，没过销售状态。"""
+
+    def _x(self, addr, status, ratio):
+        a = A(addr, status)
+        a.update(ratio=ratio, subscores={"growth_potential": 1, "land_value": 1}, reward_risk={"ratio": 1}, loan=None)
+        return a
+
+    def test_drop_pick_excludes_under_offer_and_unknown(self):
+        xs = [self._x("ok", "for_sale", 1.0), self._x("uo", "under_offer", 1.3), self._x("unk", "unknown", 1.4)]
+        xs[1]["mid"] = 90.0; xs[2]["mid"] = 95.0
+        six = V.answer_six(xs, 1_250_000)
+        self.assertIsNone(six["降价后值得考虑（现价偏贵但质量高）"])
+
+    def test_drop_pick_keeps_available(self):
+        xs = [self._x("ok", "for_sale", 1.0), self._x("dear", "for_sale", 1.3)]
+        self.assertEqual(V.answer_six(xs, 1_250_000)["降价后值得考虑（现价偏贵但质量高）"]["address"], "dear")

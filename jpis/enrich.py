@@ -28,7 +28,12 @@ def enrich_property(c: sqlite3.Connection, pid: str, address: str, listed_land: 
             out["status"] = "not_found"
             return out
         plan = vicmap.planning(g["lat"], g["lon"], **kw)
-        shp = vicmap.parcel(g["property_pfi"], **kw) if g.get("property_pfi") else None
+        pf = vicmap.parcel_feature(g["property_pfi"], **kw) if g.get("property_pfi") else None
+        shp = vicmap.parcel(g["property_pfi"], feature=pf, **kw) if pf else None
+        sp = vicmap.spatial(pf["geometry"], g["lat"], g["lon"], pfi=g.get("property_pfi"), **kw) if pf else None
+        if shp is not None:
+            # 存进地块快照：核查结果变化时写新版本；查询时间不进快照（property_geo.collected_at 已记录）
+            shp["spatial"] = None if sp is None else {**sp, "meta": {k: v for k, v in sp["meta"].items() if k != "queried_at"}}
     except Exception as e:  # noqa: BLE001 — 网络或接口错误：记录后继续下一套
         out["status"] = f"failed: {type(e).__name__}: {e}"
         return out
@@ -50,7 +55,7 @@ def enrich_property(c: sqlite3.Connection, pid: str, address: str, listed_land: 
                       "VALUES(?,?,?,?,?,?,?,?,?)", (pid, None, o.get("zone_code"), o.get("zone_description"), "vicmap_wfs", now, now[:10], 0.9, ver))
         c.execute("UPDATE property_risks SET resolved=1, resolved_note=? WHERE property_id=? AND source_id='vicmap_wfs' AND resolved=0",
                   (f"被 {now[:10]} 的政府数据快照取代", pid))
-        for r in vicmap.risks_from(plan, shp, listed_land):
+        for r in vicmap.risks_from(plan, shp, listed_land) + vicmap.spatial_risks(sp):
             c.execute("INSERT INTO property_risks(property_id,risk_type,severity,detail,source_id,collected_at,valid_from,confidence,version) "
                       "VALUES(?,?,?,?,?,?,?,?,?)", (pid, r["risk_type"], r["severity"], r["detail"], "vicmap_wfs", now, now[:10], 0.9, ver))
         c.commit()

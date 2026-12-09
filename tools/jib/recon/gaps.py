@@ -38,16 +38,16 @@ FAILED = {"failed", "error", "blocked", "失败", "调查失败", "无法访问"
 # failure stated in coverage/note words (conservative); in the claim only explicit access failures count, so
 # "未查到融资失败的报道" is not a failed search
 FAIL_TEXT = re.compile(r"失败|failed|failure|\berror\b|未完成|未能完成|打不开|无法打开|无法访问|访问受限|超时|timed? ?out|"
-                       r"blocked|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b(?!\s*(条|个|项|篇|results?))", re.I)
+                       r"blocked|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b(?!\s*(条|个|项|篇))", re.I)
 ACCESS_FAIL = re.compile(r"打不开|无法打开|无法访问|访问受限|(查询|检索|搜索|访问|请求|search|query)\S{0,4}\s?(失败|超时|出错|failed)|"
-                         r"timed? ?out|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b(?!\s*(条|个|项|篇|results?))", re.I)
+                         r"timed? ?out|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b(?!\s*(条|个|项|篇))", re.I)
 RETRACTED = {"retracted", "withdrawn", "invalid", "撤回", "已撤回", "无效"}
 WEAK_KIND = {"inference", "推断", "estimate", "估计", "rumour", "rumor", "传闻"}
 STATUS_KEYS = {"status", "状态"}
-# a coverage dict must name what was searched: at least one channel/scope key with a meaningful value
-CHANNEL_KEYS = {"channel", "channels", "scope", "source", "sources", "platform", "platforms", "database", "databases",
-                "site", "sites", "system", "systems", "registry", "query", "queries", "keywords", "search_terms",
-                "渠道", "范围", "查询范围", "平台", "来源", "数据库", "网站", "系统", "检索词", "关键词", "检索键"}
+# a coverage dict must name what was searched: at least one channel/scope key (substring match) with a meaningful
+# value; a date, time range or note alone does not say what was searched
+CHANNEL_KEY = re.compile(r"渠道|来源|数据源|平台|网站|系统|数据库|检索词|检索键|关键词|(?<!时间)(?<!日期)范围|"
+                         r"source|channel|platform|site|url|database|registry|system|scope|quer|keyword|search_term", re.I)
 
 
 def is_retracted(e: dict) -> bool:
@@ -62,13 +62,14 @@ def _words(v) -> str:
     return str(v) if v is not None else ""
 
 
-def _meaningful(v) -> bool:
+def _meaningful(v, any_key: bool = False) -> bool:
     """Not empty and not a placeholder ("无。", "（无）", "待补充说明", "N/A" ...). Nested dict/list allowed; a dict
     counts only through a channel/scope key (a date or note alone does not say what was searched)."""
     if isinstance(v, dict):
-        return any(_meaningful(x) for k, x in v.items() if str(k).strip().lower() in CHANNEL_KEYS)
+        return any(_meaningful(x, True) for k, x in v.items()
+                   if str(k) not in STATUS_KEYS and (any_key or CHANNEL_KEY.search(str(k))))
     if isinstance(v, (list, tuple)):
-        return any(_meaningful(x) for x in v)
+        return any(_meaningful(x, any_key) for x in v)
     if not isinstance(v, str):
         return False
     n = re.sub(r"[\W_]+", "", v).lower()

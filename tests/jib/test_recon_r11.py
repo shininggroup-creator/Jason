@@ -437,3 +437,23 @@ class SecondReviewFindingsTests(unittest.TestCase):
         self.assertIn("参保人数", details)
         self.assertIn("纳税记录", details)
         self.assertIn("子问题 id 重复", details)
+
+
+class ThirdReviewFindingsTests(unittest.TestCase):
+    """Re-check of candidate three: legitimate channel dicts judged placeholder (false alarm); "result" unit exclusion."""
+    H = ReviewFindingsTests.H
+
+    def _case(self, ev):
+        return G5CoverageTests._case(self, ev)
+
+    def test_channel_key_variants_are_valid(self):
+        for cov in ({"检索渠道": "裁判文书网", "时间范围": "2015-2026"}, {"数据源": "企查查"},
+                    {"data_source": "court portal", "period": "2015-2026"},
+                    {"url": "https://court.example.invalid", "period": "2015-2026"},
+                    {"channels": [{"name": "裁判文书网"}]}):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"], "coverage": cov}
+            self.assertEqual(gaps.coverage_state(ev), "valid", cov)
+
+    def test_http_code_followed_by_word_result_still_failed(self):
+        ev = {"id": "E1", "kind": "absence", "claim": "未查到", "coverage": "court site http 503 result page"}
+        self.assertEqual(gaps.coverage_state(ev), "failed")

@@ -223,6 +223,7 @@ def analyze_all(c: sqlite3.Connection, sub_of, neighbour_of, budget: float, fina
                       budget=budget, comps=comps, extra=enrich.geo_extra(c, pid), prop_type=pt,
                       citations=Q.comp_citations(c, pid), checks=chk, price_drop_pct=_price_drop_pct(c, pid))
         a["property_id"] = pid
+        a["sale_status"] = p.get("status") or "unknown"
         a["evidence_meta"] = {"raw_n": cq["raw_n"], "valid_n": cq["valid_n"], "excluded": cq["excluded"][:3],
                               "soi_status": Q.soi_status(c, pid, cq["valid_n"], cq["raw_n"]), "beds": p.get("beds"),
                               "building_sqm": p.get("building_sqm")}

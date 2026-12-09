@@ -27,7 +27,7 @@ from .base import RateLimiter, SourceBlocked
 
 UA = "Mozilla/5.0 (compatible; JPIS research)"
 BUDGET_HIGH = 1_312_500          # 指导价上限超过此数 → 预算外
-ACTIVE = ("for_sale", "under_offer")
+ACTIVE = ("for_sale", "under_offer", "under_contract")
 TERMINAL = ("sold", "leased", "for_lease", "gone")   # 终态：缓存后不再复查
 
 # TSV 列：import_listings 需要的 13 列 + 类型 + 额外信息（额外列进入 raw_json，不影响导入）
@@ -234,7 +234,9 @@ def _status_from_text(t: str | None) -> str | None:
     s = (t or "").lower()
     if "sold" in s:
         return "sold"
-    if "under offer" in s or "under contract" in s:
+    if "under contract" in s:
+        return "under_contract"
+    if "under offer" in s:
         return "under_offer"
     if "leased" in s:
         return "leased"
@@ -497,7 +499,7 @@ def parse_buxton(html: str, url: str) -> dict:
             rec["status"] = "leased" if ps in ("leased", "sold") else "for_lease"
         else:
             rec["status"] = {"available": "for_sale", "current": "for_sale", "under offer": "under_offer",
-                             "underoffer": "under_offer", "sold": "sold", "withdrawn": "withdrawn",
+                             "underoffer": "under_offer", "under contract": "under_contract", "sold": "sold", "withdrawn": "withdrawn",
                              "off market": "withdrawn"}.get(ps, ps or None)
         stype = (o.get("sale_type") or "").lower()
         if o.get("auction_date") or "auction" in stype:

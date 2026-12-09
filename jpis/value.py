@@ -337,8 +337,32 @@ def has_evidence(a: dict) -> bool:
     return ((a.get("fair") or {}).get("comps") or {}).get("n", 0) >= 2
 
 
-def eligible(a: dict, budget: float) -> bool:
+AVAILABLE = ("for_sale", "auction", "passed_in")
+WATCH = ("under_offer", "under_contract")
+EXIT = ("sold", "withdrawn", "withdrawn_or_unknown", "leased", "for_lease")
+
+
+def sale_bucket(a: dict) -> str:
+    """销售状态分组：available 可直接购买 / watch 观察（已有买家）/ exit 退出（保留历史）/ verify 待核实。
+    没有 sale_status 字段的分析结果来自加入该字段之前的调用方，按原行为视为在售；字段存在但为空或未知，一律待核实。"""
+    if "sale_status" not in a:
+        return "available"
+    s = a.get("sale_status") or "unknown"
+    return "available" if s in AVAILABLE else "watch" if s in WATCH else "exit" if s in EXIT else "verify"
+
+
+def _in_budget(a: dict, budget: float) -> bool:
     return a["price_est"] is not None and a["price_est"] <= budget * 1.05 and a["score"].get("status") != "否决"
+
+
+def eligible(a: dict, budget: float) -> bool:
+    """进入主推荐名单：在预算内、未否决，并且当前可直接购买。"""
+    return _in_budget(a, budget) and sale_bucket(a) == "available"
+
+
+def watch_list(analyses: list[dict], budget: float) -> list[dict]:
+    """在预算内、未否决，但已有买家（Under Offer / Under Contract）或状态待核实的房源：只观察，不作购买推荐。"""
+    return [{**a, "sale_bucket": sale_bucket(a)} for a in analyses if _in_budget(a, budget) and sale_bucket(a) in ("watch", "verify")]
 
 
 def answer_six(analyses: list[dict], budget: float) -> dict:
@@ -447,6 +471,13 @@ def render(analyses: list[dict], budget: float, day: str, sens: dict | None = No
     else:
         L.append("今天没有符合条件的房源。")
     L.append("")
+    wl = watch_list(analyses, budget)
+    if wl:
+        lab = {"under_offer": "Under Offer", "under_contract": "Under Contract"}
+        L += [f"### 观察名单（{len(wl)} 套）：已有买家或状态待核实，不作为当前可直接购买的推荐", ""]
+        L += [f"- {a['address']}：{lab.get(a.get('sale_status'), '状态待核实')}；预计成交 {_m(a['price_est'])}。交易失败重新上市后会自动回到推荐名单。"
+              for a in wl[:10]]
+        L.append("")
     # 最值得优先调查的 3 套：A 榜前 2 + B 榜第 1（B 榜只为调查，不是买入建议）
     pri = top[:2] + blist[:1] if blist else top[:3]
     L += ["### 最值得优先调查的 3 套"]

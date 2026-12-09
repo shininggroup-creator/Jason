@@ -17,9 +17,10 @@ from tools.mel_property.listings_db import norm_address, parse_guide
 
 from .db import now_utc
 
-ACTIVE = ("for_sale", "under_offer", "auction", "passed_in")
+ACTIVE = ("for_sale", "under_offer", "under_contract", "auction", "passed_in", "unknown")  # 仍在市场上、需要跟踪的状态
 MISSING_DAYS = 14
-STATUS_ALIASES = {"for sale": "for_sale", "forsale": "for_sale", "under offer": "under_offer", "under contract": "under_offer",
+STATUS_ALIASES = {"for sale": "for_sale", "forsale": "for_sale", "available": "for_sale", "current": "for_sale",
+                  "under offer": "under_offer", "underoffer": "under_offer", "under contract": "under_contract", "undercontract": "under_contract",
                   "passed in": "passed_in", "passed-in": "passed_in", "sold": "sold", "withdrawn": "withdrawn", "auction": "auction"}
 
 
@@ -28,7 +29,10 @@ def property_id(address: str) -> str:
 
 
 def norm_status(s: str | None) -> str:
-    s = (s or "for_sale").strip().lower().replace("_", " ")
+    """缺少状态时记为 unknown（待核实），不默认在售。"""
+    s = (s or "").strip().lower().replace("_", " ")
+    if not s:
+        return "unknown"
     return STATUS_ALIASES.get(s, s.replace(" ", "_"))
 
 

@@ -98,10 +98,16 @@ def planning(lat: float, lon: float, fetch=_fetch) -> dict:
     return {"zones": zones, "overlays": ovs, "bushfire_prone": bool(bpa)}
 
 
-def parcel(property_pfi: str, fetch=_fetch) -> dict | None:
+def parcel_feature(property_pfi: str, fetch=_fetch) -> dict | None:
     feats = wfs("v_property_mp", f"prop_pfi='{property_pfi}'", "prop_pfi,prop_property_type,geom", 5, fetch)
-    if not feats:
+    return feats[0] if feats else None
+
+
+def parcel(property_pfi: str, fetch=_fetch, feature: dict | None = None) -> dict | None:
+    f = feature or parcel_feature(property_pfi, fetch)
+    if not f:
         return None
+    feats = [f]
     s = geo.shape(feats[0]["geometry"])
     if s:
         s["property_type_code"] = feats[0]["properties"].get("prop_property_type")
@@ -134,4 +140,66 @@ def risks_from(plan: dict, shp: dict | None = None, listed_land: float | None = 
         if listed_land and shp.get("area_sqm") and abs(shp["area_sqm"] - listed_land) / listed_land > 0.15:
             out.append({"risk_type": "land_area", "severity": "verify",
                         "detail": f"政府地块面积约 {shp['area_sqm']} m²，与挂牌 {listed_land:.0f} m² 相差超过 15%（可能是多块产权、共用车道或数据差异）"})
+    return out
+
+
+# ---- 地块范围空间核查（LIVE-013）----
+SPATIAL_LAYERS = ("plan_zone", "plan_overlay", "bushfire_prone_area")
+QUERY_PAD_DEG = 0.0004   # 查询范围：地块外接框四周各扩约 35–45 米；只决定取哪些面，不是风险判定阈值
+
+
+def spatial(parcel_geom: dict | None, lat: float, lon: float, pfi: str | None = None, fetch=_fetch) -> dict | None:
+    """按完整地块（而不是地址点）查询规划分区、叠加层和山火易发区，并区分 point_in / overlap / touch / near。
+    取不到地块边界时返回 None：调用方不得据地址点结果宣称整个地块无风险。"""
+    from datetime import datetime, timezone
+    if not parcel_geom or not geo._polys(parcel_geom):
+        return None
+    pts = [p for poly in geo._polys(parcel_geom) for p in poly[0]]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    d = QUERY_PAD_DEG
+    box = (min(ys) - d, min(xs) - d, max(ys) + d, max(xs) + d)
+    bbox = f"BBOX(geom,{box[0]},{box[1]},{box[2]},{box[3]})"   # EPSG:4326，纬度在前
+    rel = []
+    for layer in SPATIAL_LAYERS:
+        props = "zone_code,zone_description,geom" if layer != "bushfire_prone_area" else "geom"
+        for f in wfs(layer, bbox, props, 60, fetch):
+            code = (f.get("properties") or {}).get("zone_code") or ("BPA" if layer == "bushfire_prone_area" else "?")
+            r = geo.relation(parcel_geom, f["geometry"], lon, lat) if f.get("geometry") else {"relation": "unknown", "overlap_pct": None, "distance_m": None}
+            rel.append({"layer": layer, "code": code, "description": (f.get("properties") or {}).get("zone_description"), **r})
+    rank = {"point_in": 0, "overlap": 1, "touch": 2, "near": 3, "unknown": 4}
+    best = {}
+    for r in rel:                                    # 同一图层同一代码可能拆成多个面：保留最强关系
+        k = (r["layer"], r["code"])
+        if k not in best or (rank[r["relation"]], r.get("distance_m") or 0) < (rank[best[k]["relation"]], best[k].get("distance_m") or 0):
+            best[k] = r
+    return {"relations": sorted(best.values(), key=lambda r: (r["layer"], rank[r["relation"]], r["code"])),
+            "meta": {"source": "Vicmap opendata WFS (opendata.maps.vic.gov.au)", "layers": list(SPATIAL_LAYERS),
+                     "pfi": pfi, "crs": "EPSG:4326", "query_bbox": box, "address_point": [lat, lon],
+                     "queried_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                     "data_version": "WFS 未提供图层更新日期", "touch_tolerance_m": geo.TOUCH_TOL_M}}
+
+
+def _is_industrial(code: str) -> bool:
+    return bool(re.match(r"IN[0-9]?Z", code or ""))
+
+
+def spatial_risks(sp: dict | None) -> list[dict]:
+    """把地块范围核查转成“人工复核”提示（severity=info：不进否决、不扣分）。只报地址点查询漏掉的情况。"""
+    if sp is None:
+        return [{"risk_type": "spatial", "severity": "info",
+                 "detail": "【待核实】地块边界未取得：规划结果只代表地址点，不能说明整个地块无风险"}]
+    out = []
+    for r in sp["relations"]:
+        code, rel = r["code"], r["relation"]
+        if r["layer"] == "plan_zone" and _is_industrial(code) and rel != "point_in":
+            where = {"overlap": f"部分地块（约 {r['overlap_pct']}%）位于工业区 {code}",
+                     "touch": f"地块边界与工业区 {code} 相接",
+                     "near": f"工业区 {code} 在地块外约 {r['distance_m']} 米，不接触"}[rel]
+            out.append({"risk_type": "spatial", "severity": "info",
+                        "detail": f"【需人工复核】{where}；须实地核实相邻用途和作业时间。工业区邻接不等于噪音、污染或贬值，影响需独立证据"})
+        elif r["layer"] in ("plan_overlay", "bushfire_prone_area") and rel == "overlap":
+            key = re.match(r"[A-Z]+", code)
+            note = OVERLAY_RISK.get(key.group(0) if key else code, (None, None, "山火易发区" if code == "BPA" else "规划叠加层"))[2]
+            out.append({"risk_type": "spatial", "severity": "info",
+                        "detail": f"【需人工复核】部分地块（约 {r['overlap_pct']}%）位于 {code}（{note}），地址点不在其中，原查询未报"})
     return out

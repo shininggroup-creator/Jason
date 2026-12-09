@@ -187,6 +187,15 @@ def evidence(a: dict, soi_date: str | None, today: str) -> dict:
     ex = a.get("extra") or {}
     items.append(("政府规划", "已查" if ex.get("zones") else "未查",
                   ("山火易发区，须查 BAL" if ex.get("bushfire_prone") else "未发现洪水、山火相关规划限制（不代表没有灾害风险）")))
+    sp = (ex.get("parcel") or {}).get("spatial") if ex.get("zones") else None
+    if ex.get("zones"):
+        if sp is None:
+            items.append(("地块范围核查", "待核", "未取得地块边界：规划结果只代表地址点"))
+        else:
+            hits = [f"{r['code']}{'相接' if r['relation'] == 'touch' else '部分重叠' if r['relation'] == 'overlap' else '附近'}"
+                    for r in sp.get("relations", []) if (r["layer"] == "plan_zone" and re.match(r"IN[0-9]?Z", r["code"]) and r["relation"] != "point_in")
+                    or (r["layer"] != "plan_zone" and r["relation"] == "overlap")]
+            items.append(("地块范围核查", "需人工复核" if hits else "未见漏报", "、".join(hits) or "地块范围内外未发现地址点漏报的风险"))
     fresh = None
     if soi_date:
         from datetime import date

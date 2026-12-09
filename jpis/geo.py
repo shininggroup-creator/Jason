@@ -72,3 +72,71 @@ def shape(geom: dict) -> dict | None:
     return {"area_sqm": round(area), "compactness": round(4 * math.pi * area / perim ** 2, 2) if perim else None,
             "width_m": round(best[1], 1) if best else None, "depth_m": round(best[2], 1) if best else None,
             "rect_fill": round(area / best[0], 2) if best and best[0] else None, "parts": len(polys)}
+
+
+# ---- 地块与规划面的空间关系（LIVE-013）----
+TOUCH_TOL_M = 1.0   # 地籍与规划图层的数字化误差容差；只用于判定“相接”，不是风险距离阈值
+
+
+def _local(geom, lon0, lat0):
+    k = math.cos(math.radians(lat0))
+    f = lambda p: ((math.radians(p[0] - lon0)) * R * k, (math.radians(p[1] - lat0)) * R)
+    return [[[f(p) for p in ring] for ring in poly] for poly in _polys(geom)]
+
+
+def _in(polys, x, y) -> bool:
+    return any(_ring_contains(p[0], x, y) and not any(_ring_contains(h, x, y) for h in p[1:]) for p in polys)
+
+
+def _seg_dist(p, a, b) -> float:
+    (px, py), (ax, ay), (bx, by) = p, a, b
+    dx, dy = bx - ax, by - ay
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / ((dx * dx + dy * dy) or 1e-15)))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def _edges(polys):
+    for poly in polys:
+        for ring in poly:
+            for a, b in zip(ring, ring[1:]):
+                yield a, b
+
+
+def _min_dist(pa, pb) -> float:
+    ea, eb = list(_edges(pa)), list(_edges(pb))
+    best = float("inf")
+    for a, b in ea:
+        for c, d in eb:
+            best = min(best, _seg_dist(a, c, d), _seg_dist(b, c, d), _seg_dist(c, a, b), _seg_dist(d, a, b))
+    return best
+
+
+def relation(parcel: dict, feature: dict, lon: float, lat: float, samples: int = 1600) -> dict:
+    """地块与一个规划面的关系：point_in（地址点在面内）/ overlap（地块部分在面内，地址点不在）/
+    touch（不重叠，边界相距 ≤ TOUCH_TOL_M）/ near（不接触，给出最近距离）。overlap_pct 为地块面积落在面内的比例（网格采样）。"""
+    P, F = _local(parcel, lon, lat), _local(feature, lon, lat)
+    pts = [q for poly in P for q in poly[0]]
+    if not pts or not F:
+        return {"relation": "unknown", "overlap_pct": None, "distance_m": None}
+    x0, x1 = min(q[0] for q in pts), max(q[0] for q in pts)
+    y0, y1 = min(q[1] for q in pts), max(q[1] for q in pts)
+    step = max(0.3, math.sqrt((x1 - x0) * (y1 - y0) / samples))
+    inside = hit = 0
+    y = y0 + step / 2
+    while y < y1:
+        x = x0 + step / 2
+        while x < x1:
+            if _in(P, x, y):
+                inside += 1
+                hit += _in(F, x, y)
+            x += step
+        y += step
+    pct = round(100 * hit / inside, 1) if inside else 0.0
+    if _in(F, 0.0, 0.0):
+        return {"relation": "point_in", "overlap_pct": pct, "distance_m": 0.0}
+    area = inside * step * step
+    if pct >= 1.0 and hit * step * step >= 5.0:      # 至少 1% 且 5 m²，避免边界误差当成重叠
+        return {"relation": "overlap", "overlap_pct": pct, "distance_m": 0.0}
+    d = 0.0 if hit else _min_dist(P, F)
+    return {"relation": "touch" if d <= TOUCH_TOL_M else "near", "overlap_pct": pct, "distance_m": round(d, 1),
+            "parcel_area_m2": round(area)}

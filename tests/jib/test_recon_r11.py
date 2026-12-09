@@ -370,3 +370,70 @@ class ReviewFindingsTests(unittest.TestCase):
                    {"id": "E1", "question": "Q1", "kind": "fact", "status": "retracted", "claim": "参保人数 30"}):
             res, st = self._g3({"id": "Q1", "text": "a", "indicators": ["参保人数"]}, [ev])
             self.assertEqual(len(res), 1, ev)
+
+
+class SecondReviewFindingsTests(unittest.TestCase):
+    """Inputs from the independent re-review of candidate two (P1-A..D: reported by b2d9ef3, silent in a49608b)."""
+    H = ReviewFindingsTests.H
+
+    def _flags(self, ev):
+        return G5CoverageTests._flags(self, ev)
+
+    def _case(self, ev):
+        return G5CoverageTests._case(self, ev)
+
+    def test_p1a_failed_status_words_in_coverage_dict(self):
+        for st in ("timeout", "查询超时", "timed out"):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"],
+                  "coverage": {"channels": "法院网", "status": st}}
+            g5, a03, unb = self._flags(ev)
+            self.assertTrue(g5 and a03 and unb, st)
+
+    def test_p1a_dict_without_channel_or_scope_is_not_valid(self):
+        ev = {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"],
+              "coverage": {"searched_at": "2026-12-01", "note": "待补充"}}
+        g5, a03, unb = self._flags(ev)
+        self.assertTrue(g5 and a03 and unb)
+
+    def test_p1a_dict_with_chinese_channel_key_still_valid(self):
+        ev = {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"],
+              "coverage": {"渠道": "裁判文书网", "范围": "2015-2026 当事人名称"}}
+        g5, a03, unb = self._flags(ev)
+        self.assertFalse(g5 or a03 or unb)
+
+    def test_p1b_search_failure_stated_in_claim(self):
+        for claim, cov in (("检索失败，未查到", "裁判文书网"), ("法院网查询超时，未查到记录", "法院网 2015-2026")):
+            ev = {"id": "E1", "kind": "absence", "claim": claim, "contradicts": ["H1"], "coverage": cov}
+            g5, a03, unb = self._flags(ev)
+            self.assertTrue(g5 and a03 and unb, claim)
+            self.assertEqual(gaps.coverage_state(ev), "failed", claim)
+
+    def test_p1b_failure_as_topic_not_search_failure(self):
+        ev = {"id": "E1", "kind": "absence", "claim": "未查到融资失败的报道", "contradicts": ["H1"],
+              "coverage": "百度新闻 2024-2026 公司全称"}
+        self.assertEqual(gaps.coverage_state(ev), "valid")
+
+    def test_p1c_mislabeled_with_ach_dict(self):
+        c = G5CoverageTests._case(self, {"id": "E1", "kind": "fact", "claim": "裁判文书网查不到诉讼",
+                                        "ach": {"H1": "II", "H2": "N"}})
+        g5 = [r for r in gaps.check(c) if r["code"] == "G5"]
+        self.assertTrue(g5 and "需核实" in g5[0]["detail"], g5)
+
+    def test_p1d_sub_questions_without_id_keep_all_indicators(self):
+        c = {"requirement": _req({"text": "a", "indicators": [{"id": "I1", "text": "参保人数"}]},
+                                 {"text": "b", "indicators": [{"id": "I2", "text": "纳税记录"}]}), "evidence": []}
+        issues, rows = gaps.indicator_status(c)
+        got = sorted((r.get("question"), r.get("indicator_id") or r.get("id")) for r in rows)
+        details = " ".join(r["detail"] for r in _g3(issues))
+        self.assertIn("参保人数", details)
+        self.assertIn("纳税记录", details)
+        self.assertEqual(len(rows), 2, rows)
+
+    def test_p1d_duplicate_sub_question_id_reported(self):
+        c = {"requirement": _req({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "参保人数"}]},
+                                 {"id": "Q1", "text": "b", "indicators": [{"id": "I2", "text": "纳税记录"}]}), "evidence": []}
+        issues, rows = gaps.indicator_status(c)
+        details = " ".join(r["detail"] for r in _g3(issues))
+        self.assertIn("参保人数", details)
+        self.assertIn("纳税记录", details)
+        self.assertIn("子问题 id 重复", details)

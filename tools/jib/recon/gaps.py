@@ -38,11 +38,16 @@ FAILED = {"failed", "error", "blocked", "失败", "调查失败", "无法访问"
 # failure stated in coverage/note words (conservative); in the claim only explicit access failures count, so
 # "未查到融资失败的报道" is not a failed search
 FAIL_TEXT = re.compile(r"失败|failed|failure|\berror\b|未完成|未能完成|打不开|无法打开|无法访问|访问受限|超时|timed? ?out|"
-                       r"blocked|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b", re.I)
-ACCESS_FAIL = re.compile(r"打不开|无法打开|无法访问|访问受限|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b", re.I)
+                       r"blocked|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b(?!\s*(条|个|项|篇|results?))", re.I)
+ACCESS_FAIL = re.compile(r"打不开|无法打开|无法访问|访问受限|(查询|检索|搜索|访问|请求|search|query)\S{0,4}\s?(失败|超时|出错|failed)|"
+                         r"timed? ?out|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b(?!\s*(条|个|项|篇|results?))", re.I)
 RETRACTED = {"retracted", "withdrawn", "invalid", "撤回", "已撤回", "无效"}
 WEAK_KIND = {"inference", "推断", "estimate", "估计", "rumour", "rumor", "传闻"}
 STATUS_KEYS = {"status", "状态"}
+# a coverage dict must name what was searched: at least one channel/scope key with a meaningful value
+CHANNEL_KEYS = {"channel", "channels", "scope", "source", "sources", "platform", "platforms", "database", "databases",
+                "site", "sites", "system", "systems", "registry", "query", "queries", "keywords", "search_terms",
+                "渠道", "范围", "查询范围", "平台", "来源", "数据库", "网站", "系统", "检索词", "关键词", "检索键"}
 
 
 def is_retracted(e: dict) -> bool:
@@ -58,9 +63,10 @@ def _words(v) -> str:
 
 
 def _meaningful(v) -> bool:
-    """Not empty and not a placeholder ("无。", "（无）", "待补充说明", "N/A" ...). Nested dict/list allowed."""
+    """Not empty and not a placeholder ("无。", "（无）", "待补充说明", "N/A" ...). Nested dict/list allowed; a dict
+    counts only through a channel/scope key (a date or note alone does not say what was searched)."""
     if isinstance(v, dict):
-        return any(_meaningful(x) for k, x in v.items() if k not in STATUS_KEYS)
+        return any(_meaningful(x) for k, x in v.items() if str(k).strip().lower() in CHANNEL_KEYS)
     if isinstance(v, (list, tuple)):
         return any(_meaningful(x) for x in v)
     if not isinstance(v, str):
@@ -75,7 +81,8 @@ def coverage_state(e: dict) -> str:
     cov = e.get("coverage")
     if str(e.get("search_status", "")).strip().lower() in FAILED:
         return "failed"
-    if isinstance(cov, dict) and any(str(cov.get(k, "")).strip().lower() in FAILED for k in STATUS_KEYS):
+    if isinstance(cov, dict) and any(str(cov.get(k, "")).strip().lower() in FAILED
+                                     or FAIL_TEXT.search(str(cov.get(k, ""))) for k in STATUS_KEYS if cov.get(k)):
         return "failed"
     if FAIL_TEXT.search(_words(cov) + " " + str(e.get("note", ""))) or ACCESS_FAIL.search(str(e.get("claim", ""))):
         return "failed"
@@ -93,7 +100,9 @@ def absence_type(e: dict):
     if ABSENT.search(str(e.get("claim", ""))):
         if not e.get("kind"):
             return "text"
-        if e.get("contradicts") or str(e.get("ach", "")).upper() in ("I", "II"):
+        marks = e.get("ach")
+        marks = marks.values() if isinstance(marks, dict) else [marks]
+        if e.get("contradicts") or any(str(m).strip().upper() in ("I", "II") for m in marks):
             return "mislabeled"
     return None
 
@@ -160,8 +169,14 @@ def indicator_status(case: dict):
             if k:
                 srcs[k] = s
     subqs = req.get("sub_questions", [])
-    by_q = {q.get("id"): _indicators(q) for q in subqs}
+    qids = [q.get("id") or f"Q{idx + 1}" for idx, q in enumerate(subqs)]   # same default as requirements.py
     issues: List[dict] = []
+    for dup in sorted({x for x in qids if qids.count(x) > 1}):
+        issues.append({"code": "G3", "target": dup, "detail": f"子问题 id 重复：{dup}（两个子问题的指标合并判断，显式关联可能对应错误）",
+                       "fix": "给每个子问题唯一 id"})
+    by_q = {}
+    for qid, q in zip(qids, subqs):
+        by_q.setdefault(qid, []).extend(_indicators(q))
     for qid, inds in by_q.items():
         ids = [ind["id"] for ind in inds]
         for dup in sorted({x for x in ids if ids.count(x) > 1}):
@@ -204,8 +219,7 @@ def indicator_status(case: dict):
         return r[:1]
 
     rows = []
-    for q in subqs:
-        qid = q.get("id")
+    for qid in dict.fromkeys(qids):
         linked = [e for e in ev if e.get("question") == qid]
         # retracted and "not found" items never make an indicator observed, not even by wording (legacy branch)
         blob = normalize_text(" ".join(str(e.get("claim", "")) for e in linked

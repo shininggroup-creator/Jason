@@ -45,6 +45,20 @@ ACCESS_FAIL = re.compile(r"打不开|无法打开|无法访问|访问受限|(查
 RETRACTED = {"retracted", "withdrawn", "invalid", "撤回", "已撤回", "无效"}
 WEAK_KIND = {"inference", "推断", "estimate", "估计", "rumour", "rumor", "传闻"}
 STATUS_KEYS = {"status", "状态"}
+# M-023: whether linked evidence MEETS the indicator's requirement (separate from link and from reliability).
+# Structured first: link {"id", "met"}, evidence.status, evidence.stage vs indicator.requires_stage.
+MET_YES = {"yes", "true", "met", "是", "满足", "已满足"}
+MET_PART = {"partial", "part", "部分", "部分满足"}
+MET_NO = {"no", "false", "not_met", "否", "未满足", "不满足"}
+STATUS_NOT_MET = {"pending", "submitted", "applied", "requested", "in_progress", "awaiting", "draft", "planned",
+                  "待回复", "待答复", "处理中", "已申请", "申请中", "已提交", "审批中", "待批", "询价中", "草案"}
+STATUS_UNKNOWN = {"unknown", "unclear", "未知", "不明", "不详"}
+# wording only raises "needs checking"; it never marks a requirement as met
+NOT_MET_TEXT = re.compile(r"未答复|尚未答复|未收到(书面)?(答复|回复)|尚未(收到|取得|获得|获批|批准)|处理中|待回复|待答复|审批中|"
+                          r"待批|申请中|已提交.{0,6}申请|询价中|pending|awaiting", re.I)
+# asking / listing figures linked to an indicator that asks for an actual sale price
+ASK_TEXT = re.compile(r"挂牌|指导价|要价|asking|listing", re.I)
+SOLD_TEXT = re.compile(r"成交|过户|sold|sale price", re.I)
 # a coverage dict must name what was searched: at least one channel/scope key (substring match) with a meaningful
 # value; a date, time range or note alone does not say what was searched
 CHANNEL_KEY = re.compile(r"渠道|来源|数据源|平台|网站|系统|数据库|检索词|检索键|关键词|(?<!时间)(?<!日期)范围|"
@@ -154,17 +168,60 @@ def _indicators(q: dict) -> List[dict]:
     for ind in q.get("indicators") or []:
         if isinstance(ind, dict):
             text = str(ind.get("text") or ind.get("id") or "")
-            out.append({"id": str(ind.get("id") or text), "text": text})
+            out.append({"id": str(ind.get("id") or text), "text": text, "requires_stage": ind.get("requires_stage")})
         else:
             out.append({"id": str(ind), "text": str(ind)})
     return out
 
 
-def _links(e: dict) -> List[str]:
+def _link_items(e: dict) -> List[tuple]:
+    """[(key, met)]: a link is an indicator id/text, or {"id": ..., "met": yes/partial/no/unknown} (R11, M-023)."""
     v = e.get("indicators")
-    if isinstance(v, (str, int)):
+    if isinstance(v, (str, int, dict)):
         v = [v]
-    return [str(x) for x in v] if isinstance(v, (list, tuple)) else []
+    if not isinstance(v, (list, tuple)):
+        return []
+    out = []
+    for x in v:
+        if isinstance(x, dict):
+            k = x.get("id") or x.get("text")
+            if k is not None:
+                out.append((str(k), x.get("met")))
+        elif isinstance(x, (str, int)):
+            out.append((str(x), None))
+    return out
+
+
+def _links(e: dict) -> List[str]:
+    return [k for k, _ in _link_items(e)]
+
+
+def requirement_met(e: dict, ind: dict, met=None) -> str:
+    """是 / 部分 / 否 / 未知 / 需核实: does this linked, reliable evidence meet the indicator's requirement?
+    Uses the declared link "met", evidence.status and evidence.stage against indicator.requires_stage. Wording that
+    says the matter is still pending only ever leads to 需核实 (field and text disagree, or no field says)."""
+    from .verification import stage_rank
+    m = str(met).strip().lower() if met is not None else ""
+    st = str(e.get("status") or "").strip().lower()
+    claim = str(e.get("claim", ""))
+    pending_text = bool(NOT_MET_TEXT.search(claim)) or (
+        bool(ASK_TEXT.search(claim)) and bool(SOLD_TEXT.search(str(ind.get("text", "")))))
+    if m in MET_NO or st in STATUS_NOT_MET:
+        return "否"
+    if m in STATUS_UNKNOWN or st in STATUS_UNKNOWN:
+        return "未知"
+    need = stage_rank(ind.get("requires_stage"))
+    if need >= 0:
+        have = stage_rank(e.get("stage"))
+        if have < 0:
+            return "未知"
+        if have < need:
+            return "否"
+    if m in MET_PART:
+        return "部分"
+    if pending_text:
+        return "需核实"
+    return "是"
 
 
 def indicator_status(case: dict):
@@ -195,6 +252,7 @@ def indicator_status(case: dict):
                            "fix": "给每个指标唯一 id"})
     hits = {}                                   # (qid, indicator id) -> [evidence]
     structured = set()                          # sub-questions whose evidence uses explicit links
+    mets = {}                                   # (qid, indicator id, evidence) -> declared "met" of that link
     for e in ev:
         raw = e.get("indicators")
         if raw is None:
@@ -217,6 +275,7 @@ def indicator_status(case: dict):
             cand = by_id or [ind for ind in inds if ind["text"] == k]
             if len(cand) == 1 and [ind["id"] for ind in inds].count(cand[0]["id"]) == 1:
                 hits.setdefault((q, cand[0]["id"]), []).append(e)
+                mets[(q, cand[0]["id"], id(e))] = dict(_link_items(e)).get(k)
                 continue
             elsewhere = any(k in {ind["id"], ind["text"]} for qq, ii in by_q.items() if qq != q for ind in ii)
             why = "对应不唯一" if cand else ("指向其他子问题的指标" if elsewhere else "无法对应任何已登记的指标")
@@ -242,9 +301,21 @@ def indicator_status(case: dict):
             observed = [e for e in live if e.get("kind") != "absence"]
             # unrated / unknown source counts as weak, as claims.py does (linkage never vouches for a source)
             strong = [e for e in observed if _rel(e) in ("A", "B", "C") and str(e.get("kind", "")).lower() not in WEAK_KIND]
-            note, report = "", True
+            note, report, met = "", True, None
             if strong:
-                status, report = "已关联", False
+                status = "已关联"
+                found = {e.get("id"): requirement_met(e, ind, mets.get((qid, ind["id"], id(e)))) for e in strong}
+                for met in ("是", "部分", "需核实", "否", "未知"):
+                    if met in found.values():
+                        break
+                ids = ", ".join(str(i) for i, v in found.items() if v == met)
+                if met == "是":
+                    report = False
+                else:
+                    note = {"部分": f"指标要求只部分满足：{text[:30]}（{ids}；关联成立，但只覆盖部分要求）",
+                            "需核实": f"指标要求是否满足需核实：{text[:30]}（{ids}；正文显示尚未完成或口径不同，字段没有说明已满足）",
+                            "否": f"指标要求尚未满足：{text[:30]}（{ids}；状态或阶段显示尚未完成）",
+                            "未知": f"指标要求是否满足未知：{text[:30]}（{ids}；状态未知或没写阶段，不能自动通过）"}[met]
             elif observed:
                 status = "证据不足"
                 note = f"指标证据不足：{text[:30]}（关联证据来源可靠性低、未评级或只是推断：{', '.join(str(e.get('id')) for e in observed)}）"
@@ -269,7 +340,7 @@ def indicator_status(case: dict):
                 else:
                     status = "尚未观察到"
                     note = f"指标未观察到：{text[:30]}"
-            rows.append({"question": qid, "indicator": ind["id"], "text": text, "status": status,
+            rows.append({"question": qid, "indicator": ind["id"], "text": text, "status": status, "met": met,
                          "evidence": [e.get("id") for e in got], "reported": report, "note": note})
             if report:
                 issues.append({"code": "G3", "target": qid, "detail": note,

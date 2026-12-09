@@ -485,3 +485,106 @@ class FinalReviewFindingsTests(unittest.TestCase):
     def test_inspection_finding_supporting_is_not_absence(self):
         c = self._case({"id": "E1", "kind": "fact", "claim": "检测报告载明：未发现泡水、火烧痕迹", "supports": ["H2"]})
         self.assertEqual([r for r in gaps.check(c) if r["code"] == "G5"], [])
+
+
+class M023RequirementMetTests(unittest.TestCase):
+    """M-023: an explicit link says the evidence is about the indicator; it does not say the indicator's requirement
+    is met. Three separate dimensions: link / requirement met / reliability."""
+
+    def _run(self, ind, ev):
+        c = _rated({"requirement": _req({"id": "Q1", "text": "主管部门怎么说", "indicators": [ind]}),
+                    "evidence": [dict(e, question="Q1") for e in ev]})
+        issues, rows = gaps.indicator_status(c)
+        return _g3(issues), {r["indicator"]: r for r in rows}
+
+    I = {"id": "I1", "text": "主管部门书面答复"}
+
+    def test_01_inquiry_sent_no_reply_with_status(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "status": "pending", "indicators": ["I1"],
+                                       "claim": "已向主管部门发出书面询问"}])
+        self.assertNotEqual(rows["I1"].get("met"), "是")
+        self.assertTrue(g3)
+
+    def test_01b_m023_repro_pending_text_fact_kind(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"],
+                                       "claim": "向州采购部门书面询问A包是否须认证，截至2026-12-09未答复（处理中）"}])
+        self.assertEqual(rows["I1"].get("met"), "需核实")
+        self.assertTrue(g3)
+
+    def test_02_formal_reply_received(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"],
+                                       "claim": "收到主管部门书面答复：A 包无需认证"}])
+        self.assertEqual((rows["I1"]["status"], rows["I1"].get("met")), ("已关联", "是"))
+        self.assertEqual(g3, [])
+
+    def test_03_applied_not_approved(self):
+        ind = {"id": "I1", "text": "二级认证", "requires_stage": "approved"}
+        g3, rows = self._run(ind, [{"id": "E1", "kind": "fact", "status": "applied", "indicators": ["I1"],
+                                    "claim": "公司已提交二级认证申请"}])
+        self.assertEqual(rows["I1"].get("met"), "否")
+        self.assertTrue(g3)
+
+    def test_04_valid_approval_document(self):
+        ind = {"id": "I1", "text": "二级认证", "requires_stage": "approved"}
+        g3, rows = self._run(ind, [{"id": "E1", "kind": "fact", "stage": "approved", "indicators": ["I1"],
+                                    "claim": "认证机构签发二级认证证书，编号 X-1，有效期至 2029 年"}])
+        self.assertEqual(rows["I1"].get("met"), "是")
+        self.assertEqual(g3, [])
+
+    def test_04b_plan_published_is_not_construction_started(self):
+        ind = {"id": "I1", "text": "工程开工", "requires_stage": "under_construction"}
+        g3, rows = self._run(ind, [{"id": "E1", "kind": "fact", "stage": "announced", "indicators": ["I1"],
+                                    "claim": "市政公布工程规划"}])
+        self.assertEqual(rows["I1"].get("met"), "否")
+        self.assertTrue(g3)
+
+    def test_05_link_covers_part_of_requirement(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": [{"id": "I1", "met": "partial"}],
+                                       "claim": "主管部门书面答复只回答了 A 包，没有回答聚合条款"}])
+        self.assertEqual(rows["I1"].get("met"), "部分")
+        self.assertTrue(g3)
+
+    def test_06_field_says_met_but_text_says_pending(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": [{"id": "I1", "met": "yes"}],
+                                       "claim": "已发出询问，尚未收到答复"}])
+        self.assertEqual(rows["I1"].get("met"), "需核实")
+        self.assertTrue(g3)
+
+    def test_06b_listing_price_linked_to_sale_price(self):
+        ind = {"id": "I1", "text": "同街实际成交价"}
+        g3, rows = self._run(ind, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": "中介挂牌指导价 135–140 万"}])
+        self.assertEqual(rows["I1"].get("met"), "需核实")
+        self.assertTrue(g3)
+
+    def test_07_unknown_status_not_passed(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "status": "unknown", "indicators": ["I1"],
+                                       "claim": "主管部门答复情况"}])
+        self.assertEqual(rows["I1"].get("met"), "未知")
+        self.assertTrue(g3)
+        ind = {"id": "I1", "text": "二级认证", "requires_stage": "approved"}
+        g3, rows = self._run(ind, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": "二级认证相关材料"}])
+        self.assertEqual(rows["I1"].get("met"), "未知")
+        self.assertTrue(g3)
+
+    def test_08_retracted(self):
+        g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "status": "retracted", "indicators": ["I1"],
+                                       "claim": "收到主管部门书面答复"}])
+        self.assertEqual(rows["I1"]["status"], "已撤回或无效")
+        self.assertTrue(g3)
+
+    def test_09_met_evidence_no_false_alarm_and_unchanged_elsewhere(self):
+        c = _rated({"requirement": _req({"id": "Q1", "text": "a", "indicators": [self.I]}),
+                    "hypotheses": [{"id": "H1", "text": "须认证"}, {"id": "H2", "text": "无需认证"}],
+                    "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": [{"id": "I1", "met": "yes"}],
+                                  "claim": "收到主管部门书面答复：A 包无需认证", "supports": ["H2"]}]})
+        self.assertEqual(_g3(gaps.check(c)), [])
+        import copy
+        base = copy.deepcopy(c); del base["evidence"][0]["indicators"]
+        self.assertEqual(ach.analyse(copy.deepcopy(c))["scores"], ach.analyse(base)["scores"])
+
+    def test_10_legacy_case_unchanged(self):
+        c = {"requirement": _req({"id": "Q1", "text": "a", "indicators": ["主管部门书面答复"]}),
+             "evidence": [{"id": "E1", "source": "S1", "question": "Q1", "kind": "fact", "claim": "主管部门书面答复：无需认证"}]}
+        issues, rows = gaps.indicator_status(c)
+        self.assertEqual(_g3(issues), [])
+        self.assertEqual(rows[0]["status"], "关联不明确")

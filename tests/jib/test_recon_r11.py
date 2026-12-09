@@ -648,3 +648,52 @@ class CloseoutReviewTests(unittest.TestCase):
         for claim in ("尚在审核中，未出结果", "还没有回复", "Application under review, no reply yet"):
             g3, rows = self._run(self.I, [{"id": "E1", "kind": "fact", "indicators": ["I1"], "claim": claim}])
             self.assertEqual(rows["I1"]["met"], "需核实", claim)
+
+
+class M026DateOnlyCoverageTests(unittest.TestCase):
+    """M-026: a value that is only a date or time says when, not where; it never makes coverage valid."""
+    H = ReviewFindingsTests.H
+
+    def _case(self, ev):
+        return G5CoverageTests._case(self, ev)
+
+    def _flags(self, ev):
+        return G5CoverageTests._flags(self, ev)
+
+    def _ev(self, cov):
+        return {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"], "coverage": cov}
+
+    def test_known_date_only_keys_flagged(self):
+        for cov in ({"sources_updated": "2026-12-01"}, {"news_datetime": "2026-12"}, {"db_last_update": "2026-12-01"},
+                    {"channel_checked_at": "2026-12-01"}):
+            g5, a03, unb = self._flags(self._ev(cov))
+            self.assertTrue(g5 and a03 and unb, cov)
+
+    def test_other_date_or_time_values_flagged(self):
+        for cov in ({"source": "2026年12月1日"}, {"channels": "2026-12-01 10:30"}, {"platform": "2026/12/01–2026/12/05"},
+                    "2026-12-01", {"db": "20261201"}):
+            self.assertNotEqual(gaps.coverage_state(self._ev(cov)), "valid", cov)
+
+    def test_nested_date_only_flagged(self):
+        for cov in ({"channels": [{"name": "2026-12-01"}]}, {"sources": {"checked": "2026-12-01T10:00Z"}}):
+            self.assertNotEqual(gaps.coverage_state(self._ev(cov)), "valid", cov)
+
+    def test_channel_name_with_date_valid(self):
+        for cov in ({"sources_updated": "裁判文书网（2026-12-01 更新）"}, {"channels": "裁判文书网 2015-2026"},
+                    "裁判文书网，2026-12-01 检索", {"channels": [{"name": "court portal", "date": "2026-12-01"}]}):
+            self.assertEqual(gaps.coverage_state(self._ev(cov)), "valid", cov)
+
+    def test_channel_plus_period_valid(self):
+        g5, a03, unb = self._flags(self._ev({"channels": "裁判文书网、地方法院网", "period": "2015-01-01 至 2026-12-01"}))
+        self.assertFalse(g5 or a03 or unb)
+
+    def test_empty_placeholder_failed_unchanged(self):
+        self.assertEqual(gaps.coverage_state(self._ev("")), "missing")
+        self.assertEqual(gaps.coverage_state(self._ev({"channels": "待补充"})), "placeholder")
+        self.assertEqual(gaps.coverage_state(self._ev({"channels": "法院网", "status": "failed"})), "failed")
+
+    def test_m023_unaffected(self):
+        g3, rows = M023RequirementMetTests._run(self, {"id": "I1", "text": "主管部门书面答复"},
+                                                [{"id": "E1", "kind": "fact", "indicators": ["I1"],
+                                                  "claim": "书面询问截至2026-12-09未答复（处理中）"}])
+        self.assertEqual(rows["I1"]["met"], "需核实")

@@ -89,6 +89,10 @@ def _words(v) -> str:
     return str(v) if v is not None else ""
 
 
+# a value made only of digits and date/time separators says when, not where (M-026)
+DATE_ONLY = re.compile(r"^[\d\s\-/.:年月日号时分秒tTzZ+~至到–—,，()（）]*$")
+
+
 def _meaningful(v, any_key: bool = False) -> bool:
     """Not empty and not a placeholder ("无。", "（无）", "待补充说明", "N/A" ...). Nested dict/list allowed; a dict
     counts only through a channel/scope key (a date or note alone does not say what was searched)."""
@@ -99,6 +103,8 @@ def _meaningful(v, any_key: bool = False) -> bool:
     if isinstance(v, (list, tuple)):
         return any(_meaningful(x, any_key) for x in v)
     if not isinstance(v, str):
+        return False
+    if DATE_ONLY.match(v.strip()):
         return False
     n = re.sub(r"[\W_]+", "", v).lower()
     return not (n in PH_WORDS or (PH_PREFIX.match(n) and len(n) <= 10))

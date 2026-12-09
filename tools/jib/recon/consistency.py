@@ -7,7 +7,7 @@ from typing import List
 
 from tools.jib.logic_validator import check_causal_absolute
 from tools.jib.recon.contradictions import FACT_KINDS, HYP_KIND, _hyp_marks
-from tools.jib.recon.gaps import LIMIT
+from tools.jib.recon.gaps import LIMIT, absence_bounded
 from tools.jib.recon.model import independence_groups, source_origin
 
 LEVEL = {"high": 3, "高": 3, "moderate": 2, "中": 2, "medium": 2, "low": 1, "低": 1}
@@ -24,9 +24,8 @@ def level(conf) -> int:
 def _absence_unbounded(e: dict) -> bool:
     """A "not found" item (kind == "absence", as in ACH A03) that names no channel coverage: a gap, not proof
     of absence (SK-081). Wording alone does not decide it: "转账来自此前未发现的账户" is a positive finding."""
-    text = str(e.get("claim", ""))
-    return (e.get("kind") == "absence" and not e.get("coverage")
-            and not LIMIT.search(text + " " + str(e.get("note", ""))))
+    # R11: same rule as gaps G5 and ACH A03 (placeholder or failed coverage does not count)
+    return e.get("kind") == "absence" and not absence_bounded(e)
 
 
 def scope(c: dict, ev: dict, hyps: List[str]):

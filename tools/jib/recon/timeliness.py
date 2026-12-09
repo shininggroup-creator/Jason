@@ -1,7 +1,8 @@
 """Information age check. Each evidence item gets an age (days) relative to case.as_of and is
 flagged stale when older than the max age for its volatility class (or its own ``max_age_days``, which a
 project sets for short-lived items such as listings or quotes). Dates come from the
-evidence, else from its source's published date, else are extracted from the claim text."""
+evidence, else from its source's published date. R11: years mentioned in the claim text are NOT used as the
+evidence date (a text may describe an older period); such items stay "无日期" and need a date field."""
 from __future__ import annotations
 
 import datetime as dt
@@ -28,9 +29,6 @@ def evidence_date(e: dict, src: dict) -> tuple:
         d = _parse(val)
         if d:
             return d, field
-    refs = extract_dates(e.get("claim", ""))
-    if refs:
-        return max(r.end for r in refs), "claim_text"
     return None, "none"
 
 
@@ -45,6 +43,8 @@ def check(case: dict, max_age: dict = None) -> List[dict]:
         rec = {"evidence": e["id"], "date": d.isoformat() if d else None, "date_from": how, "volatility": vol}
         if d is None:
             rec.update(status="无日期", age_days=None)
+            if extract_dates(str(e.get("claim", ""))):
+                rec["text_dates_ignored"] = True      # dates in the text describe content, not when it was observed
         else:
             age = (as_of - d).days
             rec["age_days"] = age

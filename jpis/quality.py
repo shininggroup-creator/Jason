@@ -195,7 +195,9 @@ def evidence(a: dict, soi_date: str | None, today: str) -> dict:
             hits = [f"{r['code']}{'相接' if r['relation'] == 'touch' else '部分重叠' if r['relation'] == 'overlap' else '附近'}"
                     for r in sp.get("relations", []) if (r["layer"] == "plan_zone" and re.match(r"IN[0-9]?Z", r["code"]) and r["relation"] != "point_in")
                     or (r["layer"] != "plan_zone" and r["relation"] == "overlap")]
-            items.append(("地块范围核查", "需人工复核" if hits else "未见漏报", "、".join(hits) or "地块范围内外未发现地址点漏报的风险"))
+            full = (sp.get("meta") or {}).get("complete", True)
+            items.append(("地块范围核查", "需人工复核" if hits else ("未见漏报" if full else "待核"),
+                          "、".join(hits) or ("地块范围内外未发现地址点漏报的风险" if full else "查询结果不完整（要素被截断或几何缺失），不能说明无风险")))
     fresh = None
     if soi_date:
         from datetime import date

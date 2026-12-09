@@ -1,5 +1,5 @@
 """LIVE-013：地块空间风险。Stephen St 实际案例：地址点在 R1Z，地块后侧边界与 IN1Z 相接，原查询只用地址点，漏报。
-样本数据为 Vicmap 真实几何（2026-12-10 抓取，已裁剪到地块周边约 100 米）。"""
+样本数据为 Vicmap 真实几何（2026-12-09 抓取，来源 Vicmap opendata WFS，CC BY 4.0，已裁剪到地块周边约 100 米）。"""
 import json
 import unittest
 from pathlib import Path
@@ -53,7 +53,38 @@ class TestRelation(unittest.TestCase):
         self.assertTrue(13 < r["distance_m"] < 17)
 
 
+    def test_narrow_strip_crossing_is_overlap(self):
+        """复审发现：大地块被 2 米宽窄条横穿，网格采不到点，原来误判为 near。"""
+        import math
+        big = square(145.0, -38.0, 250)
+        k = 111_195.0 * math.cos(math.radians(-38.0))
+        x0, x1 = 145.0 - 10 / k, 145.0 + 260 / k
+        y0 = -38.0 + 101 / 111_195.0
+        y1 = y0 + 2 / 111_195.0
+        strip = {"type": "Polygon", "coordinates": [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}
+        r = geo.relation(big, strip, 145.0 + 5 / k, -38.0 + 5 / 111_195.0)
+        self.assertEqual(r["relation"], "overlap")
+
+    def test_tiny_misalignment_stays_touch(self):
+        """边界数字化误差（相邻面伸进地块 0.15 米）仍判为相接，不当成重叠。"""
+        f = square(145.0 + 19.85 / 87_600, -38.0, 20)
+        r = geo.relation(self.p, f, self.lon_c, self.lat_c)
+        self.assertEqual(r["relation"], "touch")
+
+
 class TestStephen(unittest.TestCase):
+    def test_bbox_axis_order_lat_first(self):
+        seen = []
+        def fetch(url):
+            import urllib.parse
+            seen.append(dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))["CQL_FILTER"])
+            return fake_fetch(url)
+        g = FX["geocode"]
+        vicmap.spatial(FX["parcel"]["geometry"], g["lat"], g["lon"], fetch=fetch)
+        a = [float(x) for x in seen[0][len("BBOX(geom,"):-1].split(",")]
+        self.assertTrue(-39 < a[0] < -37 and 144 < a[1] < 146)   # 纬度在前
+
+
     def test_point_query_misses_industrial(self):
         """复现：原来只用地址点，查不到工业区。"""
         g = FX["geocode"]

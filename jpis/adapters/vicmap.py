@@ -159,10 +159,13 @@ def spatial(parcel_geom: dict | None, lat: float, lon: float, pfi: str | None = 
     d = QUERY_PAD_DEG
     box = (min(ys) - d, min(xs) - d, max(ys) + d, max(xs) + d)
     bbox = f"BBOX(geom,{box[0]},{box[1]},{box[2]},{box[3]})"   # EPSG:4326，纬度在前
-    rel = []
+    rel, truncated = [], []
     for layer in SPATIAL_LAYERS:
         props = "zone_code,zone_description,geom" if layer != "bushfire_prone_area" else "geom"
-        for f in wfs(layer, bbox, props, 60, fetch):
+        feats = wfs(layer, bbox, props, 60, fetch)
+        if len(feats) >= 60:
+            truncated.append(layer)
+        for f in feats:
             code = (f.get("properties") or {}).get("zone_code") or ("BPA" if layer == "bushfire_prone_area" else "?")
             r = geo.relation(parcel_geom, f["geometry"], lon, lat) if f.get("geometry") else {"relation": "unknown", "overlap_pct": None, "distance_m": None}
             rel.append({"layer": layer, "code": code, "description": (f.get("properties") or {}).get("zone_description"), **r})
@@ -174,9 +177,10 @@ def spatial(parcel_geom: dict | None, lat: float, lon: float, pfi: str | None = 
             best[k] = r
     return {"relations": sorted(best.values(), key=lambda r: (r["layer"], rank[r["relation"]], r["code"])),
             "meta": {"source": "Vicmap opendata WFS (opendata.maps.vic.gov.au)", "layers": list(SPATIAL_LAYERS),
-                     "pfi": pfi, "crs": "EPSG:4326", "query_bbox": box, "address_point": [lat, lon],
+                     "pfi": pfi, "crs": "EPSG:4326", "datum_note": "Vicmap 原始基准为 GDA2020，经纬度按 EPSG:4326 读取（差异约 1–2 米，在相接容差内）", "query_bbox": box, "address_point": [lat, lon],
                      "queried_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                     "data_version": "WFS 未提供图层更新日期", "touch_tolerance_m": geo.TOUCH_TOL_M}}
+                     "data_version": "WFS 未提供图层更新日期", "touch_tolerance_m": geo.TOUCH_TOL_M,
+                     "truncated_layers": truncated, "complete": not truncated and all(r["relation"] != "unknown" for r in rel)}}
 
 
 def _is_industrial(code: str) -> bool:
@@ -192,7 +196,7 @@ def spatial_risks(sp: dict | None) -> list[dict]:
     for r in sp["relations"]:
         code, rel = r["code"], r["relation"]
         if r["layer"] == "plan_zone" and _is_industrial(code) and rel != "point_in":
-            where = {"overlap": f"部分地块（约 {r['overlap_pct']}%）位于工业区 {code}",
+            where = {"overlap": (f"部分地块（约 {r['overlap_pct']}%）位于工业区 {code}" if r.get("overlap_pct") is not None else f"部分地块（比例很小，未测出）位于工业区 {code}"),
                      "touch": f"地块边界与工业区 {code} 相接",
                      "near": f"工业区 {code} 在地块外约 {r['distance_m']} 米，不接触"}[rel]
             out.append({"risk_type": "spatial", "severity": "info",
@@ -201,5 +205,5 @@ def spatial_risks(sp: dict | None) -> list[dict]:
             key = re.match(r"[A-Z]+", code)
             note = OVERLAY_RISK.get(key.group(0) if key else code, (None, None, "山火易发区" if code == "BPA" else "规划叠加层"))[2]
             out.append({"risk_type": "spatial", "severity": "info",
-                        "detail": f"【需人工复核】部分地块（约 {r['overlap_pct']}%）位于 {code}（{note}），地址点不在其中，原查询未报"})
+                        "detail": f"【需人工复核】部分地块（{'约 ' + str(r['overlap_pct']) + '%' if r.get('overlap_pct') is not None else '比例很小，未测出'}）位于 {code}（{note}），地址点不在其中，原查询未报"})
     return out

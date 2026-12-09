@@ -102,8 +102,32 @@ def _edges(polys):
                 yield a, b
 
 
-def _min_dist(pa, pb) -> float:
-    ea, eb = list(_edges(pa)), list(_edges(pb))
+def _clip_edges(polys, box):
+    """只保留与 box=(x0,y0,x1,y1) 相交的边：大面（几万个顶点）只算地块附近的部分。"""
+    return [(c, d) for c, d in _edges(polys) if not (max(c[0], d[0]) < box[0] or min(c[0], d[0]) > box[2]
+                                                       or max(c[1], d[1]) < box[1] or min(c[1], d[1]) > box[3])]
+
+
+def _bdist(p, edges) -> float:
+    return min((_seg_dist(p, a, b) for a, b in edges), default=float("inf"))
+
+
+def _penetrates(P, F, box, step: float = 0.5) -> bool:
+    """网格没采到点时补判：沿 F 的边每 step 米取点，落在地块内且离地块边界超过 TOUCH_TOL_M → 真实重叠
+    （窄条横穿）；地块顶点落在 F 内且离 F 边界超过 TOUCH_TOL_M 同理（小块重叠）。边界数字化误差不会被当成重叠。"""
+    pe, fe = list(_edges(P)), _clip_edges(F, box)
+    for a, b in fe:
+        n = max(1, int(math.dist(a, b) / step))
+        for i in range(n + 1):
+            q = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+            if box[0] <= q[0] <= box[2] and box[1] <= q[1] <= box[3] and _in(P, *q) and _bdist(q, pe) > TOUCH_TOL_M:
+                return True
+    return any(_in(F, *q) and _bdist(q, fe) > TOUCH_TOL_M for poly in P for q in poly[0])
+
+
+def _min_dist(pa, pb, box=None) -> float:
+    ea = list(_edges(pa))
+    eb = _clip_edges(pb, box) if box else list(_edges(pb))
     best = float("inf")
     for a, b in ea:
         for c, d in eb:
@@ -137,6 +161,10 @@ def relation(parcel: dict, feature: dict, lon: float, lat: float, samples: int =
     area = inside * step * step
     if pct >= 1.0 and hit * step * step >= 5.0:      # 至少 1% 且 5 m²，避免边界误差当成重叠
         return {"relation": "overlap", "overlap_pct": pct, "distance_m": 0.0}
-    d = 0.0 if hit else _min_dist(P, F)
+    box = (x0 - 300, y0 - 300, x1 + 300, y1 + 300)
+    if not hit and _penetrates(P, F, (x0, y0, x1, y1)):
+        return {"relation": "overlap", "overlap_pct": None, "distance_m": 0.0, "parcel_area_m2": round(area),
+                "note": "重叠面积小于采样精度（窄条横穿或小块重叠），比例未测出"}
+    d = 0.0 if hit else _min_dist(P, F, box)
     return {"relation": "touch" if d <= TOUCH_TOL_M else "near", "overlap_pct": pct, "distance_m": round(d, 1),
             "parcel_area_m2": round(area)}

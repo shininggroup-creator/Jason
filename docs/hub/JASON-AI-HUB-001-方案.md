@@ -14,7 +14,7 @@
 | 项目 | 结果 | 依据 |
 |---|---|---|
 | 公开仓库 `shininggroup-creator/Jason` | Claude 可读写 | 本会话已克隆，历史 PR 由 Claude 推送 |
-| 私人仓库 `jason-hq` | 可读、可申请推送 | `list_repos` 显示 private、can_push；只读克隆 main 仅 README + `.claude/settings.json`，描述“这是一个建筑师的成长之路”，仓库体积约 2.2 GB，14 个分支（如 `claude/petdesk-framework-spike`） |
+| 私人仓库 `jason-hq` | 可读、可申请推送 | `list_repos` 显示 private、can_push；只读克隆 main 仅 README + `.claude/settings.json`，描述“这是一个建筑师的成长之路”，仓库体积约 2.2 GB，另有 14 个分支 |
 | 私人仓库 `Jason-Property-Private` | 有推送权限，**未打开** | 房地产系统，按任务要求不碰 |
 | 新建私人仓库 | 技术上可行 | 本会话可在 Jason 账户下创建 private 仓库，但须 Jason 批准 |
 | 已连接的其他空间 | Google Drive / Docs / Sheets、Microsoft 365（SharePoint）、Gmail、得到大脑 | 可作备选；但 Codex 只能用 GitHub，故不选作主空间。得到大脑禁止写入正式知识库 |

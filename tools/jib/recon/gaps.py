@@ -30,19 +30,43 @@ from tools.jib.recon.source_map import ROOT
 CHECKLISTS = os.path.join(ROOT, "config", "recon_domain_checklists.json")
 ABSENT = re.compile(r"查不到|未查到|未发现|没有记录|无记录|no record|not found|未见", re.I)
 LIMIT = re.compile(r"覆盖|局限|不收录|只收录|只有|未必|不等于|coverage", re.I)
-PLACEHOLDER = re.compile(r"^\s*(无|没有|未知|不详|略|待(补|填|查|定|确认)\S{0,2}|暂(无|缺)\S{0,2}|未(填|写)\S{0,2}|"
-                         r"n/?a|na|none|null|nil|tbd|todo|unknown|[-—_.。…?？/\\]*)\s*$", re.I)
-# a search that did not run cannot bound a "not found": failure stated in words counts too (conservative)
-FAIL_TEXT = re.compile(r"失败|打不开|无法打开|无法访问|访问受限|超时|timeout|blocked|(返回|http|状态码?)\s*(403|404|429|5\d\d)\b", re.I)
+# R11 shared rules for "not found" items (gaps G5, ACH A03, consistency) and indicator links (G3)
+LIMIT_STRICT = re.compile(r"覆盖|局限|不收录|只收录|仅收录|不等于|coverage|(仅|只)(查|检索|搜索|浏览|看)", re.I)
+PH_WORDS = {"", "无", "没有", "未知", "不详", "略", "na", "none", "null", "nil", "tbd", "todo", "unknown"}
+PH_PREFIX = re.compile(r"^(待补|待填|待查|待定|待确认|暂无|暂缺|未填|未写|无相关|没有相关)")
 FAILED = {"failed", "error", "blocked", "失败", "调查失败", "无法访问", "未完成"}
+# failure stated in coverage/note words (conservative); in the claim only explicit access failures count, so
+# "未查到融资失败的报道" is not a failed search
+FAIL_TEXT = re.compile(r"失败|failed|failure|\berror\b|未完成|未能完成|打不开|无法打开|无法访问|访问受限|超时|timed? ?out|"
+                       r"blocked|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b", re.I)
+ACCESS_FAIL = re.compile(r"打不开|无法打开|无法访问|访问受限|(http|返回|状态码)\s*:?\s*(403|404|429|5\d\d)\b", re.I)
 RETRACTED = {"retracted", "withdrawn", "invalid", "撤回", "已撤回", "无效"}
 WEAK_KIND = {"inference", "推断", "estimate", "估计", "rumour", "rumor", "传闻"}
+STATUS_KEYS = {"status", "状态"}
+
+
+def is_retracted(e: dict) -> bool:
+    return e.get("retracted") is True or str(e.get("status", "")).strip().lower() in RETRACTED
+
+
+def _words(v) -> str:
+    if isinstance(v, dict):
+        return " ".join(_words(x) for k, x in v.items() if k not in STATUS_KEYS)
+    if isinstance(v, (list, tuple)):
+        return " ".join(_words(x) for x in v)
+    return str(v) if v is not None else ""
 
 
 def _meaningful(v) -> bool:
+    """Not empty and not a placeholder ("无。", "（无）", "待补充说明", "N/A" ...). Nested dict/list allowed."""
+    if isinstance(v, dict):
+        return any(_meaningful(x) for k, x in v.items() if k not in STATUS_KEYS)
     if isinstance(v, (list, tuple)):
         return any(_meaningful(x) for x in v)
-    return isinstance(v, str) and bool(v.strip()) and not PLACEHOLDER.match(v)
+    if not isinstance(v, str):
+        return False
+    n = re.sub(r"[\W_]+", "", v).lower()
+    return not (n in PH_WORDS or (PH_PREFIX.match(n) and len(n) <= 10))
 
 
 def coverage_state(e: dict) -> str:
@@ -51,37 +75,39 @@ def coverage_state(e: dict) -> str:
     cov = e.get("coverage")
     if str(e.get("search_status", "")).strip().lower() in FAILED:
         return "failed"
-    words = " ".join(map(str, cov.values())) if isinstance(cov, dict) else str(cov or "")
-    if FAIL_TEXT.search(words + " " + str(e.get("claim", "")) + " " + str(e.get("note", ""))):
+    if isinstance(cov, dict) and any(str(cov.get(k, "")).strip().lower() in FAILED for k in STATUS_KEYS):
         return "failed"
-    if isinstance(cov, dict):
-        if str(cov.get("status", "")).strip().lower() in FAILED:
-            return "failed"
-        keys = ("channels", "channel", "scope", "period", "source", "sources")
-        return "valid" if any(_meaningful(cov.get(k)) for k in keys) else ("placeholder" if cov else "missing")
-    if cov in (None, "", [], ()):
+    if FAIL_TEXT.search(_words(cov) + " " + str(e.get("note", ""))) or ACCESS_FAIL.search(str(e.get("claim", ""))):
+        return "failed"
+    if cov in (None, "", [], (), {}):
         return "missing"
     return "valid" if _meaningful(cov) else "placeholder"
 
 
 def absence_type(e: dict):
-    """"kind" when the item is declared a not-found (kind == "absence"); "text" for an old item without kind
-    whose wording says not found (needs checking); None otherwise. A positive statement that merely contains
-    "未发现" (kind given and not absence) is never treated as absence."""
+    """"kind": declared not-found (kind == "absence"); "text": old item without kind whose wording says not
+    found; "mislabeled": another kind whose wording says not found AND that is used against a hypothesis
+    (needs checking). A positive statement that merely contains "未发现" is not treated as absence."""
     if e.get("kind") == "absence":
         return "kind"
-    if not e.get("kind") and ABSENT.search(str(e.get("claim", ""))):
-        return "text"
+    if ABSENT.search(str(e.get("claim", ""))):
+        if not e.get("kind"):
+            return "text"
+        if e.get("contradicts") or str(e.get("ach", "")).upper() in ("I", "II"):
+            return "mislabeled"
     return None
 
 
-def absence_bounded(e: dict) -> bool:
-    """The not-found names its channel limit: a meaningful coverage, or (old style, no coverage given) limit
-    wording in claim/note. Placeholder or failed coverage never counts."""
+def absence_bounded(e: dict, strict: bool = False) -> bool:
+    """The not-found names its channel limit. strict (ACH A03, as before R11): only a meaningful structured
+    coverage counts. Otherwise (G5, consistency) an explicit limit statement in claim/note also counts when no
+    coverage is given; ordinary words such as "只有" do not. Placeholder or failed coverage never counts."""
     st = coverage_state(e)
     if st == "valid":
         return True
-    return st == "missing" and bool(LIMIT.search(str(e.get("claim", "")) + " " + str(e.get("note", ""))))
+    if strict or st != "missing":
+        return False
+    return bool(LIMIT_STRICT.search(str(e.get("claim", "")) + " " + str(e.get("note", ""))))
 
 
 def domain_items(domain: str, path: str = CHECKLISTS) -> List[dict]:
@@ -134,50 +160,69 @@ def indicator_status(case: dict):
             if k:
                 srcs[k] = s
     subqs = req.get("sub_questions", [])
-    where = {}                                  # indicator id or text -> [(qid, indicator)]
-    for q in subqs:
-        for ind in _indicators(q):
-            for k in {ind["id"], ind["text"]}:
-                where.setdefault(k, []).append((q.get("id"), ind))
+    by_q = {q.get("id"): _indicators(q) for q in subqs}
     issues: List[dict] = []
+    for qid, inds in by_q.items():
+        ids = [ind["id"] for ind in inds]
+        for dup in sorted({x for x in ids if ids.count(x) > 1}):
+            issues.append({"code": "G3", "target": qid, "detail": f"指标 id 重复：{dup}（显式关联无法区分，按未观察处理）",
+                           "fix": "给每个指标唯一 id"})
     hits = {}                                   # (qid, indicator id) -> [evidence]
     structured = set()                          # sub-questions whose evidence uses explicit links
     for e in ev:
+        raw = e.get("indicators")
+        if raw is None:
+            continue
         keys = _links(e)
         if not keys:
+            if raw not in ([], (), ""):
+                issues.append({"code": "G3", "target": e.get("id"), "detail": "evidence.indicators 格式无法识别（应为指标 id 或原文的列表）",
+                               "fix": "改成列表，例如 [\"I1\"]"})
             continue
-        if e.get("question"):
-            structured.add(e.get("question"))
+        q = e.get("question")
+        if not q or q not in by_q:
+            issues.append({"code": "G3", "target": e.get("id"), "detail": "显式关联须同时写本证据所属的子问题（question），未计为观察",
+                           "fix": "补 evidence.question"})
+            continue
+        structured.add(q)
+        inds = by_q[q]
         for k in keys:
-            places = where.get(k, [])
-            own = [(qid, ind) for qid, ind in places if not e.get("question") or qid == e.get("question")]
-            if own and len({(qid, ind["id"]) for qid, ind in own}) == 1:
-                qid, ind = own[0]
-                hits.setdefault((qid, ind["id"]), []).append(e)
-                structured.add(qid)
-            else:
-                why = "指向其他子问题的指标" if places and not own else ("对应不唯一" if own else "无法对应任何已登记的指标")
-                issues.append({"code": "G3", "target": e.get("id"), "detail": f"显式关联{why}：{k}（不计为观察）",
-                               "fix": "改正 evidence.indicators，写本子问题指标的 id 或原文"})
+            by_id = [ind for ind in inds if ind["id"] == k]
+            cand = by_id or [ind for ind in inds if ind["text"] == k]
+            if len(cand) == 1 and [ind["id"] for ind in inds].count(cand[0]["id"]) == 1:
+                hits.setdefault((q, cand[0]["id"]), []).append(e)
+                continue
+            elsewhere = any(k in {ind["id"], ind["text"]} for qq, ii in by_q.items() if qq != q for ind in ii)
+            why = "对应不唯一" if cand else ("指向其他子问题的指标" if elsewhere else "无法对应任何已登记的指标")
+            issues.append({"code": "G3", "target": e.get("id"), "detail": f"显式关联{why}：{k}（不计为观察）",
+                           "fix": "改正 evidence.indicators，写本子问题指标的 id 或原文"})
+
+    def _rel(e):
+        src = e.get("source")
+        s = srcs.get(src) if isinstance(src, str) else None
+        r = str((s or {}).get("reliability") or "").strip().upper()
+        return r[:1]
+
     rows = []
     for q in subqs:
         qid = q.get("id")
         linked = [e for e in ev if e.get("question") == qid]
-        blob = normalize_text(" ".join(str(e.get("claim", "")) for e in linked))
-        for ind in _indicators(q):
+        # retracted and "not found" items never make an indicator observed, not even by wording (legacy branch)
+        blob = normalize_text(" ".join(str(e.get("claim", "")) for e in linked
+                                       if not is_retracted(e) and e.get("kind") != "absence"))
+        for ind in by_q.get(qid, []):
             text = ind["text"]
             got = hits.get((qid, ind["id"]), [])
-            live = [e for e in got if str(e.get("status", "")).strip().lower() not in RETRACTED]
+            live = [e for e in got if not is_retracted(e)]
             observed = [e for e in live if e.get("kind") != "absence"]
-            strong = [e for e in observed
-                      if str(srcs.get(e.get("source"), {}).get("reliability", "")).upper() not in ("D", "E", "F")
-                      and str(e.get("kind", "")).lower() not in WEAK_KIND]
+            # unrated / unknown source counts as weak, as claims.py does (linkage never vouches for a source)
+            strong = [e for e in observed if _rel(e) in ("A", "B", "C") and str(e.get("kind", "")).lower() not in WEAK_KIND]
             note, report = "", True
             if strong:
                 status, report = "已关联", False
             elif observed:
                 status = "证据不足"
-                note = f"指标证据不足：{text[:30]}（关联证据来源可靠性低或只是推断：{', '.join(str(e.get('id')) for e in observed)}）"
+                note = f"指标证据不足：{text[:30]}（关联证据来源可靠性低、未评级或只是推断：{', '.join(str(e.get('id')) for e in observed)}）"
             elif live:
                 status = "尚未观察到"
                 note = f"指标未观察到：{text[:30]}（关联证据只有“未查到”）"
@@ -229,17 +274,19 @@ def check(case: dict, domain: str = None, checklist_path: str = None) -> List[di
                         "fix": "找诊断性证据：只在某个假设下才会出现的记录（SK-005）"})
     for e in ev:
         kind = absence_type(e)
-        if not kind:
+        if not kind or is_retracted(e):
             continue
         st = coverage_state(e)
         if st == "failed":
             out.append({"code": "G5", "target": e.get("id"), "detail": "调查失败，不等于没有记录：" + str(e.get("claim", ""))[:30],
                         "fix": "换渠道重查，或列为信息缺口；失败的查询不能作为否定证据"})
             continue
-        if absence_bounded(e):
+        if kind != "mislabeled" and absence_bounded(e):
             continue
-        why = {"placeholder": "覆盖范围只有占位文字", "missing": "没写覆盖范围"}[st]
-        if kind == "text":
+        why = {"placeholder": "覆盖范围只有占位文字", "missing": "没写覆盖范围", "valid": "已写覆盖范围"}[st]
+        if kind == "mislabeled":
+            why = f"需核实：正文是“未查到”且用于反对假设，但 kind 写成 {e.get('kind')}；{why}"
+        elif kind == "text":
             why += "；旧格式（未写 kind）按文字判为未查到，需核实"
         out.append({"code": "G5", "target": e.get("id"), "detail": f"{str(e.get('claim', ''))[:40]}（{why}）",
                     "fix": "写明查了哪个渠道、该渠道的覆盖局限；查不到不等于不存在"})

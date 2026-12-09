@@ -15,18 +15,26 @@ def _g3(res):
     return [r for r in res if r["code"] == "G3"]
 
 
+def _rated(c):
+    """Give source-less test evidence a rated (B) source, so linkage tests do not depend on the reliability rule."""
+    c.setdefault("sources", []).append({"id": "SB", "publisher": "p", "url": "https://rated.example.invalid/1", "reliability": "B"})
+    for e in c.get("evidence", []):
+        e.setdefault("source", "SB")
+    return c
+
+
 class G3LinkageTests(unittest.TestCase):
     def test_same_meaning_different_wording_explicit_link_clears(self):
         c = {"requirement": _req({"id": "Q1", "text": "是否要求资质", "indicators": [{"id": "I1", "text": "询价页资质要求字段"}]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": ["I1"],
                            "claim": "页面写明投标须持有承包商资质认证（资质要求：是）"}]}
-        self.assertEqual(_g3(gaps.check(c)), [])
+        self.assertEqual(_g3(gaps.check(_rated(c))), [])
 
     def test_link_by_exact_indicator_text_also_works(self):
         c = {"requirement": _req({"id": "Q1", "text": "资质", "indicators": ["询价页资质要求字段"]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": ["询价页资质要求字段"],
                            "claim": "页面写明须持承包商认证"}]}
-        self.assertEqual(_g3(gaps.check(c)), [])
+        self.assertEqual(_g3(gaps.check(_rated(c))), [])
 
     def test_similar_words_but_different_indicator_not_cleared(self):
         # evidence is explicitly about the listing median; the sold median only appears as words in it
@@ -34,14 +42,14 @@ class G3LinkageTests(unittest.TestCase):
                 {"id": "I1", "text": "成交价中位数"}, {"id": "I2", "text": "挂牌价中位数"}]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": ["I2"],
                            "claim": "挂牌价中位数 52 万；成交价中位数口径未公布"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertEqual(len(res), 1)
         self.assertIn("成交价中位数", res[0]["detail"])
 
     def test_wrong_explicit_link_reported_and_indicator_stays_open(self):
         c = {"requirement": _req({"id": "Q1", "text": "资质", "indicators": [{"id": "I1", "text": "资质字段"}]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": ["I9"], "claim": "页面写明须持认证"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertTrue(any(r["target"] == "E1" for r in res), res)          # link that matches nothing
         self.assertTrue(any(r["target"] == "Q1" and "资质字段" in r["detail"] for r in res), res)
 
@@ -49,7 +57,7 @@ class G3LinkageTests(unittest.TestCase):
         c = {"requirement": _req({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "甲指标"}]},
                                  {"id": "Q2", "text": "b", "indicators": [{"id": "I2", "text": "乙指标"}]}),
              "evidence": [{"id": "E1", "question": "Q2", "kind": "fact", "indicators": ["I1", "I2"], "claim": "乙方面的记录"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertTrue(any(r["target"] == "Q1" and "甲指标" in r["detail"] for r in res), res)
         self.assertTrue(any(r["target"] == "E1" for r in res), res)
         self.assertFalse(any(r["target"] == "Q2" for r in res), res)
@@ -58,20 +66,20 @@ class G3LinkageTests(unittest.TestCase):
         c = {"requirement": _req({"id": "Q1", "text": "a", "indicators": [
                 {"id": "I1", "text": "登记存续状态"}, {"id": "I2", "text": "参保人数"}]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": ["I1"], "claim": "公示系统显示企业仍在营业"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertEqual([r["target"] for r in res], ["Q1"])
         self.assertIn("参保人数", res[0]["detail"])
 
     def test_truly_missing_indicator_flagged(self):
         c = {"requirement": _req({"id": "Q1", "text": "a", "indicators": ["保险记录"]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "claim": "无关内容"}]}
-        self.assertEqual(len(_g3(gaps.check(c))), 1)
+        self.assertEqual(len(_g3(gaps.check(_rated(c)))), 1)
 
     def test_retracted_linked_evidence_does_not_count(self):
         c = {"requirement": _req({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "保险记录"}]}),
              "evidence": [{"id": "E1", "question": "Q1", "kind": "fact", "indicators": ["I1"], "status": "retracted",
                            "claim": "保险记录显示已投保"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertEqual(len(res), 1)
         self.assertIn("撤回", res[0]["detail"])
 
@@ -80,7 +88,7 @@ class G3LinkageTests(unittest.TestCase):
              "requirement": _req({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "保险记录"}]}),
              "evidence": [{"id": "E1", "source": "S1", "question": "Q1", "kind": "fact", "indicators": ["I1"],
                            "claim": "有人说保险记录显示已投保"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertEqual(len(res), 1)
         self.assertIn("证据不足", res[0]["detail"])
 
@@ -102,7 +110,7 @@ class G3LinkageTests(unittest.TestCase):
     def test_legacy_case_without_new_fields_unchanged(self):
         c = {"requirement": _req({"id": "Q1", "text": "主体", "indicators": ["登记存续", "参保人数"]}),
              "evidence": [{"id": "E1", "question": "Q1", "claim": "公示系统显示登记存续"}]}
-        res = _g3(gaps.check(c))
+        res = _g3(gaps.check(_rated(c)))
         self.assertEqual(len(res), 1)
         self.assertIn("参保", res[0]["detail"])
 
@@ -194,9 +202,12 @@ class G5CoverageTests(unittest.TestCase):
         self.assertTrue(g5 and a03 and unb)
 
     def test_reliable_record_of_nonexistence_is_a_fact_not_g5(self):
+        # changed after independent review (P1-4): a "no record" used against a hypothesis under another kind
+        # is not silently accepted; G5 asks to check the kind/coverage. A03/consistency key on kind == absence.
         ev = {"id": "E1", "kind": "fact", "claim": "官方登记库查询结果：没有记录", "contradicts": ["H1"]}
         g5, a03, unb = self._flags(ev)
-        self.assertEqual((g5, a03, unb), ([], [], False))
+        self.assertTrue(g5 and "需核实" in g5[0]["detail"])
+        self.assertEqual((a03, unb), ([], False))
 
     def test_positive_statement_with_negation_word_not_g5(self):
         ev = {"id": "E1", "kind": "fact", "claim": "审计发现此前未发现的关联账户", "supports": ["H1"]}
@@ -255,3 +266,107 @@ class FreshnessDateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFindingsTests(unittest.TestCase):
+    """Inputs taken from the independent code review of the first R11 candidate (P1 = would-be new misses)."""
+    H = [{"id": "H1", "text": "有记录"}, {"id": "H2", "text": "无记录"}]
+
+    def _flags(self, ev):
+        return G5CoverageTests._flags(self, ev)
+
+    def _case(self, ev):
+        return G5CoverageTests._case(self, ev)
+
+    def test_p1_1_ordinary_only_word_is_not_a_coverage_statement(self):
+        ev = {"id": "E1", "kind": "absence", "claim": "论坛只有零星帖子，未查到投诉", "contradicts": ["H1"]}
+        g5, a03, unb = self._flags(ev)
+        self.assertTrue(g5 and a03 and unb)
+
+    def test_p1_1_absence_kind_needs_structured_coverage_for_ach(self):
+        ev = {"id": "E1", "kind": "absence", "claim": "查不到诉讼", "note": "该网只收录公开文书", "contradicts": ["H1"]}
+        g5, a03, unb = self._flags(ev)
+        self.assertTrue(a03)              # old A03 reported this; it must not be relaxed
+
+    def test_p1_2_placeholder_with_punctuation_or_longer(self):
+        for ph in ("无。", "（无）", "待补充说明", "暂无相关信息", " N/A "):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到", "contradicts": ["H1"], "coverage": ph}
+            g5, a03, unb = self._flags(ev)
+            self.assertTrue(g5 and a03 and unb, ph)
+
+    def test_p1_3_failure_in_english_or_unfinished(self):
+        for cov in ("court site (search failed)", "法院网，查询未完成"):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到", "contradicts": ["H1"], "coverage": cov}
+            g5, a03, unb = self._flags(ev)
+            self.assertTrue(g5 and a03 and unb, cov)
+            self.assertIn("失败", g5[0]["detail"])
+
+    def test_p1_4_not_found_used_against_hypothesis_with_other_kind_needs_check(self):
+        for kind, claim in (("fact", "裁判文书网查不到诉讼"), ("reported", "记者称未查到该公司注册信息")):
+            ev = {"id": "E1", "kind": kind, "claim": claim, "contradicts": ["H1"]}
+            g5 = self._flags(ev)[0]
+            self.assertTrue(g5, kind)
+            self.assertIn("需核实", g5[0]["detail"])
+
+    def test_p2_3_failure_words_in_claim_body_do_not_mark_search_failed(self):
+        for claim, cov in (("未查到该公司融资失败的报道", "36氪、企查查 2020-2026"), ("未查到超时罚款记录", "交通局公示 2024-2026"),
+                           ("未查到诉讼", "法院网 状态 500 条以内结果全部浏览")):
+            ev = {"id": "E1", "kind": "absence", "claim": claim, "contradicts": ["H1"], "coverage": cov}
+            self.assertEqual(self._flags(ev), ([], [], False), claim)
+
+    def test_p2_4_coverage_dict_with_chinese_keys_or_list_of_dicts(self):
+        for cov in ({"渠道": "裁判文书网", "范围": "2015-2026"}, [{"channel": "裁判文书网"}]):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到", "contradicts": ["H1"], "coverage": cov}
+            self.assertEqual(self._flags(ev), ([], [], False), cov)
+
+    def test_p2_2_retracted_absence_not_reported_by_g5(self):
+        c = {"evidence": [{"id": "E1", "kind": "absence", "claim": "未查到", "status": "withdrawn"},
+                          {"id": "E2", "kind": "absence", "claim": "未查到", "retracted": True}]}
+        self.assertFalse([r for r in gaps.check(c) if r["code"] == "G5"])
+
+    def _g3(self, subq, evs, sources=None):
+        c = {"requirement": _req(subq), "evidence": evs, "sources": sources or [
+            {"id": "S1", "publisher": "p", "url": "https://a.example.invalid/1", "reliability": "B"}]}
+        return _g3(gaps.check(c)), {r["indicator"]: r["status"] for r in gaps.indicator_status(c)[1]}
+
+    def test_p2_5_id_wins_over_other_indicators_text(self):
+        res, st = self._g3({"id": "Q1", "text": "a", "indicators": [{"id": "A", "text": "B"}, {"id": "B", "text": "C"}]},
+                           [{"id": "E1", "source": "S1", "question": "Q1", "kind": "fact", "indicators": ["B"], "claim": "c 记录"}])
+        self.assertEqual(st["B"], "已关联")
+        self.assertNotEqual(st["A"], "已关联")
+
+    def test_p2_5_duplicate_indicator_ids_flagged(self):
+        res, st = self._g3({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "甲"}, {"id": "I1", "text": "乙"}]},
+                           [{"id": "E1", "source": "S1", "question": "Q1", "kind": "fact", "indicators": ["I1"], "claim": "甲"}])
+        self.assertTrue(any("重复" in r["detail"] for r in res), res)
+
+    def test_p2_5_bad_indicators_format_reported(self):
+        res, st = self._g3({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "甲"}]},
+                           [{"id": "E1", "source": "S1", "question": "Q1", "kind": "fact", "indicators": {"I1": True}, "claim": "甲"}])
+        self.assertTrue(any(r["target"] == "E1" and "格式" in r["detail"] for r in res), res)
+
+    def test_p2_5_link_without_question_not_counted(self):
+        res, st = self._g3({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "甲"}]},
+                           [{"id": "E1", "source": "S1", "kind": "fact", "indicators": ["I1"], "claim": "甲记录"}])
+        self.assertNotEqual(st["I1"], "已关联")
+        self.assertTrue(any(r["target"] == "E1" for r in res), res)
+
+    def test_p2_5_unrated_or_compound_weak_reliability_is_insufficient(self):
+        for rel in (None, "E5", "f"):
+            src = {"id": "S1", "publisher": "p", "url": "https://a.example.invalid/1"}
+            if rel:
+                src["reliability"] = rel
+            res, st = self._g3({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "甲"}]},
+                               [{"id": "E1", "source": "S1", "question": "Q1", "kind": "fact", "indicators": ["I1"], "claim": "甲"}], [src])
+            self.assertEqual(st["I1"], "证据不足", rel)
+
+    def test_p2_5_list_source_does_not_crash(self):
+        res, st = self._g3({"id": "Q1", "text": "a", "indicators": [{"id": "I1", "text": "甲"}]},
+                           [{"id": "E1", "source": ["S1"], "question": "Q1", "kind": "fact", "indicators": ["I1"], "claim": "甲"}])
+        self.assertIn("I1", st)
+
+    def test_p2_6_legacy_literal_from_absence_or_retracted_not_observed(self):
+        for ev in ({"id": "E1", "question": "Q1", "kind": "absence", "claim": "未查到参保人数", "coverage": "社保公示"},
+                   {"id": "E1", "question": "Q1", "kind": "fact", "status": "retracted", "claim": "参保人数 30"}):
+            res, st = self._g3({"id": "Q1", "text": "a", "indicators": ["参保人数"]}, [ev])
+            self.assertEqual(len(res), 1, ev)

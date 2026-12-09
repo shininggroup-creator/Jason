@@ -109,7 +109,7 @@ def analyse(case: dict) -> dict:
             flags.append({"code": "A02", "target": x, "detail": "关键证据（去掉它领先假设就改变）：" + "、".join(why),
                           "fix": "先复核这条证据的来源和真伪，再下结论"})
     for e in live:
-        if e.get("kind") == "absence" and any(v in MARK_W for v in _marks(e, hyps).values()) and not absence_bounded(e):
+        if e.get("kind") == "absence" and any(v in MARK_W for v in _marks(e, hyps).values()) and not absence_bounded(e, strict=True):
             flags.append({"code": "A03", "target": e["id"], "detail": "用“查不到”反对假设，但没写渠道覆盖范围",
                           "fix": "写明查了什么渠道、覆盖到哪里；覆盖不到的不能当反证"})
     rivals = [h for h in eligible if h != leader]

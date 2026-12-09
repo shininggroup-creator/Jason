@@ -29,6 +29,7 @@ from tools.jib.recon.source_map import ROOT
 
 CHECKLISTS = os.path.join(ROOT, "config", "recon_domain_checklists.json")
 ABSENT = re.compile(r"查不到|未查到|未发现|没有记录|无记录|no record|not found|未见", re.I)
+SEARCH_ABSENT = re.compile(r"查不到|未查到|未检索到|没有记录|无记录|no record|not found", re.I)
 LIMIT = re.compile(r"覆盖|局限|不收录|只收录|只有|未必|不等于|coverage", re.I)
 # R11 shared rules for "not found" items (gaps G5, ACH A03, consistency) and indicator links (G3)
 LIMIT_STRICT = re.compile(r"覆盖|局限|不收录|只收录|仅收录|不等于|coverage|(仅|只)(查|检索|搜索|浏览|看)", re.I)
@@ -47,7 +48,10 @@ STATUS_KEYS = {"status", "状态"}
 # a coverage dict must name what was searched: at least one channel/scope key (substring match) with a meaningful
 # value; a date, time range or note alone does not say what was searched
 CHANNEL_KEY = re.compile(r"渠道|来源|数据源|平台|网站|系统|数据库|检索词|检索键|关键词|(?<!时间)(?<!日期)范围|"
-                         r"source|channel|platform|site|url|database|registry|system|scope|quer|keyword|search_term", re.I)
+                         r"(^|[_\-\s])(sources?|channels?|platforms?|sites?|websites?|urls?|databases?|registry|registries|"
+                         r"systems?|scope|query|queries|keywords?|search_terms?)($|[_\-\s])", re.I)
+# keys about when / how much / remarks never name a channel, also under a channel key
+NON_CHANNEL_KEY = re.compile(r"date|time|cost|fee|price|note|remark|日期|时间|费用|价格|备注", re.I)
 
 
 def is_retracted(e: dict) -> bool:
@@ -67,7 +71,8 @@ def _meaningful(v, any_key: bool = False) -> bool:
     counts only through a channel/scope key (a date or note alone does not say what was searched)."""
     if isinstance(v, dict):
         return any(_meaningful(x, True) for k, x in v.items()
-                   if str(k) not in STATUS_KEYS and (any_key or CHANNEL_KEY.search(str(k))))
+                   if str(k) not in STATUS_KEYS and not NON_CHANNEL_KEY.search(str(k))
+                   and (any_key or CHANNEL_KEY.search(str(k))))
     if isinstance(v, (list, tuple)):
         return any(_meaningful(x, any_key) for x in v)
     if not isinstance(v, str):
@@ -94,7 +99,7 @@ def coverage_state(e: dict) -> str:
 
 def absence_type(e: dict):
     """"kind": declared not-found (kind == "absence"); "text": old item without kind whose wording says not
-    found; "mislabeled": another kind whose wording says not found AND that is used against a hypothesis
+    found; "mislabeled": another kind whose wording says not found AND that is used against (or a search miss for) a hypothesis
     (needs checking). A positive statement that merely contains "未发现" is not treated as absence."""
     if e.get("kind") == "absence":
         return "kind"
@@ -104,6 +109,11 @@ def absence_type(e: dict):
         marks = e.get("ach")
         marks = marks.values() if isinstance(marks, dict) else [marks]
         if e.get("contradicts") or any(str(m).strip().upper() in ("I", "II") for m in marks):
+            return "mislabeled"
+        # a search that found nothing used FOR a hypothesis is the same mistake; inspection findings ("未发现泡水")
+        # are positive statements and are not caught here
+        if SEARCH_ABSENT.search(str(e.get("claim", ""))) and (
+                e.get("supports") or any(str(m).strip().upper() in ("C", "CC") for m in marks)):
             return "mislabeled"
     return None
 
@@ -300,7 +310,7 @@ def check(case: dict, domain: str = None, checklist_path: str = None) -> List[di
             continue
         why = {"placeholder": "覆盖范围只有占位文字", "missing": "没写覆盖范围", "valid": "已写覆盖范围"}[st]
         if kind == "mislabeled":
-            why = f"需核实：正文是“未查到”且用于反对假设，但 kind 写成 {e.get('kind')}；{why}"
+            why = f"需核实：正文是“未查到”且用于判断假设，但 kind 写成 {e.get('kind')}；{why}"
         elif kind == "text":
             why += "；旧格式（未写 kind）按文字判为未查到，需核实"
         out.append({"code": "G5", "target": e.get("id"), "detail": f"{str(e.get('claim', ''))[:40]}（{why}）",

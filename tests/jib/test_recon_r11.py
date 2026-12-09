@@ -457,3 +457,31 @@ class ThirdReviewFindingsTests(unittest.TestCase):
     def test_http_code_followed_by_word_result_still_failed(self):
         ev = {"id": "E1", "kind": "absence", "claim": "未查到", "coverage": "court site http 503 result page"}
         self.assertEqual(gaps.coverage_state(ev), "failed")
+
+
+class FinalReviewFindingsTests(unittest.TestCase):
+    """Final review of f5f2938: non-channel keys counted as channels (P1-1); "not found" used to support (P2-1)."""
+    H = ReviewFindingsTests.H
+
+    def _case(self, ev):
+        return G5CoverageTests._case(self, ev)
+
+    def _flags(self, ev):
+        return G5CoverageTests._flags(self, ev)
+
+    def test_date_time_cost_keys_are_not_channels(self):
+        for cov in ({"query_date": "2026-01-01"}, {"system_time": "2026-01-01"}, {"source_date": "2026-01"},
+                    {"resource_cost": "100元"}, {"site_visit_time": "上午"}, {"curl_note": "x"},
+                    {"source": {"date": "2026"}}):
+            ev = {"id": "E1", "kind": "absence", "claim": "未查到诉讼", "contradicts": ["H1"], "coverage": cov}
+            g5, a03, unb = self._flags(ev)
+            self.assertTrue(g5 and a03 and unb, cov)
+
+    def test_search_absence_used_to_support_is_mislabeled(self):
+        c = self._case({"id": "E1", "kind": "fact", "claim": "裁判文书网未查到该公司诉讼", "supports": ["H2"]})
+        g5 = [r for r in gaps.check(c) if r["code"] == "G5"]
+        self.assertTrue(g5 and "需核实" in g5[0]["detail"], g5)
+
+    def test_inspection_finding_supporting_is_not_absence(self):
+        c = self._case({"id": "E1", "kind": "fact", "claim": "检测报告载明：未发现泡水、火烧痕迹", "supports": ["H2"]})
+        self.assertEqual([r for r in gaps.check(c) if r["code"] == "G5"], [])

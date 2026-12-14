@@ -1,0 +1,75 @@
+"""Reconcile fictional partial entries without payment services."""
+import shutil
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+    p=b.new_page(viewport={'width':375,'height':820},timezone_id='Australia/Brisbane')
+    p.set_default_timeout(4000)
+    url='https://pilot.test/'
+    errors=[]
+    p.route(url,lambda r:r.fulfill(path=Path(__file__).with_name('Secretary.html'),content_type='text/html'))
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.on('request',lambda r:errors.append(r.url) if r.url!=url else None)
+    p.on('dialog',lambda d:d.accept())
+    p.goto(url)
+    p.wait_for_selector('#status:not(:empty)')
+    def click(t):
+        p.get_by_role('button',name=t,exact=True).click()
+    def query(t):
+        p.fill('section input',t)
+        p.press('section input','Enter')
+    def fill(t,v):
+        p.get_by_label(t,exact=True).fill(v)
+    def add(code,total):
+        fill('往来代号','甲')
+        fill('单据代号',code)
+        fill('单据总额',total)
+        fill('到期日','2025-01-01')
+        click('登记单据')
+    def part(ref,amount):
+        fill('本次核对代号',ref)
+        fill('本次金额',amount)
+        click('确认已核对')
+    def summary():
+        return p.inner_text('#billSummary')
+    query('应收')
+    add('Box-A','100.10')
+    add('box-A','200')
+    assert '已有' in p.inner_text('#billNotice')
+    p.click('#billList summary')
+    part('首批','25.09')
+    assert '未核清 75.01' in summary()
+    p.click('#billList summary')
+    part('首批','25.09')
+    assert '请勿重复' in p.inner_text('#billList')
+    part('尾款','75.02')
+    assert '不得超过' in p.inner_text('#billList')
+    part('尾款','75.01')
+    assert '已核清' in p.inner_text('#billList')
+    p.click('#billList summary')
+    click('撤回核对 尾款')
+    assert '未核清 75.01' in summary()
+    p.get_by_label('单据币种').select_option('USD')
+    add('Box-B','0.20')
+    p.get_by_label('收付方向').select_option('应付')
+    add('Box-A','8.00')
+    p.get_by_label('账目筛选').select_option('已逾期')
+    assert all(s in summary() for s in ['应收 AUD · 未核清 75.01','应收 USD · 未核清 0.20','应付 USD · 未核清 8.00'])
+    click('关闭')
+    click('截至今天逾期 3 笔')
+    assert '当前筛选 · 3 笔' in summary()
+    click('关闭')
+    p.click('#storage summary')
+    p.click('#save')
+    p.wait_for_selector('#source:text("自动保存")')
+    p.reload()
+    p.wait_for_selector('#source:text("自动保存")')
+    query('应付')
+    p.click('#billList summary')
+    click('作废单据')
+    p.wait_for_selector('#billSummary:has-text("0 笔")')
+    p.get_by_label('账目筛选').select_option('已作废')
+    assert 'Box-A' in p.inner_text('#billList')
+    assert not errors,errors
+    print('PASS: partial amounts, duplicates, excess, reversal, currency separation, overdue and void')

@@ -1,0 +1,211 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>微信秘书 · 本机核对</title>
+<style>
+body{margin:0 auto;max-width:680px;padding:6vh 5vw;background:#f5f5f7;color:#19191b;font:16px/1.65 system-ui}
+main{background:white;border-radius:24px;padding:clamp(18px,5vw,36px);box-shadow:0 8px 30px #00000008}
+h1{font-size:29px;margin:.25em 0}small,p{color:#505057}small{display:block}strong{color:#065cb6}
+input,button{font:inherit;box-sizing:border-box;border:1px solid #c5cad2;border-radius:12px;padding:10px;max-width:100%;background:white}
+input{width:100%;margin:6px 0 16px}button{cursor:pointer;padding:10px 17px;margin:8px 4px 8px 0}
+#run{background:#0065c9;color:white;border-color:transparent}button:disabled{opacity:.55}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}label{font-weight:600}
+</style>
+<main><strong>微信秘书　/　V0.295</strong><h1>本机核对微信记录</h1>
+<p>只选 exchange 文件夹里的 wx1-0001.jsonl 等编号文件。不要选原件、密钥或对照表。请先确保文件已下载到本机。</p>
+<label>预计文件份数<input id="expected" type="number" min="1" max="100" value="21"></label>
+<label>导出消息总数（选填）<input id="total" inputmode="numeric" placeholder="按导出摘要填写" autocomplete="off"></label>
+<details id="compare"><summary>对照会话和七类消息（选填）</summary>
+<label>私聊数、群聊数、文字、图片、语音、文件、其他、系统、视频<input id="parts" placeholder="依次填 9 个数字，用空格分隔" autocomplete="off" maxlength="120"></label>
+<small>仅统计有记录的会话。差额按文件中的数量减去预期值计算。</small></details>
+<label>选择全部批次<input type="file" id="files" accept=".jsonl" multiple></label>
+<small>仅在本机解析格式和计数，不展示正文、不保存或上传。上限 50 万条，每份最多 2 万条、32 MB。</small>
+<button id="run">开始核对</button><button id="clear">停止并清空选择</button>
+<pre id="summary" role="status"></pre><details id="detail" hidden><summary>查看序号间隔位置</summary><pre id="places"></pre></details>
+<small>仅核对已选文件。数量相符无法证明原件完整、身份一致或已导入数据库。结束后关闭此页。</small></main>
+<script>
+'use strict';
+function wxLedger(){return {ids:new Map(),positions:new Map(),types:new Map(),peers:new Map(),typeLines:new Map(),peerLines:new Map()}}
+class WxRowError extends Error{
+ constructor(line,reason,previous){
+  super(String(line));this.line=line;this.reason=reason;this.previous=previous;
+ }
+}
+function wxWhere(files,index,line){
+  const code=/^wx1-(\d{4})\.jsonl$/i.exec(files[index-1]?.name||'');
+  return '第 '+index+' 份'+(line?'第 '+line+' 行':'')+(code?'（编号 '+code[1]+'）':'');
+}
+function wxProblem(error,files,batch){
+ const where=(index,line)=>wxWhere(files,index,line);
+ if(!(error instanceof WxRowError))return where(batch,0)+' · 读取失败，请确认文件已下载到本机。';
+ const prior=error.previous;
+ return where(batch,error.line)+' · 校验冲突 · '+error.reason+
+  (prior?'。首次出现于'+where(Math.floor(prior/100000),prior%100000):'')+'。行号按 JSONL 文件计算。';
+}
+function wxNumberCheck(files,expected){
+ const strict=expected!=='';
+ if(strict&&!/^(?:[1-9]\d?|100)$/.test(expected))return {ok:false,note:'整批总份数请填 1 至 100 的整数。'};
+ if(!files.length)return {ok:false,note:'请选择要核对的文件。'};
+ if(files.length>100)return {ok:false,note:'请选择不超过 100 份文件。'};
+ const seen=new Set(),repeated=new Set();
+ let invalid=0,extra=0;
+ for(const file of files){
+  const match=/^wx1-(\d{4})\.jsonl$/i.exec(file.name);
+  if(!match||!Number(match[1])){invalid++;continue}
+  const n=Number(match[1]);
+  if(seen.has(n))repeated.add(n);
+  seen.add(n);
+  if(strict&&n>Number(expected))extra++;
+ }
+ const missing=[];
+ const last=strict?Number(expected):Math.max(0,...seen);
+ if(last<=100)for(let i=1;i<=last;i++)if(!seen.has(i))missing.push(i);
+ const codes=values=>Array.from(values).sort((a,b)=>a-b).map(n=>String(n).padStart(4,'0')).join('、');
+ const issues=[];
+ if(invalid)issues.push('编号格式异常 '+invalid+' 份');
+ if(repeated.size)issues.push('重复编号 '+codes(repeated));
+ if(extra)issues.push('超出范围 '+extra+' 份');
+ if(missing.length)issues.push('缺少编号 '+codes(missing));
+ const prefix='已选 '+files.length+' 份 · ';
+ if(!strict)return {ok:true,note:prefix+(issues.length?issues.join(' · ')+' · ':'')+'未指定总份数，无法确认末尾是否缺批。'};
+ return {ok:!issues.length,note:prefix+(issues.length?issues.join(' · '):'编号连续，符合预期 '+expected+' 份。仅核对编号，未验证内容完整性。')};
+}
+function wxSequenceGaps(positions,files){
+ // Keep only the first twenty locations. Never enumerate absent sequence numbers.
+ let gaps=0;
+ const samples=[],sources=new Map();
+ for(const [pos,mark] of positions){
+  const split=pos.lastIndexOf(':')+1,seq=Number(pos.slice(split));
+  if(seq===1)continue;
+  const prefix=pos.slice(0,split);
+  if(positions.has(prefix+(seq-1)))continue;
+  gaps++;
+  if(samples.length===20)continue;
+  samples.push({prefix,seq,mark});
+  if(!sources.has(prefix))sources.set(prefix,[]);
+ }
+ if(!gaps)return {gaps,locations:[]};
+ for(const pos of positions.keys()){
+  const split=pos.lastIndexOf(':')+1;
+  sources.get(pos.slice(0,split))?.push(Number(pos.slice(split)));
+ }
+ for(const numbers of sources.values())numbers.sort((a,b)=>a-b);
+ const where=mark=>wxWhere(files,Math.floor(mark/100000),mark%100000);
+ const locations=samples.map(({prefix,seq,mark})=>{
+  const numbers=sources.get(prefix);
+  let l=0,h=numbers.length;
+  while(l<h){
+   const mid=(l+h)>>>1;
+   if(numbers[mid]<seq)l=mid+1;else h=mid;
+  }
+  const previous=numbers[l-1]||0,from=previous+1,to=seq-1;
+  const before=previous?'前一条 '+where(positions.get(prefix+previous)):'该来源在所选范围内的开头';
+  return '未见序号 '+from+(from===to?'':' 至 '+to)+' · '+before+' · 后一条 '+where(mark);
+ });
+ return {gaps,locations};
+}
+function readWxBatch(bytes,ledger=wxLedger(),tally=null,masked=false,batch=1,structureOnly=false){
+ const {ids,positions,types,peers}=ledger,data=[];
+ const fields='schema msg_id chat_id chat_type sender_id direction time tz seq kind text source_id line'.split(' ');
+ const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+ let start=0,n=0,groups=0,media=0,unknown=0,hidden=0,zone=0;
+ function requireValid(ok,reason='字段或类型不符',prior){if(!ok)throw new WxRowError(n,reason,prior)}
+ while(start<bytes.length){
+  n++;
+  let end=bytes.indexOf(10,start);
+  if(end<0)end=bytes.length;
+  const next=Math.min(end+1,bytes.length);
+  requireValid(n<=20000,'单批超过 2 万行');
+  requireValid(next-start<=1048576,'单行超过 1 MiB');
+  let r;
+  try{
+   const raw=decoder.decode(bytes.subarray(start,end));
+   r=JSON.parse(raw);
+   // A flat object must have exactly 13 separators outside quoted strings.
+   const structure=raw.replace(/"(?:[^"\\]|\\.)*"/g,'""');
+   requireValid(structure.split(':').length===14&&!/[.eE]/.test(structure));
+  }catch{throw new WxRowError(n,'请检查 UTF-8、JSON 格式及字段数量')}
+  const offset=start;start=next;
+  requireValid(r&&r.schema==='wx1'&&Object.keys(r).length===fields.length&&fields.every(k=>
+   Object.hasOwn(r,k)&&(['seq','line'].includes(k)?Number.isSafeInteger(r[k])&&r[k]>0:typeof r[k]==='string')));
+  const {msg_id:id,chat_id:name,chat_type:type,sender_id:sender,direction:d,time,tz,source_id:src,kind,text}=r;
+  requireValid([id,name,sender,src].every(v=>/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(v)));
+  requireValid(['direct','group'].includes(type)&&['self','other','unknown'].includes(d)&&
+   (d==='self')===(sender==='self')&&(d==='unknown')===(sender==='unknown'),'会话类型、方向或发言方不一致');
+  requireValid(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(time)&&!time.startsWith('0000')&&
+   Number.isFinite(Date.parse(time+'Z'))&&new Date(time+'Z').toISOString().slice(0,19)===time,'时间格式或日期无效');
+  requireValid(/^(unknown|[+-]((0\d|1[0-3]):[0-5]\d|14:00))$/.test(tz),'时区格式无效');
+  requireValid(['text','voice','image','video','file','system','other'].includes(kind)&&
+   (kind==='text'?!!text.trim()&&!/[\uD800-\uDFFF]/u.test(text):text===''),'消息类型与文字字段不符');
+  const pos=src+':'+r.seq;
+  const mark=batch*100000+n;
+  requireValid(!ids.has(id),'消息编号重复',ids.get(id));
+  requireValid(!positions.has(pos),'同一来源内序号重复',positions.get(pos));
+  requireValid(!types.has(name)||types.get(name)===type,'同一会话类型不同',ledger.typeLines.get(name));
+  ids.set(id,mark);positions.set(pos,mark);
+  if(!types.has(name)){types.set(name,type);ledger.typeLines.set(name,mark)}
+  if(type==='direct'&&d==='other'){
+   requireValid(!peers.has(name)||peers.get(name)===sender,'同一私聊出现不同对方代号',ledger.peerLines.get(name));
+   if(!peers.has(name)){peers.set(name,sender);ledger.peerLines.set(name,mark)}
+  }
+
+  tally[kind]++;
+  if(tz==='unknown')tally.unknownZone++;
+  if(d==='unknown')tally.unknownSender++;
+ }
+ return n;
+}
+
+const el=id=>document.getElementById(id),files=el('files'),run=el('run'),summary=el('summary');
+let ticket=0;
+function reset(){
+ ticket++;run.disabled=false;summary.textContent='';el('places').textContent='';el('detail').hidden=true;el('detail').open=false;
+}
+for(const id of ['files','total','expected','parts'])el(id).oninput=reset;
+el('clear').onclick=()=>{reset();files.value='';el('parts').value='';el('total').value=''};
+window.addEventListener('pagehide',()=>el('clear').click());
+run.onclick=async()=>{
+ reset();
+ const active=ticket,selected=Array.from(files.files),expected=el('expected').value,raw=el('total').value.trim();
+ const fail=msg=>{if(active===ticket)summary.textContent='未完成核对。'+msg};
+ if(!expected)return fail('请填写预计份数。');
+ if(raw&&!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})$/.test(raw))return fail('请核实导出总数。');
+ const parts=el('parts').value.trim();
+ const numbers=parts?parts.split(/\s+/):[];
+ if(parts&&(numbers.length!==9||numbers.some(v=>!/^\d{1,7}$/.test(v))))return fail('请按说明填写 9 个非负整数。');
+ const target=numbers.map(Number),sum=target.slice(2).reduce((a,b)=>a+b,0);
+ if(parts&&raw&&sum!==Number(raw.replaceAll(',','')))return fail('七类消息合计与导出总数不符，请先核对预期值。');
+ const check=wxNumberCheck(selected,expected);
+ if(!check.ok)return fail(check.note);
+ if(selected.some(f=>!f.size||f.size>32000000)||selected.reduce((n,f)=>n+f.size,0)>640000000)return fail('存在空文件或大小超限。');
+ const ledger=wxLedger(),kinds=['text','image','voice','file','other','system','video'];
+ const tally={unknownZone:0,unknownSender:0};for(const key of kinds)tally[key]=0;
+ let rows=0,batch=0;run.disabled=true;
+ try{
+  for(const file of selected){
+   summary.textContent='正在核对第 '+(++batch)+' / '+expected+' 份…';
+   const data=await file.arrayBuffer();
+   if(active!==ticket)return;
+   rows+=readWxBatch(new Uint8Array(data),ledger,tally,false,batch,true);
+   if(rows>500000)return fail('记录超过 50 万条。');
+  }
+  const {gaps,locations}=wxSequenceGaps(ledger.positions,selected);
+  const groups=Array.from(ledger.types.values()).filter(t=>t==='group').length;
+  const diff=raw?rows-Number(raw.replaceAll(',','')):null;
+  const labels=['文字','图片','语音','文件','其他','系统','视频'];
+  const counts=[ledger.types.size-groups,groups,...kinds.map(k=>tally[k])];
+  const names=['私聊','群聊',...labels];
+  const deviations=target.flatMap((n,i)=>n===counts[i]?[]:[names[i]+' '+(counts[i]>n?'+':'')+(counts[i]-n)]);
+  summary.textContent=['WX1 V0.295 · '+(gaps||diff||deviations.length?'需复核':'所选文件结构通过'),
+   batch+' 份 · '+rows+' 条 · 私聊 '+(ledger.types.size-groups)+' 个 · 群聊 '+groups+' 个',
+   diff===null?'未填写导出总数':'与导出总数差额 '+diff,
+   !parts?'未对照会话和分类':deviations.length?'差额 '+deviations.join('、'):'会话与七类数量相符',
+   '重复编号 0 · 序号间隔 '+gaps+' 处',
+   kinds.map((k,i)=>labels[i]+' '+tally[k]).join(' · '),
+   '时区未知 '+tally.unknownZone+' · 发言方未知 '+tally.unknownSender].join('\n');
+  el('places').textContent=locations.join('\n');el('detail').hidden=!gaps;
+ }catch(error){fail(wxProblem(error,selected,batch))}
+ finally{if(active===ticket)run.disabled=false}
+};
+if(location.protocol!=='file:'){el('clear').disabled=run.disabled=files.disabled=true;el('parts').disabled=el('expected').disabled=el('total').disabled=true;summary.textContent='请先下载到电脑，再用浏览器打开本地 HTML 文件。'}
+</script></html>

@@ -1,0 +1,85 @@
+"""Local team handoffs preserve work records and exclude private tasks."""
+import json
+from datetime import datetime
+from pathlib import Path
+import shutil
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+    p=b.new_page(viewport={'width':320,'height':860},timezone_id='Australia/Brisbane')
+    p.set_default_timeout(3500)
+    url='https://pilot.test/'
+    errors=[]
+    p.route(url,lambda r:r.fulfill(path=Path(__file__).with_name('Secretary.html'),content_type='text/html'))
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.on('request',lambda r:errors.append(r.url) if r.url!=url else None)
+    p.on('dialog',lambda d:d.accept())
+    p.goto(url)
+    p.wait_for_selector('#status:not(:empty)')
+    def click(title):
+        p.get_by_role('button',name=title,exact=True).click()
+    p.clock.set_fixed_time(datetime.fromisoformat('2027-01-08T12:00:00+10:00'))
+    def query(q):
+        p.fill('section input',q)
+        p.press('section input','Enter')
+    def make(name,owner='甲组',scope='工作',stage='待处理',start=''):
+        p.click('#newWork')
+        p.fill('#subject',name)
+        p.fill('#owner',owner)
+        p.select_option('#scope',scope)
+        p.select_option('#stage',stage)
+        p.select_option('#category','团队任务')
+        p.fill('#project','项目甲')
+        p.fill('#workNote','原备注')
+        if start:p.fill('#startAt',start)
+        click('保存事项')
+        p.wait_for_selector('#editWork',state='hidden')
+    make('安排取样',start='2027-01-07T11:00')
+    make('家庭日程','乙组','家庭',start='2027-01-07T11:00')
+    make('其他项目','丙组')
+    make('已结项',stage='已完成')
+    make('私人安排','小夏')
+    make('暂停跟进',stage='暂停')
+    p.click('#storage summary')
+    p.click('#save')
+    p.wait_for_selector('#source:text("自动保存")')
+    query('团队交接')
+    out=p.locator('#teamList')
+    def label(t):return p.get_by_label(t,exact=True)
+    assert out.locator('article').count()==3,out.inner_text()
+    assert '已到期 1 项' in out.inner_text()
+    for s in ['家庭日程','已结项','私人安排','原备注']:
+        assert s not in out.text_content()
+    label('按负责人查看').select_option('甲组')
+    assert out.locator('article').count()==2
+    label('交接状态').select_option('已到期')
+    click('记录反馈')
+    label('反馈摘要').fill('已备样')
+    label('下一步').fill('请检查包装')
+    label('接手人代号').fill('小夏')
+    click('保存反馈与交接')
+    assert '工作代号' in out.inner_text()
+    label('接手人代号').fill('乙组')
+    click('保存反馈与交接')
+    assert '已有安排' in out.inner_text() and '家庭日程' not in out.inner_text()
+    label('接手人代号').fill('丙组')
+    label('更新进度').select_option('需核实')
+    click('保存反馈与交接')
+    p.wait_for_selector('#toolBody:has-text("未发送消息")')
+    click('关闭')
+    p.reload()
+    p.wait_for_selector('#source:text("自动保存")')
+    query('员工反馈')
+    label('交接状态').select_option('需核实')
+    assert '甲组 → 丙组' in out.inner_text() and '下一步 请检查包装' in out.inner_text(),out.inner_text()
+    click('记录反馈')
+    label('反馈摘要').fill('已备样')
+    label('下一步').fill('请检查包装')
+    click('保存反馈与交接')
+    assert '重复' in out.inner_text()
+    click('取消反馈')
+    click('查看事项')
+    assert p.input_value('#owner')=='丙组' and p.input_value('#workNote')=='原备注'
+    assert not errors,errors
+    b.close()
+    print('PASS team ownership, conflict privacy, feedback history, duplicate and reload')

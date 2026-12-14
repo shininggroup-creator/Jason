@@ -163,7 +163,8 @@ function build(root, fs, path, digest, encode, checkOnly) {
   const entries = new Map();
   let size = 0;
   for (const name of bundleNames(changes.get('serve.py'))) {
-    const data = changes.has(name) ? encode(changes.get(name)) : bytes(name);
+    // Match the repository bytes even on an automatic CRLF checkout.
+    const data = encode(changes.has(name) ? changes.get(name) : normalized(read(name)));
     size += data.length;
     ensure(size < 120 * 1024 * 1024, 'inputs too large');
     entries.set(name, data);
@@ -171,6 +172,8 @@ function build(root, fs, path, digest, encode, checkOnly) {
   const page = entries.get('Secretary.html');
   ensure(digest(page) === expected['Secretary.html'][1], 'page hash');
   const zip = assembleZip(entries);
+  const packageHash = digest(zip);
+  ensure(packageHash === 'c8d63974418ec6afca12d3e6a4f15da23d5e8e2d5f7b2d0e0b3e4e39fd0b6623', 'archive hash');
   const out = path.join(root, 'Trial-313');
   const outputs = [
     ['Secretary-v0.313.html', page],
@@ -193,9 +196,10 @@ function build(root, fs, path, digest, encode, checkOnly) {
       ensure(digest(fs.readFileSync(p)) === digest(content), 'output verification');
     }
   }
-  return {count: entries.size, html: digest(page), zip: digest(zip)};
+  return {count: entries.size, html: digest(page), zip: packageHash};
 }
 
+module.exports = {build, applyUpdates, bundleNames, crc32};
 if (require.main === module) {
   try {
     const fs = require('node:fs');
@@ -210,7 +214,9 @@ if (require.main === module) {
     console.log('HTML SHA-256', info.html);
     console.log('ZIP  SHA-256', info.zip);
     if (!argv.length) console.log('Ready: Trial-313/Secretary-v0.313.html');
-  } catch {
+  } catch (err) {
+    if (err.message === 'archive hash') console.error('Program files differ from the verified trial. No new files were written.');
+    if (err.message === 'conflicting trial output') console.error('A different trial already exists. Keep it and use another directory.');
     console.error('Trial build stopped. Use a fresh, complete checkout and a writable folder. No existing output is overwritten.');
     process.exitCode = 1;
   }

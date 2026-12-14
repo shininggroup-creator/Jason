@@ -136,6 +136,9 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
+const deviceVersion='V0.325',downloads=[];let lastNote='';
+function downloadText(...args){downloads.push(args)}
+function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
  const assert=require('node:assert/strict');
  const make=(name,text)=>Object.assign(new Blob([text]),{name:localSheetNames[name]});
@@ -267,6 +270,40 @@ async function runSchema(){
  assert(!has('SAME')&&!has('CX')&&!has('HIDE'));
  const later=click('核对私聊与人物档案');window.dispatchEvent(new Event('secretarypause'));await later;
  assert(!has('对应唯一档案')&&!tool.open);
+ const validRows=[await info('人物','conv_id,person_id,称呼\nCX,PX,SECRETNAME'),
+  await info('证据','conv_id,person_id,时间,is_me,chat_type,原文\nCX,PX,2024-01-02,1,private,"SECRETROW\nNEXT"\n\nCX,PX,2024-01-03,0,private,HIDE'),
+  await info('月度','月份,数量\n2024-01,2'),
+  await info('群分类','conv_id,分类\nGX,SECRETGROUP')];
+ const scan=await csvReadThrough(map(validRows),ok,noop);
+ assert.deepEqual([scan.read,scan.empty,scan.supported],[4,0,6]);
+ assert.deepEqual(scan.lines.map(x=>x.records),[1,1,1,2]);
+ assert(!/SECRET|HIDE|CX|PX|GX|\.csv|NEXT/.test(JSON.stringify(scan)+csvReadSummary(scan).join('')));
+ const partial2=await csvReadThrough(map([validRows[0],validRows[1],m,await info('群分类','conv_id,分类\nX,Y\nshort')]),ok,noop);
+ assert.deepEqual([partial2.read,partial2.empty,partial2.lines[2].records,partial2.lines[3].records],[3,1,null,2]);
+ assert(csvReadSummary(partial2).join('').includes('起始行 3'));
+ await assert.rejects(csvReadThrough(map([validRows[1]]),ok,noop),SheetFault);
+ let active=true;
+ assert.equal(await csvReadThrough(map(validRows),()=>active,(name)=>{if(name==='人物')active=false}),null);
+ assert.deepEqual(receiptStages([1,1,2,0,1,1,0]),['微信备份 · 已登记，待复审 · 手动通过 1/1','Windows 导入与重启 · 有未通过项 · 手动通过 2/4','iPhone 核对与回传 · 部分登记 · 手动通过 1/2']);
+ assert(receiptStages(Array(7).fill(0)).every(s=>s.includes('待核实')));
+ localTablesGuide('schema');
+ const picker4=findEl('input');picker4.files=validRows.slice(0,3).map(x=>x.file);await picker4.onchange();
+ assert(!findEl('button','逐行检查四表'));
+ picker4.files=validRows.map(x=>x.file);await picker4.onchange();
+ assert(!has('读完 4/4')&&!has('SECRETROW'));
+ await click('逐行检查四表');
+ assert(has('读完 4/4')&&has('证据表 · 2 行')&&!has('SECRET')&&!has('HIDE'));
+ const save=findEl('button','保存本机检查摘要');assert(save);
+ await click('保存本机检查摘要');assert.equal(downloads.length,1);
+ assert(!/SECRET|CX|PX|GX|NEXT|HIDE|\.csv/.test(downloads[0][2]));
+ assert(downloads[0][2].includes('未验证聊天内容'));
+ await click('查看接入进度');assert.equal(lastNote,'四表逐行检查 · 读完 4/4 · 仅表头 0 份');
+ save.onclick();assert.equal(downloads.length,1);
+ localTablesGuide('schema');const replacement=findEl('input');replacement.files=validRows.map(x=>x.file);
+ await replacement.onchange();const job=click('逐行检查四表');
+ await click('清空本次检查');await job;
+ assert(!has('读完 4/4')&&!findEl('button','保存本机检查摘要'));
+ window.dispatchEvent(new Event('secretarypause'));
  localTablesGuide('schema');
  const file=findEl('input');file.files=[e.file,c.file,g.file,m.file];await file.onchange();
  assert(has('表头支持 6 项查询')&&!has('不应显示')&&!has('HIDE')&&!search());

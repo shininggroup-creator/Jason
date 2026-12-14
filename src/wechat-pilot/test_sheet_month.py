@@ -444,6 +444,14 @@ const assert=require('node:assert/strict');
  assert.equal(check.evidence.matched,2000000);
  assert.equal(check.people.linked,1);assert.equal(check.people.unused,1);
  console.log('PASS same names, exact conversations',check.evidence.matched,read,'bytes');
+ read=0;
+ const extra=new Map([['证据',t],['人物',contacts]]);
+ for(const [key,body] of [['月度','月份,数量\n2025-01,1002000'],['群分类','conv_id,分类\nG1,演示']])
+  extra.set(key,await csvInspect(Object.assign(new Blob([body]),{name:localSheetNames[key]})));
+ const checkAll=await csvReadThrough(extra,yes,nop);
+ assert.equal(checkAll.read,4);assert.equal(read,blob.size);
+ assert.deepEqual(checkAll.lines.map(r=>r.records),[1,2,1,2000000]);
+ console.log('PASS read-through of four tables',read,'evidence bytes');
  let live=true;read=0;
  assert.equal(await csvMonthReview(t,null,null,true,()=>live,()=>{live=false}),null);
  assert(read<blob.size);console.log('PASS cancel after',read,'bytes');

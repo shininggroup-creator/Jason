@@ -1,0 +1,16 @@
+# Never version working data or exports in this project.
+*.csv
+*.tsv
+*.jsonl
+*.sqlite*
+*.db
+*.jwa
+*.jwb
+*.jwm
+*.jsa
+*.zip
+*.pyz
+*.log
+private/
+exchange/
+WeChatSecretary/

@@ -27,7 +27,7 @@ ALIASES = {
     "称呼": "display_name contact_name peer_name alias nickname remark name person 称呼 群名 群名称 名称 昵称 会话名称 备注名 联系人 人物 姓名",
     "类别": "category classification group_type relation relationship topic tag label 类别 分类 群分类 群类型 类型 主题 标签 关系 关系类型",
     "方向": "direction is_me speaker sender_role 方向 发言人 发送人 是否本人",
-    "数量": "count n total messages message_count msg_count total_msgs msg_total 消息数 消息总数 消息条数 总条数 条数 记录数",
+    "数量": "count n total messages message_count msg_count total_msgs msg_total 数量 消息数 消息总数 消息条数 总条数 条数 记录数",
     "摘要": "summary excerpt snippet preview quote note details evidence 片段 原文片段 摘要 内容摘要 证据摘要 节选 线索 证据",
     "正文": "raw_text full_text message_text original_text original_content message_content 正文 完整原文 原文 消息正文 消息原文 全文",
     "文本": "text content message body msg 内容 消息 文本 消息内容 聊天内容",

@@ -75,6 +75,25 @@ def gui(folder):
             ready('证据',1)
             choose();yield
             assert '寄样品' in detail.get('1.0','end') and '正文' in detail.get('1.0','end')
+            timeline=next(w for w in widgets if isinstance(w,ttk.Treeview) and w is not grid)
+            click('回顾这段往来');yield
+            assert timeline.winfo_ismapped() and not grid.winfo_ismapped()
+            assert timeline.get_children()==('2024-02-29','2024-03-02','2024-03','2024-02')
+            timeline.selection_set('2024-03-02');click('查看所选时段');yield
+            ready('证据',1)
+            choose();yield
+            assert '按期交付' in detail.get('1.0','end') and not timeline.winfo_ismapped()
+            click('返回上次查询');yield
+            assert timeline.winfo_ismapped()
+            timeline.selection_set('2024-02');click('查看所选时段');yield
+            ready('证据',1)
+            choose();yield
+            assert '寄样品' in detail.get('1.0','end')
+            click('返回上次查询');yield
+            click('返回上次查询');yield
+            ready('证据',1)
+            assert box.get()=='样品' and not timeline.get_children()
+            choose()
             click('查人物');yield
             ready('人物',1)
             choose();click('查证据');yield
@@ -99,7 +118,10 @@ def gui(folder):
             ready('证据',50)
             click('继续查看');yield
             ready('证据',5)
+            choose();click('回顾这段往来');yield
+            assert timeline.winfo_ismapped()
             click('遮屏  Esc');yield
+            assert not timeline.get_children() and not timeline.winfo_ismapped()
             assert not grid.get_children() and not box.get() and not detail.get('1.0','end').strip()
             finished.append(True)
         stream=steps()
@@ -111,7 +133,7 @@ def gui(folder):
             failures.append(exc);window.destroy()
         window.report_callback_exception=fail
         window.after(150,advance)
-        window.after(9000,window.destroy)
+        window.after(14000,window.destroy)
         original(window)
     with patch.object(tk.Tk,'mainloop',run):
         api['desktop'](folder)

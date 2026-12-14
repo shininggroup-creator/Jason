@@ -129,9 +129,12 @@ run().then(()=>console.log('PASS sheet adapters, multi-byte chunks, privacy, pag
 """
 node=shutil.which('node')
 if not node:raise RuntimeError('Node.js 18+ is required for the synthetic JS checks')
-subprocess.run([node,'-'],input=panel+checks.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+adapter,encoding='utf-8',check=True)
+def run_checks(code,ui):
+    subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
-if '--browser' in sys.argv:
+if __name__=='__main__':run_checks(checks,adapter)
+
+if __name__=='__main__' and '--browser' in sys.argv:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
@@ -146,10 +149,13 @@ if '--browser' in sys.argv:
         def sample(name,body):
             return dict(name=api['FILES'][name],mimeType='text/csv',buffer=body.encode())
         page.set_input_files('.localSheet input[type=file]',[
-            sample('证据','conv_id,原文\nC1,核对样品\nC10,无关'),
+            sample('证据','conv_id,时间,原文\nC1,2024-02-01,核对样品\nC10,2024-02-02,无关\nC1,2024-04-01,改期'),
             sample('人物','conv_id,姓名\nC1,演示甲\nC10,演示乙')])
-        page.fill('.localSheet input[type=search]','样品')
         def click(name):page.locator('.localSheet').get_by_role('button',name=name,exact=True).click()
+        click('只查证据表数量')
+        page.locator('.localSheet strong').filter(has_text='可查 3 行').wait_for()
+        assert '核对样品' not in page.inner_text('.localSheet')
+        page.fill('.localSheet input[type=search]','样品')
         click('搜索')
         page.get_by_text('核对样品',exact=True).click()
         click('查人物')
@@ -157,6 +163,14 @@ if '--browser' in sys.argv:
         assert '演示乙' not in page.inner_text('.localSheet')
         click('返回上次查询')
         page.get_by_text('核对样品',exact=True).click()
+        click('回顾这段往来')
+        click('下次 2024-04-01')
+        page.locator('.localSheet summary span').filter(has_text='改期').wait_for()
+        assert '无关' not in page.inner_text('.localSheet')
+        click('返回上次查询')
+        page.locator('.sheetTrack').wait_for()
+        click('返回上次查询')
+        page.locator('.localSheet summary span').filter(has_text='核对样品').click()
         click('起草跟进提醒')
         page.wait_for_selector('#task')
         assert page.input_value('#task')=='核对后续进展' and not page.input_value('#when')

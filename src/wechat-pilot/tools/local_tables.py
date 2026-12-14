@@ -162,24 +162,28 @@ def evidence_column(table):
     return next((table.roles[k] for k in ('正文','文本','摘要','来源行') if k in table.roles),None)
 
 
-def calendar_month(value):
-    """Accept unambiguous year-first exports. Never reinterpret a timezone."""
-    m = re.fullmatch(
-        r'([0-9]{4})[-/年]([0-9]{1,2})(?:月|(?:[-/月]([0-9]{1,2})日?))?'
-        r'(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.][0-9]+)?)?'
-        r'(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?)?', value.strip())
-    if not m or (not m[3] and ':' in value):
-        return None
-    if ('年' in value) != ('月' in value) or ('日' in value and '月' not in value):
-        return None
-    prefix = value.strip().split('T')[0].split(' ')[0]
-    if sum(c in prefix for c in ('-', '/', '年')) != 1:
-        return None
+def calendar_label(value):
+    """Use the date as exported. A month is never promoted to its first day."""
+    raw=value.strip()
+    if len(raw)>48:return ''
+    match=re.fullmatch(r'([1-9][0-9]{3})年([0-9]{1,2})月(?:([0-9]{1,2})日)?',raw)
+    if match:
+        year,month,day=match.groups()
+    else:
+        match=re.fullmatch(
+            r'([1-9][0-9]{3})([-/])([0-9]{1,2})(?:\2([0-9]{1,2})'
+            r'(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.][0-9]{1,9})?)?'
+            r'(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?)?)?',raw)
+        if not match:return ''
+        year,_,month,day=match.groups()
     try:
-        day = date(int(m[1]), int(m[2]), int(m[3] or 1))
-    except ValueError:
-        return None
-    return day.isoformat()[:7]
+        label=date(int(year),int(month),int(day or 1)).isoformat()
+    except ValueError:return ''
+    return label if day else label[:7]
+
+
+def calendar_month(value):
+    return calendar_label(value)[:7] or None
 
 
 def usable_id(value):
@@ -194,13 +198,21 @@ class Scope:
     target: Table
     keys: tuple = ()
     month: str = ''
+    period: str = ''
 
     def matches(self, row):
+        if self.keys and any(row[self.target.roles[k]]!=v for k,v in self.keys):return False
+        if self.period:
+            label=calendar_label(row[self.target.roles['时间']])
+            return bool(self.keys) and (not label if self.period=='unknown' else label.startswith(self.period))
         if self.month:
             return calendar_month(row[self.target.roles['时间']])==self.month
-        return bool(self.keys) and all(row[self.target.roles[key]]==v for key,v in self.keys)
+        return bool(self.keys)
 
     def label(self):
+        if self.period:
+            label='日期未确认' if self.period=='unknown' else self.period
+            return label+' · 精确匹配 '+'、'.join(k for k,_ in self.keys)
         if self.month:
             return self.month+' 同月范围，仅按时间筛选，不代表同一人或同一件事'
         return '精确匹配 '+'、'.join(k for k,_ in self.keys)+'，可继续输入关键词缩小范围'
@@ -296,6 +308,7 @@ def search(table,column,term,stop,emit,exact=False,display=None,scope=None,progr
                 text=norm(value)
                 if not all(w in text for w in words):continue
         if display is not None:value=row[display]
+        if not value.strip():continue
         if private(value) and not (column==table.roles.get('时间') and display is None and calendar_month(value)):
             held+=1
             continue
@@ -306,6 +319,54 @@ def search(table,column,term,stop,emit,exact=False,display=None,scope=None,progr
         if not emit((line,value,fields)):break
     if scope:scope.source.verify()
     return scanned,matched,held
+
+
+def track_fields(table):
+    if table.name!='证据' or not text_columns(table) or '会话编号' not in table.roles or '时间' not in table.roles:
+        raise ValueError('需要证据表中的文字、会话编号和时间列。')
+    keys=['会话编号']
+    person_fields=set(map(heading,ALIASES['人物编号'].split()))
+    if any(heading(h) in person_fields for h in table.headers):
+        if '人物编号' not in table.roles:raise ValueError('人物编号有歧义，请先核实。')
+        keys.append('人物编号')
+    return keys
+
+
+def track_scope(table,meta):
+    keys=track_fields(table)
+    if not all(usable_id(meta.get(k,'')) for k in keys):
+        raise ValueError('没有可靠的编号，无法回顾这段往来。')
+    return Scope(table,table,tuple((k,meta[k]) for k in keys))
+
+
+def track_side(table,meta):
+    value=norm(meta.get('方向',''))
+    if '方向' in table.roles and heading(table.headers[table.roles['方向']]) in ('isme','是否本人'):
+        if value in ('1','true','是'):return 0
+        if value in ('0','false','否'):return 1
+    if value in ('我','本人','self','me','outgoing','out','发出'):return 0
+    if value in ('对方','他人','other','incoming','in','收到'):return 1
+    return 2
+
+
+def track_stats(bound,anchor,stop,progress=None):
+    table=bound.target
+    months={};before=after='';same=unknown=0
+    def count(hit):
+        nonlocal before,after,same,unknown
+        meta=hit[2]
+        label=calendar_label(meta.get('时间',''))
+        if not label:unknown+=1
+        else:
+            months.setdefault(label[:7],[0,0,0])[track_side(table,meta)]+=1
+            if len(anchor)==len(label)==10:
+                if label==anchor:same+=1
+                elif before<label<anchor:before=label
+                elif label>anchor and (not after or label<after):after=label
+        return not stop.is_set()
+    _,total,held=search(table,preferred(table),'',stop,count,scope=bound,progress=progress)
+    if stop.is_set():return None
+    return dict(total=total,held=held,unknown=unknown,before=before,after=after,same=same,months=months)
 
 
 def desktop(folder):
@@ -346,13 +407,26 @@ def desktop(folder):
     status.grid(row=7,sticky='w',pady=8)
     detail=tk.Text(frame,height=7,wrap='word',state='disabled',font=('Microsoft YaHei UI',11))
     detail.grid(row=8,sticky='nsew')
-    cache=[];fields=[];job=None;generation=0;scope=None;history=[]
+    review=ttk.Frame(frame)
+    review.columnconfigure(0,weight=1);review.rowconfigure(1,weight=1)
+    summary=ttk.Label(review,wraplength=690)
+    summary.grid(row=0,sticky='w',pady=5)
+    timeline=ttk.Treeview(review,columns=('period','kind','mine','others','unknown'),show='headings',selectmode='browse',height=8)
+    for key,title in [('period','日期与月份'),('kind','核对范围'),('mine','本人'),('others','其他'),('unknown','方向未知')]:
+        timeline.heading(key,text=title);timeline.column(key,width=120)
+    timeline.grid(row=1,sticky='nsew')
+    bar=ttk.Scrollbar(review,orient='vertical',command=timeline.yview)
+    bar.grid(row=1,column=1,sticky='ns');timeline.configure(yscrollcommand=bar.set)
+    ttk.Button(review,text='查看所选时段',command=lambda:drill()).grid(row=2,sticky='w',pady=5)
+    cache=[];fields=[];job=None;generation=0;scope=None;history=[];active_track=None
     result_column=tk.StringVar()
     def show(text=''):
         detail.configure(state='normal');detail.delete('1.0','end');detail.insert('1.0',text);detail.configure(state='disabled')
     def clear(*_):
-        nonlocal job,generation
+        nonlocal job,generation,active_track
         generation+=1
+        active_track=None;review.grid_remove();timeline.delete(*timeline.get_children());summary.config(text='')
+        for widget in (grid,scroll,status,detail):widget.grid()
         if job:job.set()
         job=None
         cache.clear();grid.delete(*grid.get_children());show()
@@ -381,9 +455,10 @@ def desktop(folder):
             message.config(text='关联中 · '+scope.label()+'。切换表或停止清空可退出。')
         else:
             message.config(text='按编号列查找时仅匹配完整编号。其他列按关键词搜索。')
-    def lookup():
-        nonlocal job
+    def lookup(track=None):
+        nonlocal job,active_track
         clear()
+        active_track=track
         if cols.current()<0:return
         table=tables[selector.get()];idx=fields[cols.current()];term=query.get()
         bound=scope
@@ -410,6 +485,9 @@ def desktop(folder):
                     return result
                 return not stop.is_set()
             try:
+                if track:
+                    send(('track',track_stats(*track,stop,notify)))
+                    return
                 counts=search(table,idx,term,stop,emit,scope=bound,progress=notify)
                 send(('last',(batch,counts)))
             except (UnicodeError,csv.Error,OSError):
@@ -428,6 +506,9 @@ def desktop(folder):
             except (OSError,ValueError):
                 clear();status.config(text='源文件不可用或已改变，请重新打开。');return
             if typ=='error':clear();status.config(text=value);return
+            if typ=='track':
+                show_track(value)
+                return
             if typ=='last':
                 value,counts=value
                 status.config(text='读完 %d 行 · 匹配 %d 行 · 疑似敏感已过滤 %d 行'%counts)
@@ -456,6 +537,42 @@ def desktop(folder):
             note=' · '.join(k+' '+meta[k] for k in ('时间','类别','方向','数量','来源行') if k in meta)
             column_name=meta.get('命中列',result_column.get())
             show(f'第 {line} 行 · {column_name}\n'+note+'\n\n'+cell)
+    def remember():
+        history.append((selector.get(),fields[cols.current()],query.get(),scope,active_track))
+        if len(history)>12:history.pop(0)
+        back.config(state='normal')
+    def review_track():
+        table=tables[selector.get()]
+        if not grid.selection() or not cache or fields[cols.current()] not in (*text_columns(table),ALL_TEXT):
+            status.config(text='请先在证据表的文字列中选一条结果。');return
+        meta=cache[int(grid.selection()[0])][2]
+        try:
+            table.verify()
+            if scope:scope.source.verify()
+            route=track_scope(table,meta)
+        except OSError:
+            clear();status.config(text='源表不可用，请重新打开。');return
+        except ValueError as exc:
+            status.config(text=str(exc));return
+        remember();lookup((route,calendar_label(meta.get('时间',''))))
+    def show_track(data):
+        route,anchor=active_track
+        for widget in (grid,scroll,status,detail):widget.grid_remove()
+        review.grid(row=6,columnspan=2,rowspan=3,sticky='nsew')
+        kind='同一会话及人物编号' if len(route.keys)>1 else '同一会话，可能有多人'
+        summary.config(text=kind+' · 可查文字 {total} 行 · 日期未确认 {unknown} 行 · 已过滤 {held} 行。按导出日期汇总，不限原搜索词，仅统计行数。'.format(**data))
+        for token,label in [(data['before'],'上次'),(anchor if data['same'] else '','当天'),(data['after'],'下次'),('unknown' if data['unknown'] else '','未确认')]:
+            if token:timeline.insert('','end',iid=token,values=('日期未确认' if token=='unknown' else token,label))
+        for month,counts in sorted(data['months'].items(),reverse=True):
+            timeline.insert('','end',iid=month,values=(month,'整月',*counts))
+        if timeline.get_children():timeline.selection_set(timeline.get_children()[0])
+    def drill():
+        if not active_track or not timeline.selection():return
+        route=active_track[0];period=timeline.selection()[0]
+        target=Scope(route.source,route.target,route.keys,period=period)
+        remember();changed(new_scope=target);lookup()
+    timeline.bind('<Double-1>',lambda _:drill())
+    timeline.bind('<Return>',lambda _:drill())
     def linked(target):
         if not grid.selection() or not cache or target not in tables:
             status.config(text='请先选择一条结果，并确认目标表可用。');return
@@ -471,19 +588,19 @@ def desktop(folder):
         idx=preferred(dest)
         if idx is None:
             status.config(text='目标表没有可识别的展示列，请切换后手动选择。');return
-        history.append((src.name,fields[cols.current()],query.get(),scope))
-        if len(history)>12:history.pop(0)
+        remember()
         selector.set(target);changed(new_scope=route,restore_col=idx);lookup()
     def restore():
         if not history:return
-        name,idx,term,prev=history.pop()
+        name,idx,term,prev,track=history.pop()
         selector.set(name);changed(new_scope=prev,restore_col=idx)
-        query.insert(0,term);lookup()
+        query.insert(0,term);lookup(track)
     def reset():
         history.clear();changed()
     def shield(*_):
         reset();window.iconify()
     ttk.Button(top,text='搜索',command=lookup).pack(side='left',padx=5)
+    ttk.Button(top,text='回顾这段往来',command=review_track).pack(side='left')
     more=ttk.Button(tools,text='继续查看',width=9);more.pack(side='left')
     back=ttk.Button(tools,text='返回上次查询',width=12,command=restore)
     back.pack(side='left',padx=5)
@@ -500,6 +617,33 @@ def desktop(folder):
     term_var.trace_add('write',lambda *_:clear() if job else None)
     window.bind('<Escape>',shield);window.protocol('WM_DELETE_WINDOW',lambda:(clear(),window.destroy()))
     selector.set('证据' if '证据' in tables else next(iter(tables)));changed();window.mainloop()
+
+
+def evidence_audit(table,stop):
+    columns=text_columns(table)
+    if not columns:raise ValueError('没有可唯一识别的证据文字列。')
+    try:keys=track_fields(table)
+    except ValueError:keys=[]
+    a=dict(total=0,visible=0,full=0,text=0,summary=0,blank=0,held=0,linked=0,month=0,day=0)
+    by_column={table.roles.get(role):label for role,label in [('正文','full'),('文本','text'),('摘要','summary')]}
+    for _,row in records(table,stop):
+        a['total']+=1
+        column=next((i for i in columns if row[i].strip()),None)
+        if column is None:
+            a['blank']+=1
+            continue
+        if private(row[column]):
+            a['held']+=1
+            continue
+        a['visible']+=1
+        a[by_column[column]]+=1
+        if keys and all(usable_id(row[table.roles[k]]) for k in keys):
+            a['linked']+=1
+            label=calendar_label(row[table.roles['时间']])
+            if label:a['month']+=1
+            if len(label)==10:a['day']+=1
+    if stop.is_set():raise ValueError('已停止，不返回部分统计。')
+    return a
 
 
 def report_routes(tables):
@@ -528,10 +672,23 @@ def report_routes(tables):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--check',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--check',action='store_true')
+    mode.add_argument('--audit',action='store_true')
     args=parser.parse_args()
     try:
         folder=root_folder()
+        if args.audit:
+            try:
+                counts=evidence_audit(inspect(folder,'证据'),threading.Event())
+            except (OSError,ValueError,csv.Error):
+                print('证据表不可读、列不明确或格式有误，未返回部分数量。')
+                return 1
+            print('证据表共 {total} 行，可查 {visible}，空白 {blank}，已过滤 {held}'.format(**counts))
+            print('按首个可查字段统计，正文 {full}，文本 {text}，摘要 {summary}'.format(**counts))
+            print('具备回看所需编号和时间列 {linked}，其中月份明确 {month}，精确到日 {day}'.format(**counts))
+            print('仅统计证据表，不能据此确认历史消息完整性或身份一致。')
+            return 0
         if not args.check:
             desktop(folder)
             return 0

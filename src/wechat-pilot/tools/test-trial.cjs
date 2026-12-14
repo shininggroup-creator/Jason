@@ -70,7 +70,7 @@ async function testWeb(html, source, api) {
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 324 && base.zip === 'f8f460e1b9e58840c5939dfb087a73cbf4821a8493259f98d2c9c0656e153812', 'archive');
+  check(base.count === 324 && base.zip === '8b42a0bd56d58196486dd6a83832505476b655345621b9ca9d88c8098732db25', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -91,7 +91,7 @@ function testArchive(builder, fs, path, root, digest, encode) {
 // Execute the same decoded-receipt cases as the Python runner, then vary
 // the contact filter and all nonempty three-item receipt combinations.
 async function testReceipts(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.320.patch'), read, digest);
+  const changed = builder.applyUpdates(read('updates/V0.321.patch'), read, digest);
   const page = changed.get('Secretary.html'), tests = changed.get('test_pocket_trial.py');
   function between(source, a, b, keep = false) {
     const start = source.indexOf(a), end = source.indexOf(b, start + a.length);
@@ -136,7 +136,7 @@ async function testReceipts(builder, read, digest, run) {
 
 // Reuse the decoded monthly test in the deterministic trial package.
 async function testMonthly(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.320.patch'), read, digest);
+  const changed = builder.applyUpdates(read('updates/V0.321.patch'), read, digest);
   const page = changed.get('Secretary.html');
   const panel = changed.get('test_sheet_panel.py');
   check(digest(panel) === '20e2a47fef2d469da8414fd83cbe4311b025e9ea7177aa99b2aff8d8177344b1', 'adapter source');
@@ -185,7 +185,7 @@ async function main() {
       trialAssert: require('node:assert/strict'), Blob, Event, EventTarget,
       TextEncoder, TextDecoder, crypto: crypto.webcrypto, setTimeout, clearTimeout
     }));
-  console.log('PASS schema compatibility, contact years, gaps, dated reports and monthly calendar, source isolation, cross-month cash review and undo');
+  console.log('PASS monthly cash contrasts, schema compatibility, contact years, gaps, dated reports and monthly calendar, source isolation, cross-month cash review and undo');
   await testStandalone(read('Check-Tables.html'),
     s => crypto.createHash('sha256').update(s).digest('base64'),
     script => vm.runInNewContext(script, {
@@ -197,10 +197,10 @@ async function main() {
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.320 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.321 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.320 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.321 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

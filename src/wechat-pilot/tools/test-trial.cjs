@@ -62,7 +62,7 @@ async function testWeb(html, source, api) {
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 324 && base.zip === '907b4ba98cb3d32ba7e619098f87901200bf5f49a78043dcd28dc71dafa6953f', 'archive');
+  check(base.count === 324 && base.zip === '884128788cab168fb50b407acfff7f1ebc56c6969cf144c3bf08842a620e7f2a', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -83,7 +83,7 @@ function testArchive(builder, fs, path, root, digest, encode) {
 // Execute the same decoded-receipt cases as the Python runner, then vary
 // the contact filter and all nonempty three-item receipt combinations.
 async function testReceipts(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.316.patch'), read, digest);
+  const changed = builder.applyUpdates(read('updates/V0.317.patch'), read, digest);
   const page = changed.get('Secretary.html'), tests = changed.get('test_pocket_trial.py');
   function between(source, a, b, keep = false) {
     const start = source.indexOf(a), end = source.indexOf(b, start + a.length);
@@ -128,7 +128,7 @@ async function testReceipts(builder, read, digest, run) {
 
 // Reuse the decoded monthly test in the deterministic trial package.
 async function testMonthly(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.316.patch'), read, digest);
+  const changed = builder.applyUpdates(read('updates/V0.317.patch'), read, digest);
   const page = changed.get('Secretary.html');
   const panel = read('test_sheet_panel.py');
   check(digest(panel) === '1b45504f49e4981676a906c424da07ee0b41ffd8a91aedcd7be877a4ad938f76', 'adapter source');
@@ -137,7 +137,7 @@ async function testMonthly(builder, read, digest, run) {
     check(i !== -1 && j !== -1, 'monthly test boundaries');
     return text.slice(i + before.length, j);
   }
-  for (const name of ['test_sheet_month.py', 'test_sheet_cash.py']) {
+  for (const name of ['test_sheet_month.py', 'test_sheet_cash.py', 'test_sheet_recap.py']) {
     const test = changed.get(name);
     const program = [
       extract(page, '// LOCAL_CSV_CORE\n', '// END_LOCAL_CSV_PANEL'),
@@ -169,17 +169,17 @@ async function main() {
       trialAssert: require('node:assert/strict'), Blob, Event, EventTarget,
       TextEncoder, TextDecoder, crypto: crypto.webcrypto, setTimeout, clearTimeout
     }));
-  console.log('PASS monthly calendar, source isolation, cross-month cash review and undo');
+  console.log('PASS contact years, gaps, monthly calendar, source isolation, cross-month cash review and undo');
   await testWeb(read('Try-Latest.html'), read('Secretary.html'), {
     csp: s => crypto.createHash('sha256').update(s).digest('base64'),
     crypto: crypto.webcrypto, Blob, Encoder: TextEncoder, Decoder: TextDecoder,
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.316 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.317 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.316 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.317 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

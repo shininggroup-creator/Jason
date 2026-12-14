@@ -10,6 +10,7 @@ import sys
 import threading
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 FILES = {
@@ -23,7 +24,7 @@ ALIASES = {
     "会话编号": "conv_id chat_id conversation_id thread_id session_id talker_id room_id group_id 会话编号 会话代号 会话ID 群ID 群代号",
     "人物编号": "person_id contact_id peer_id 人物编号 人物代号 人物ID 联系人ID 联系人代号",
     "证据编号": "evidence_id 证据编号 证据ID",
-    "称呼": "display_name contact_name peer_name alias nickname remark name person 群名 群名称 名称 昵称 会话名称 备注名 联系人 人物 姓名",
+    "称呼": "display_name contact_name peer_name alias nickname remark name person 称呼 群名 群名称 名称 昵称 会话名称 备注名 联系人 人物 姓名",
     "类别": "category classification group_type relation relationship topic tag label 类别 分类 群分类 群类型 类型 主题 标签 关系 关系类型",
     "方向": "direction is_me speaker sender_role 方向 发言人 发送人 是否本人",
     "数量": "count n total messages message_count msg_count total_msgs msg_total 消息数 消息总数 消息条数 总条数 条数 记录数",
@@ -161,30 +162,149 @@ def evidence_column(table):
     return next((table.roles[k] for k in ('正文','文本','摘要','来源行') if k in table.roles),None)
 
 
-def search(table,column,term,stop,emit,exact=False,display=None):
-    if not 0<=column<len(table.headers) or SENSITIVE_HEADER.search(norm(table.headers[column])):
+def calendar_month(value):
+    """Accept unambiguous year-first exports. Never reinterpret a timezone."""
+    m = re.fullmatch(
+        r'([0-9]{4})[-/年]([0-9]{1,2})(?:月|(?:[-/月]([0-9]{1,2})日?))?'
+        r'(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.][0-9]+)?)?'
+        r'(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?)?', value.strip())
+    if not m or (not m[3] and ':' in value):
+        return None
+    if ('年' in value) != ('月' in value) or ('日' in value and '月' not in value):
+        return None
+    prefix = value.strip().split('T')[0].split(' ')[0]
+    if sum(c in prefix for c in ('-', '/', '年')) != 1:
+        return None
+    try:
+        day = date(int(m[1]), int(m[2]), int(m[3] or 1))
+    except ValueError:
+        return None
+    return day.isoformat()[:7]
+
+
+def usable_id(value):
+    return (0 < len(value) <= 100 and value.strip()==value
+            and norm(value) not in ('', 'unknown', 'null', 'none', 'nan', 'n/a', 'na', '-', '0', '未知', '未确定', 'self', '我')
+            and not private(value))
+
+
+@dataclass(frozen=True)
+class Scope:
+    source: Table
+    target: Table
+    keys: tuple = ()
+    month: str = ''
+
+    def matches(self, row):
+        if self.month:
+            return calendar_month(row[self.target.roles['时间']])==self.month
+        return bool(self.keys) and all(row[self.target.roles[key]]==v for key,v in self.keys)
+
+    def label(self):
+        if self.month:
+            return self.month+' 同月范围，仅按时间筛选，不代表同一人或同一件事'
+        return '精确匹配 '+'、'.join(k for k,_ in self.keys)+'，可继续输入关键词缩小范围'
+
+
+def shared_ids(src,dest):
+    for role in IDENTITIES:
+        if role not in src.roles or role not in dest.roles:continue
+        try:link(src,dest,src.roles[role])
+        except ValueError:continue
+        yield role
+
+
+def association(src,dest,meta):
+    src.verify()
+    dest.verify()
+    if src.name==dest.name:
+        raise ValueError('当前已在该表。')
+    if '月度' in (src.name,dest.name):
+        month=calendar_month(meta.get('时间',''))
+        if not month or '时间' not in dest.roles:
+            raise ValueError('没有明确年月，无法按月筛选。')
+        return Scope(src,dest,month=month)
+    keys=[]
+    for k in shared_ids(src,dest):
+        if not usable_id(meta.get(k,'')):raise ValueError('共同编号缺失或不可靠，停止关联。')
+        keys.append((k,meta[k]))
+    if not keys:raise ValueError('没有明确的同名编号列，不按姓名关联。')
+    return Scope(src,dest,tuple(keys))
+
+
+ALL_TEXT = 'all_text'
+
+
+def text_columns(table):
+    if table.name!='证据':
+        return ()
+    return tuple(table.roles[k] for k in ('正文','文本','摘要') if k in table.roles)
+
+
+def preferred(table):
+    if len(text_columns(table))>1:
+        return ALL_TEXT
+    priorities={
+        '人物':('称呼','类别','人物编号','会话编号'),
+        '群分类':('称呼','类别','会话编号'),
+        '月度':('摘要','数量','时间'),
+        '证据':('正文','文本','摘要','来源行'),
+    }
+    return next((table.roles[k] for k in priorities[table.name] if k in table.roles),None)
+
+
+def search(table,column,term,stop,emit,exact=False,display=None,scope=None,progress=None):
+    combined=column==ALL_TEXT
+    if combined:
+        candidates=text_columns(table)
+        if not candidates or exact or display is not None:
+            raise ValueError('没有可联合搜索的证据文本列。')
+    elif not 0<=column<len(table.headers) or SENSITIVE_HEADER.search(norm(table.headers[column])):
         raise ValueError('不可查找该列')
     if display is not None and (not exact or display!=evidence_column(table)):
         raise ValueError('未确认可显示的证据列')
-    if not term.strip() or len(term)>160 or private(term):raise ValueError('请输入非敏感检索词')
+    if scope:
+        if scope.target != table:raise ValueError('关联范围与当前表不符。')
+        scope.source.verify()
+    if (not term.strip() and not scope) or len(term)>160 or private(term):
+        raise ValueError('请输入非敏感检索词')
+    if any(table.roles.get(k)==column for k in IDENTITIES) and term.strip():
+        if not usable_id(term):raise ValueError('请输入完整有效的编号。')
+        exact=True
     words=norm(term).split()
     scanned=matched=held=0
     for line,row in records(table,stop):
         scanned+=1
-        value=row[column]
-        if exact:
-            if value!=term:continue
+        if scanned%20000==0:
+            table.verify()
+            if scope:scope.source.verify()
+            if progress:progress(scanned)
+        if scope and not scope.matches(row):continue
+        if combined:
+            # Never join tokens across fields or emit two results for one CSV row.
+            for selected in candidates:
+                value=row[selected]
+                if not value.strip():continue
+                text=norm(value)
+                if all(w in text for w in words):break
+            else:continue
         else:
-            text=norm(value)
-            if not all(w in text for w in words):continue
+            value=row[column]
+            if exact:
+                if value!=term:continue
+            elif words:
+                text=norm(value)
+                if not all(w in text for w in words):continue
         if display is not None:value=row[display]
-        if private(value):
+        if private(value) and not (column==table.roles.get('时间') and display is None and calendar_month(value)):
             held+=1
             continue
         fields={k:row[i] for k,i in table.roles.items()
-                if k not in ('正文','文本','摘要') and row[i] and len(row[i])<=100 and not private(row[i])}
+                if k not in ('正文','文本','摘要') and row[i] and len(row[i])<=100 and (not private(row[i]) or (k=='时间' and calendar_month(row[i])))}
+        if combined:fields["命中列"]=table.headers[selected]
         matched+=1
         if not emit((line,value,fields)):break
+    if scope:scope.source.verify()
     return scanned,matched,held
 
 
@@ -193,8 +313,8 @@ def desktop(folder):
     from tkinter import ttk
     window=tk.Tk()
     window.title('微信秘书 · 本机四表')
-    window.geometry('900x690')
-    window.minsize(620,520)
+    window.geometry('940x720')
+    window.minsize(760,540)
     frame=ttk.Frame(window,padding=18)
     frame.pack(fill='both',expand=True)
     frame.columnconfigure(0,weight=1)
@@ -213,7 +333,7 @@ def desktop(folder):
     cols.pack(side='left',padx=6)
     query=ttk.Entry(top)
     query.pack(side='left',expand=True,fill='x')
-    message=ttk.Label(frame,wraplength=565)
+    message=ttk.Label(frame,wraplength=700)
     message.grid(row=4,sticky='w')
     tools=ttk.Frame(frame);tools.grid(row=5,sticky='ew',pady=10)
     grid=ttk.Treeview(frame,columns=('line','date','kind','value'),show='headings',selectmode='browse',height=9)
@@ -226,7 +346,7 @@ def desktop(folder):
     status.grid(row=7,sticky='w',pady=8)
     detail=tk.Text(frame,height=7,wrap='word',state='disabled',font=('Microsoft YaHei UI',11))
     detail.grid(row=8,sticky='nsew')
-    cache=[];fields=[];job=None;generation=0
+    cache=[];fields=[];job=None;generation=0;scope=None;history=[]
     result_column=tk.StringVar()
     def show(text=''):
         detail.configure(state='normal');detail.delete('1.0','end');detail.insert('1.0',text);detail.configure(state='disabled')
@@ -237,8 +357,12 @@ def desktop(folder):
         job=None
         cache.clear();grid.delete(*grid.get_children());show()
         status.config(text='已清空本次结果。')
-        more.config(state='disabled')
-    def changed(*_):
+        more.config(state='disabled',command='')
+    def changed(*_,new_scope=None,restore_col=None):
+        nonlocal scope
+        scope=new_scope
+        if _:history.clear()
+        back.config(state='normal' if history else 'disabled')
         clear()
         table=tables[selector.get()]
         fields[:]=[i for i,h in enumerate(table.headers) if not SENSITIVE_HEADER.search(norm(h))]
@@ -246,19 +370,30 @@ def desktop(folder):
         for i in fields:
             role=next((k for k,v in table.roles.items() if v==i),'手选')
             labels.append(f'{role} · {table.headers[i][:42]}')
+        if len(text_columns(table))>1:
+            fields.insert(0,ALL_TEXT)
+            labels.insert(0,'联合搜索 · '+'、'.join(k for k in ('正文','文本','摘要') if k in table.roles))
         query.delete(0,'end')
         cols.set('');cols.config(values=labels)
-        prefer=next((table.roles[k] for k in ('正文','文本','摘要','称呼','时间','类别') if k in table.roles),None)
+        prefer=preferred(table) if restore_col is None else restore_col
         if fields:cols.current(fields.index(prefer) if prefer is not None else 0)
-        message.config(text='表头识别到正文列，范围以文件实际内容为准。' if '正文' in table.roles else '未唯一识别正文列。请核对所选字段，片段无法还原被省略的原文。')
-    def lookup(exact=False,display=None):
+        if scope:
+            message.config(text='关联中 · '+scope.label()+'。切换表或停止清空可退出。')
+        else:
+            message.config(text='按编号列查找时仅匹配完整编号。其他列按关键词搜索。')
+    def lookup():
         nonlocal job
         clear()
         if cols.current()<0:return
         table=tables[selector.get()];idx=fields[cols.current()];term=query.get()
-        result_column.set(table.headers[idx if display is None else display])
+        bound=scope
+        result_column.set('' if idx==ALL_TEXT else table.headers[idx])
         stop=job=threading.Event();stamp=generation
         events=queue.Queue(maxsize=2)
+        # Keep a single progress value per query. Do not enqueue the data rows here.
+        progress=[0]
+        def notify(n):
+            progress[0]=n
         status.config(text='正在本机检索…')
         def send(value):
             while not stop.is_set():
@@ -275,9 +410,8 @@ def desktop(folder):
                     return result
                 return not stop.is_set()
             try:
-                counts=search(table,idx,term,stop,emit,exact,display)
-                if batch:send(('page',batch))
-                send(('end',counts))
+                counts=search(table,idx,term,stop,emit,scope=bound,progress=notify)
+                send(('last',(batch,counts)))
             except (UnicodeError,csv.Error,OSError):
                 send(('error','编码或文件读取异常，请检查源表。'))
             except ValueError as exc:send(('error',str(exc)))
@@ -285,48 +419,79 @@ def desktop(folder):
         def receive():
             if stop.is_set() or stamp!=generation:return
             try:typ,value=events.get_nowait()
-            except queue.Empty:window.after(50,receive);return
+            except queue.Empty:
+                if progress[0]:status.config(text=f'已扫描至少 {progress[0]:,} 行，正在本机查找…')
+                window.after(80,receive);return
+            try:
+                table.verify()
+                if bound:bound.source.verify()
+            except (OSError,ValueError):
+                clear();status.config(text='源文件不可用或已改变，请重新打开。');return
             if typ=='error':clear();status.config(text=value);return
-            if typ=='end':
-                status.config(text='读完 %d 行 · 匹配 %d 行 · 疑似敏感已过滤 %d 行'%value);return
+            if typ=='last':
+                value,counts=value
+                status.config(text='读完 %d 行 · 匹配 %d 行 · 疑似敏感已过滤 %d 行'%counts)
+                more.config(state='disabled',command='')
+                if not value:return
             cache[:]=value
             grid.delete(*grid.get_children());show()
             for i,(line,cell,metadata) in enumerate(cache):
                 grid.insert('','end',iid=str(i),values=(line,metadata.get('时间',''),metadata.get('类别',''),' '.join(cell.split())[:100]))
+            if typ=='last':return
             status.config(text=f'本页 {len(cache)} 条。点击结果查看所选字段。继续查看以核对是否读完。')
             def advance():
                 more.config(state='disabled');status.config(text='正在查找后续…');receive()
             more.config(state='normal',command=advance)
-            with events.mutex:
-                finished=bool(events.queue and events.queue[0][0]=='end')
-            if finished:more.config(state='disabled');receive()
+
         threading.Thread(target=worker,daemon=True).start()
         window.after(25,receive)
     def select(*_):
         if grid.selection() and int(grid.selection()[0])<len(cache):
-            line,cell,_=cache[int(grid.selection()[0])]
-            show(f'第 {line} 行 · {result_column.get()}\n\n'+cell)
-    def linked():
-        if not grid.selection() or not cache or '证据' not in tables:
-            status.config(text='请先选择一条结果，并确认存在证据表。');return
-        src=tables[selector.get()];dest=tables['证据']
+            try:
+                tables[selector.get()].verify()
+                if scope:scope.source.verify()
+            except (OSError,ValueError):
+                clear();status.config(text='源文件不可用或已改变，请重新打开。');return
+            line,cell,meta=cache[int(grid.selection()[0])]
+            note=' · '.join(k+' '+meta[k] for k in ('时间','类别','方向','数量','来源行') if k in meta)
+            column_name=meta.get('命中列',result_column.get())
+            show(f'第 {line} 行 · {column_name}\n'+note+'\n\n'+cell)
+    def linked(target):
+        if not grid.selection() or not cache or target not in tables:
+            status.config(text='请先选择一条结果，并确认目标表可用。');return
+        src=tables[selector.get()];dest=tables[target]
         meta=cache[int(grid.selection()[0])][2]
-        for k in IDENTITIES:
-            if k not in meta or k not in src.roles:continue
-            try:idx=link(src,dest,src.roles[k])
-            except ValueError:continue
-            display=evidence_column(dest)
-            if display is None:
-                status.config(text='未找到证据正文、摘要或行号列，请在证据表手选列。');return
-            selector.set('证据');changed();cols.current(fields.index(idx))
-            query.delete(0,'end');query.insert(0,meta[k]);lookup(True,display);return
-        status.config(text='没有同名且明确的编号，已停止关联。不会按姓名猜测。')
+        try:
+            if scope:scope.source.verify()
+            route=association(src,dest,meta)
+        except OSError:
+            clear();status.config(text='源表不可用，请重新打开。');return
+        except ValueError as exc:
+            status.config(text=str(exc));return
+        idx=preferred(dest)
+        if idx is None:
+            status.config(text='目标表没有可识别的展示列，请切换后手动选择。');return
+        history.append((src.name,fields[cols.current()],query.get(),scope))
+        if len(history)>12:history.pop(0)
+        selector.set(target);changed(new_scope=route,restore_col=idx);lookup()
+    def restore():
+        if not history:return
+        name,idx,term,prev=history.pop()
+        selector.set(name);changed(new_scope=prev,restore_col=idx)
+        query.insert(0,term);lookup()
+    def reset():
+        history.clear();changed()
     def shield(*_):
-        clear();query.delete(0,'end');window.iconify()
+        reset();window.iconify()
     ttk.Button(top,text='搜索',command=lookup).pack(side='left',padx=5)
-    more=ttk.Button(tools,text='继续查看');more.pack(side='left')
-    ttk.Button(tools,text='按编号查证据',command=linked).pack(side='left',padx=8)
-    ttk.Button(tools,text='停止并清空',command=clear).pack(side='left')
+    more=ttk.Button(tools,text='继续查看',width=9);more.pack(side='left')
+    back=ttk.Button(tools,text='返回上次查询',width=12,command=restore)
+    back.pack(side='left',padx=5)
+    for target,label in [('证据','查证据'),('人物','查人物'),('群分类','查群分类'),('月度','看同月')]:
+        button=ttk.Button(tools,text=label,width=8,command=lambda name=target:linked(name))
+        if target not in tables:button.configure(state='disabled')
+        button.pack(side='left',padx=2)
+    ttk.Button(tools,text='停止并清空',command=reset).pack(side='left')
     ttk.Button(tools,text='遮屏  Esc',command=shield).pack(side='right')
     selector.bind('<<ComboboxSelected>>',changed);cols.bind('<<ComboboxSelected>>',clear)
     grid.bind('<<TreeviewSelect>>',select);query.bind('<Return>',lambda e:lookup())
@@ -335,6 +500,30 @@ def desktop(folder):
     term_var.trace_add('write',lambda *_:clear() if job else None)
     window.bind('<Escape>',shield);window.protocol('WM_DELETE_WINDOW',lambda:(clear(),window.destroy()))
     selector.set('证据' if '证据' in tables else next(iter(tables)));changed();window.mainloop()
+
+
+def report_routes(tables):
+    """Report known roles only. This is a header check, not a join against actual records."""
+    evidence=tables.get('证据')
+    if not evidence:
+        yield '缺少可读的证据表，无法核对关联。'
+        return
+    roles=[k for k in ('正文','文本','摘要') if k in evidence.roles]
+    yield '可查文字列类型 · '+('、'.join(roles) if roles else '未识别，请在本机手动选列')
+    if '正文' not in roles:
+        yield '未识别明确的正文列，不能确认全文覆盖。'
+    for name in ('人物','群分类','月度'):
+        dest=tables.get(name)
+        if not dest:continue
+        if name=='月度':
+            support='两表有时间列，逐条核实年月' if '时间' in dest.roles and '时间' in evidence.roles else '未识别到两表时间列'
+        else:
+            keys=list(shared_ids(evidence,dest))
+            support='、'.join(keys) if keys else '缺少可确认的同名编号列'
+        if preferred(evidence) is None or preferred(dest) is None:
+            support+='，缺少自动展示列'
+        yield '证据与'+name+' · '+support
+    yield '仅检查表头。批次、编号体系、内容完整性和实际匹配结果待本机核实。'
 
 
 def main():
@@ -351,6 +540,7 @@ def main():
             if k in issues:print(k,issues[k]);continue
             t=tables[k]
             print(k,t.encoding,repr(t.delimiter),'列数',len(t.headers),'可识别',','.join(t.roles))
+        for line in report_routes(tables):print(line)
         return int(bool(issues))
     except Exception:
         print('未打开。请检查 Windows 本机目录、文件可用性及 Python 自带 Tk。')

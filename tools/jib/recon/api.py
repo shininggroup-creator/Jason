@@ -132,7 +132,8 @@ def _freshness(case, **_):
     ages = timeliness.check(case)
     bad = [a for a in ages if a["status"] in ("过期", "无日期", "日期晚于基准日")]
     return [{"code": "时效：" + a["status"], "target": a["evidence"],
-             "detail": f"日期 {a['date'] or '未知'}，距基准日 {a['age_days']} 天" if a["date"] else "没有日期",
+             "detail": f"日期 {a['date'] or '未知'}，距基准日 {a['age_days']} 天" if a["date"]
+             else ("没有日期字段（正文中的年份不作为证据日期）" if a.get("text_dates_ignored") else "没有日期"),
              "fix": "核实最新情况，或注明信息时点"} for a in bad], {"ages": ages}
 
 
@@ -140,7 +141,7 @@ def _gaps(case, domain=None, checklist=None, **_):
     if checklist and not domain:
         raise InputMissing(["domain（使用 checklist 时须指明清单名）"])
     register(case)
-    return _codes(gaps.check(case, domain, checklist)), {}
+    return _codes(gaps.check(case, domain, checklist)), {"indicators": gaps.indicator_status(case)[1]}
 
 
 def _contradictions(case, **_):

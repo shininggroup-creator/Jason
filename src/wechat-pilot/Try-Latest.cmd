@@ -7,7 +7,7 @@ for %%I in (node.exe) do set "NODEEXE=%%~$PATH:I"
 if not defined NODEEXE goto browser
 "%NODEEXE%" "%ROOT%tools\build-trial.cjs"
 if errorlevel 1 goto failed
-start "" "%ROOT%Trial-317\Secretary-v0.317.html"
+start "" "%ROOT%Trial-318\Secretary-v0.318.html"
 exit /b 0
 :browser
 if not exist "%ROOT%Try-Latest.html" goto failed

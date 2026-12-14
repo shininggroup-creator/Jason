@@ -71,7 +71,7 @@ else {
 }
 $pilot=Join-Path $PSScriptRoot '..\Secretary.html'
 if (Test-Path -LiteralPath $pilot -PathType Leaf) {
-    $match=(Get-FileHash -LiteralPath $pilot -Algorithm SHA256).Hash -eq '5cd8b166a6f078d5a572ee9d41302d0dbcb15e1409be5b75ec0ca1b16fc01290'
-    "V0.303 exact file match: $match"
+    $match=(Get-FileHash -LiteralPath $pilot -Algorithm SHA256).Hash -eq '86bcd2a019c69d94c373724ee0427c214f3f7d1e06e0bf62c725751452af7a20'
+    "V0.304 exact file match: $match"
 } else { 'Prototype missing beside tools folder' }
 'Codex warnings: inspect F2 locally. Do not share raw logs.'

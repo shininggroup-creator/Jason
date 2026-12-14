@@ -7,7 +7,7 @@
 |编号|场景|状态|范围与缺口|
 |---|---|---|---|
 |001|重要消息筛选|部分|线索排序，早报先列三条，风险可展开。报价变化按订单汇总，按报告日筛选后直达待核原话，见 test_deal_brief.py。早报与待办可核对未推荐询价，独立风险和承诺仍保留，见 test_lead_brief.py。早报按报告日直达待核回访，见 test_callback_brief.py。批量导入优先核对暂停联系且仍有事项的人，见 test_batch_review.py。简报剩余人数与恢复上次位置见 test_batch_brief.py 按人优先核对及只播报人数见 test_reply_priority.py。|
-|002|未回复消息|部分|待核对优先工作消息加密交接，见 test_reply_transfer.py。按未推荐原因分页核对多单、时间与后续线索，见 test_reply_skip.py。同一订单下区分部分款式、尺码和颜色，见 test_reply_variant.py。按话题保留推迟回答的部分及回复证据，见 test_reply_partial.py。标明前天、昨天和今天的片段可换算具体日期，见 test_wechat_relative.py。只带时间的多行单聊可指定同一天并确认发言方向，见 test_wechat_day.py。按日期筛选表格后提示同代号后续记录，可单独延长到最近日期，见 test_window_replies.py。可按订单整理 2 至 6 条手填答复，见 test_combined_reply.py。可按头像逐人核对并优先定位等待最久的人，见 test_reply_people.py。分订单核对连续提问、部分答复、暂缓和取消，话题规则可能误判，见 test_inbox.py 按人优先核对及只播报人数见 test_reply_priority.py。|
+|002|未回复消息|部分|按发问方向标出待核话题，单列简短回应和未匹配答复。仅覆盖部分证据表短句。见 test_sheet_waiting.py。待核对优先工作消息加密交接，见 test_reply_transfer.py。按未推荐原因分页核对多单、时间与后续线索，见 test_reply_skip.py。同一订单下区分部分款式、尺码和颜色，见 test_reply_variant.py。按话题保留推迟回答的部分及回复证据，见 test_reply_partial.py。标明前天、昨天和今天的片段可换算具体日期，见 test_wechat_relative.py。只带时间的多行单聊可指定同一天并确认发言方向，见 test_wechat_day.py。按日期筛选表格后提示同代号后续记录，可单独延长到最近日期，见 test_window_replies.py。可按订单整理 2 至 6 条手填答复，见 test_combined_reply.py。可按头像逐人核对并优先定位等待最久的人，见 test_reply_people.py。分订单核对连续提问、部分答复、暂缓和取消，话题规则可能误判，见 test_inbox.py 按人优先核对及只播报人数见 test_reply_priority.py。|
 |003|群聊总结|部分|在本机页面由证据对照群分类，须有共同编号。脚本验证见 test_sheet_panel.py，浏览器待验。按同名编号从证据返回群分类表，未推测负责人。见 test_csv_routes.py。可查本机群分类结果，不从分类推断群聊结论。见 test_local_tables.py。单群分类速览与翻页、提及和负责人建议，同单后续对照与核对任务。依赖明确单号和输入顺序，无法判断最终决定和完成状态，见 test_group.py、test_group_order.py|
 |004|语音转写|部分|已接浏览器本机中文单句听写接口，实音识别待验，不读取微信语音文件。本机听写控制见 test_voice.py。需真机核对中文口音、停顿和误听。|
 |005|无效信息过滤|可用|忽略与撤销，早晚报按联系人和通知开头合并相同全文，支持预览、展开、暂停和恢复，不影响微信通知，见 test_fold.py|
@@ -19,7 +19,7 @@
 |011|生日纪念|可用|月日登记、闰日调整、未来 30 天清单及草稿，见 test_care.py|
 |012|重要事件|可用|客户档案可直接建事项，列表与导出按代号精确筛选，见 test_person_work.py。建事项并设置优先级和时间|
 |013|人情往来|可用|wx1 跨批区分双向帮助回顾、意愿与求助见 test_memory_help_batches.py。双向帮助回顾见 test_memory_help.py。记忆库试批结构检查见 test_memory_contract.py。按发言方区分帮助回顾、自述、意愿与求助，核对上下文后手动登记，见 test_memory_help.py。手工双向登记与统计、作废恢复、自选待致谢、草稿、撤销与备份，不自动发送，见 test_exchanges.py|
-|014|维护提醒|部分|展开承诺来源可起草通用提醒。演示模式不提供写入。见 test_sheet_pledges.py。核实证据后可起草独立提醒，需本人补全并确认，未自动关联联系人。脚本验证见 test_sheet_panel.py，浏览器待验。英文退订与拒联暂停主动建议，仅拒接电话单独提示，见 test_holds_english.py。按个人间隔提示，已安排客户不重复建议，手动及来信拒联限制跨入口生效，待核提醒优先于新回访建议，依赖当前样本，见 test_holds.py、test_lead_alert.py、test_callback.py|
+|014|维护提醒|部分|从待核提问点开对应原句，可起草通用提醒，手动确认后保存。见 test_sheet_waiting.py。展开承诺来源可起草通用提醒。演示模式不提供写入。见 test_sheet_pledges.py。核实证据后可起草独立提醒，需本人补全并确认，未自动关联联系人。脚本验证见 test_sheet_panel.py，浏览器待验。英文退订与拒联暂停主动建议，仅拒接电话单独提示，见 test_holds_english.py。按个人间隔提示，已安排客户不重复建议，手动及来信拒联限制跨入口生效，待核提醒优先于新回访建议，依赖当前样本，见 test_holds.py、test_lead_alert.py、test_callback.py|
 |015|拜访问候|部分|支持拜访安排及按称呼生成的中英文问候，未发送。拜访预填见 test_travel.py，称呼语气见 test_style.py。需分别核对两种语言的称呼。|
 |016|潜客识别|部分|部分英文询价和采购意向可识别，见 test_english_leads.py。来信购买意向与询价证据、同单合并及终止后重开，排除拒联与风险，商机列表、汇总及语音计数一致。模糊表述和无编号取消需核对，见 test_leads.py、test_lead_brief.py|
 |017|客户需求|部分|按客户和订单汇总历次需求、定位变更、预填报价和核实事项，单条明确订单可逐行带入 2 至 30 项商品，多条或歧义须复核，见 test_needs.py、test_need_lines.py|
@@ -27,14 +27,14 @@
 |019|流失预警|部分|可筛选上期有记录本期未见的会话，不推断客户流失。见 test_wx_periods.py。按个人来信间隔中位数提示异常，排除已排期、暂停和拒联线索，旧样本仅回看，未验证流失预测，见 test_cadence.py|
 |020|老客激活|部分|可按停顿后双方再次发言回查前后记录，不代发消息。见 test_wx_periods.py。按天数建立回访，手工回访按客户及明确单号对照同单来信并打开原事项。逐批记录已核来信，支持恢复及补录提示。仅限当前样本，未代发消息，见 test_callback.py、test_callback_read.py、test_callback_brief.py|
 |021|商机|部分|询价筛选接入商机金额，按客户与单号取最新保存报价，按币种统计未过期在跟订单。分列尚未核对的变更金额。取消和成交需手动标记，未预测成交率，见 test_deals.py、test_deal_changes.py|
-|022|询价|部分|询价词筛选及同单历史需求核对，可预填明确规格和数量，可带入合规单号，支持多规格逐行计价和改量重算，单价与期限需手填，见 test_needs.py、test_need_lines.py|
+|022|询价|部分|同一提问可分开核对报价和运费的回应，仍需核实实际价格。见 test_sheet_waiting.py。询价词筛选及同单历史需求核对，可预填明确规格和数量，可带入合规单号，支持多规格逐行计价和改量重算，单价与期限需手填，见 test_needs.py、test_need_lines.py|
 |023|报价后追踪|部分|按联系人、订单及报价版本分组，提示取消及跨单风险。在商机金额核对保存后同单变更并登记跟进，支持分批核对、恢复待核及追加提醒。早报有后续变更时先查看最新线索。可按版本手动登记已发、撤销、筛选新版未登记及核价，见 test_quote_sent.py。本轮已登记时保留改稿前同单变化与已核记录，关闭后另存重开，见 test_deal_round.py。未自动验证发送，无编号需人工核实，见 test_deal_changes.py、test_deal_check.py、test_deal_brief.py|
 |024|未成交原因|可用|手选原因、重开及周月汇总，按事项统计，见 test_followup.py|
 |025|资源匹配|部分|按产品区分停供，地区分筛、按相关采购验收及拒收排列、带入比价，未核实供货能力，见 test_match.py、test_supply.py|
 |026|供应商库|部分|手工分类、关键词查找、供货冲突隔离并回查档案与采购及拒收历史，未核资质，见 test_supply.py|
 |027|历史采购|部分|按采购事项、有效批次代号和已结束检索，分单位汇总验收并查看拒收依据，未接采购系统。采购批次回归见 test_delivery.py。再以两个计量单位检索旧单，核对数量未被相加。|
 |028|供应商比较|部分|需求候选带入、同规格含运费比价、最长交期、历史验收及采购预填，未核资质和税费，见 test_suppliers.py|
-|029|交货跟踪|部分|支持分批验收、待补筛选、作废和防提前结单，可按合同讨论稿建立待核实批次，未接实时物流，见 test_delivery.py 和 test_contract_tasks.py|
+|029|交货跟踪|部分|将交期问题与同单发货表述对照，不自动确认发货。见 test_sheet_waiting.py。支持分批验收、待补筛选、作废和防提前结单，可按合同讨论稿建立待核实批次，未接实时物流，见 test_delivery.py 和 test_contract_tasks.py|
 |030|质量问题|部分|记录拒收原因、处理结果，筛选待处理批次并可重新核实，未接外部售后系统。拒收流程见 test_delivery.py。|
 |031|应收|可用|本机证据表把应收候选与实际收款分开，不生成已到账状态。见 test_sheet_cash.py。手工单据、分笔核对、余额和逾期，见 test_ledger.py|
 |032|应付|可用|按币种独立统计手工应付和待核余额，无付款操作，见 test_ledger.py|
@@ -53,9 +53,9 @@
 |045|延期风险|部分|按原约日期筛选改期、取消及已做表述，暂不判定逾期或完成。见 test_sheet_pledges.py。按联系人和订单比对交期、核对更正、预览流程改期，批次需人工核实，见 test_delay.py|
 |046|我的承诺|部分|本机证据表识别部分本人承诺短句，能回看来源和明确同单后续。见 test_sheet_pledges.py。按明确单号回顾本人发言，未标号的改口需另查。见 test_sheet_identity.py。可从本人承诺回查改期或取消，不自动勾选履约。见 test_sheet_track.py、test_csv_routes.py。月度回顾给出本人承诺候选的源文件位置，不推断已完成。见 test_life_review.py。翻页保留待办草稿并可定位，见 test_memory_task_drafts.py。可在本次查询内调整已建待办的标题与核对时间，见 test_memory_followup.py。手动确认后另建独立个人待办，见 test_memory_followup.py。未核实保存的标记防误清空，见 test_memory_guard.py。承诺标记本机加密保存与恢复，见 test_memory_progress.py。承诺人工标记与撤销，见 test_memory_manual.py。按多种后续表述筛选承诺，见 test_memory_trail_filter.py。跨批查同一发言方同单后续，见 test_memory_trail.py。跨批按主题核对本人行动句，见 test_memory_promises.py。支持常见英文承诺和同单完成线索，见 test_english_promises.py。第一人称行动句，按订单和主题核实改期、兑现与取消，支持撤销，见 test_promises.py。批量新增承诺按方向核对，见 test_batch_review.py|
 |047|对方承诺|部分|按方向复核其他人的承诺。已标群聊不参与，私聊标记不明的候选仅供手动回查。见 test_sheet_pledges.py。按明确单号核对对方说法，群内无人物编号时仍需核实发言人。见 test_sheet_identity.py。可从对方陈述回查前后有记录的日期，群聊会话不等于个人。见 test_sheet_track.py、test_csv_routes.py。翻页保留待办草稿并可定位，见 test_memory_task_drafts.py。可在本次查询内调整已建待办的标题与核对时间，见 test_memory_followup.py。手动确认后另建独立个人待办，见 test_memory_followup.py。未核实保存的标记防误清空，见 test_memory_guard.py。承诺标记本机加密保存与恢复，见 test_memory_progress.py。承诺人工标记与撤销，见 test_memory_manual.py。按多种后续表述筛选承诺，见 test_memory_trail_filter.py。跨批查同一发言方同单后续，见 test_memory_trail.py。跨批按主题核对对方行动句，见 test_memory_promises.py。英文第一人称承诺按发言方向归类，见 test_english_promises.py。对方行动句，同发言方后续核对，缺编号与多主题需人工确认，见 test_promises.py。按对方承诺筛选本批联系人并逐人核对，见 test_batch_progress.py|
-|048|等待回复|部分|按人和明确订单核对我方提问、部分回话、取消及手工等对方事项，报价另查，无编号及语义需人工确认，见 test_waiting.py|
+|048|等待回复|部分|本人和对方的提问分开核对，支持多话题、取消、追问、跨月回话和回读原句。见 test_sheet_waiting.py。按人和明确订单核对我方提问、部分回话、取消及手工等对方事项，报价另查，无编号及语义需人工确认，见 test_waiting.py|
 |049|截止日期|部分|部分明确日期和今天、今晚、明天、后天按发言日期推算，原约与改期分开显示。见 test_sheet_pledges.py。英文承诺支持常见相对日及明确日期，见 test_english_promises.py。相对日、星期及日期推算，交期歧义与日期合法性检查，需确认，见 test_delay.py|
-|050|长期遗漏|部分|按本机到期和资料间隔分级，支持手动登记电话或面谈日期，无实时同步，见 test_revisit.py|
+|050|长期遗漏|部分|快捷筛选把较早的候选排在前面，可限定最晚提问日期。缺少可靠编号时需手动核对。见 test_sheet_waiting.py。按本机到期和资料间隔分级，支持手动登记电话或面谈日期，无实时同步，见 test_revisit.py|
 |051|模仿语气|部分|可参考重复草稿开头设置称呼语气，仅模板正文，见 test_style.py|
 |052|区分对象|部分|证据卡区分关联档案和实际发言方向，头像不代表发言人。见 test_sheet_identity.py。分类预选熟悉或简洁。回复语气回归见 test_style.py。对同一问题切换对象后需重新核对称呼。|
 |053|多语言|部分|英文报价请求与延迟答复分话题核对，见 test_english_leads.py。中英场景模板，无通用翻译|
@@ -95,7 +95,7 @@
 |087|称呼习惯|部分|从手改开头或最近两份同人归档草稿建议称呼、语言和语气，手动确认后保存，同名需区分，见 test_style.py|
 |088|办事流程|部分|工作流程模板可编辑、检查冲突、批量建事项并防重，同批步骤可整体改期，无自动条件分支，见 test_flows.py、test_shift.py|
 |089|纠错记忆|部分|按样本保存与复用愿望组合，支持加密恢复，见 test_memory_saved.py。手动合看不同愿望表达并保留原话，见 test_memory_combine.py。大表无需关键词即可回顾跨年愿望和原话，见 test_memory_discovery.py。按不同日期汇总本人愿望与后续改口线索，见 test_memory_wishes.py。同一表格跨年保留待确认选择并支持逐条取消，见 test_memory_pending.py。按人复核大表原话并记入本页标记，见 test_memory_marks.py。按人按年核对本人原话并标记认可、过往或误判，见 test_memory.py。可单独解除和恢复付款关联，不暂停原提醒，支持存档与加密恢复，未跨样本学习，见 test_corrections.py|
-|090|快捷口令|可用|内置操作和自定义别名即时提示，保留原文搜索，连续查询可用受限只读别名，见 test_search.py 和 test_voice_alias.py|
+|090|快捷口令|可用|新增本机等谁回复、本机承诺复查与等谁回复示例三个固定口令。见 test_sheet_waiting.py。内置操作和自定义别名即时提示，保留原文搜索，连续查询可用受限只读别名，见 test_search.py 和 test_voice_alias.py|
 |091|Siri|部分|网页列出 14 个固定入口，可供快捷指令打开。仅 Chromium 验证，未安装快捷指令，支持手动登记，Siri 唤起待真机测试，见 test_iphone.py|
 |092|语音指令|部分|支持固定短句试播及限时试说，模拟检查见 test_readback.py。听写和朗读分开自检，超时后可重试。单次校对、连续只读查询与本机别名、中文时间转提醒草稿。test_voice.py 验证文字与模拟接口，未验真机麦克风 按人优先核对及只播报人数见 test_reply_priority.py。|
 |093|手机简报|部分|加入两条虚构安排的随身简报测试，支持从电脑本轮入口直接核对回执，保留原件可重开。见 test_pocket_trial.py。可只为当前已选工作批量附照片和代号，导出前可撤回，见 test_pocket_group_faces.py。首页消息卡片按屏幕宽度排列头像和时间，见 test_brief_layout.py。简报和回执可就地放大附带头像，见 test_pocket_faces.py。误勾可逐次撤销并恢复原联系人及焦点，见 test_pocket_undo.py。逐人核对可跳过已核对分组，合并回执后保留联系人，见 test_pocket_next.py。可单独附代号、显示文字头像并按客户核对待办，见 test_pocket_alias.py。可按联系人或项目当前筛选生成当日加密安排，见 test_pocket_scope.py。支持断网重开后合并回执、筛选未核对项和撤销，见 test_pocket_merge.py、test_reader.py。可手动缓存独立阅读页，断网重开、解密和损坏检查见 test_reader.py，Safari 待验。按事项选择附带头像与代号，回执不含照片，见 test_pocket_faces.py。简报和回执系统分享模拟及原件一致性见 test_pocket_share.py。加密核对回执与原文件匹配见 test_pocket_reply.py。加密只读随身简报、跨日换算和临时核对见 test_pocket.py。今天与明天安排、提醒和线索可从固定入口打开，窄屏测试通过，可单独记录 Safari 操作，待真机|

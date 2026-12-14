@@ -3,6 +3,14 @@
 function check(ok, message) {
   if (!ok) throw new Error(message);
 }
+async function testStandalone(page, hashScript, run) {
+  const js = page.split('<script>')[1].split('</script>')[0];
+  check(page.includes("script-src 'sha256-" + hashScript(js) + "'"), 'standalone CSP');
+  check(page.includes("connect-src 'none'") && !/fetch\(|XMLHttpRequest|innerHTML|document\.write|sendBeacon|localStorage|indexedDB/.test(js), 'standalone isolation');
+  const mock = "class Field{\n constructor(){this.textContent='';this.children=[];this.listeners={}}\n addEventListener(k,f){this.listeners[k]=f}\n setAttribute(k,v){this[k]=v}\n append(c){this.children.push(c)}\n replaceChildren(){this.children=[]}\n read(){return [this.textContent,...this.children.map(e=>e.read())].join(' ')}\n}\nconst fields={},document=new Field(),window=new Field(),location={protocol:'file:',host:''};\ndocument.getElementById=id=>fields[id]??=new Field();\ndocument.createElement=()=>new Field();";
+  const cases = "\nconst a=trialAssert;\nawait fields.sample.listeners.click();a(result.read().includes('表头支持 5 项')&&result.read().includes('会话编号列名不同'));\na(statusLine.textContent.includes('虚构示例'));\nconst button=(field,label)=>field.children.find(el=>el.textContent===label);\na(!fields.counts.read());\nawait button(fields.actions,'只查证据表数量').listeners.click();\na(fields.counts.read().includes('仅统计证据表')&&!fields.counts.read().includes('行数不同'));\nconst compare=button(fields.actions,'核对证据表与月度表');\nawait compare.listeners.click();\nconst msg=fields.counts.read();\na(msg.includes('虚构示例')&&msg.includes('可核私聊 2 行')&&msg.includes('示例起始行 5')&&msg.includes('证据少 1 行')&&!/示例丁|X1/.test(msg));\nconst late=compare.listeners.click();\nbutton(fields.actions,'停止并清空').listeners.click();\nawait late;await compare.listeners.click();\na(!fields.counts.read()&&!result.read()&&!fields.actions.read());\nconst txt=s=>Object.assign(new Blob([s]),{name:localSheetNames['证据']});\npicker.files=[txt('日期,方向,原文,未知字段,密码\\n保密内容')];await picker.listeners.change();\na(result.read().includes('日期')||result.read().includes('时间 第 1 列'));\na(!/未知字段|保密内容|密码/.test(result.read()));const seen=result.read();\ndocument.hidden=true;document.listeners.visibilitychange();a(result.read()==='');\ndocument.hidden=false;\nlet read=0;const wrong={name:'private.txt',size:100,slice(){read++;throw Error('bad name')}};\nawait inspect([wrong]);a(read===0&&!result.read());\nconst t=txt('time,direction,content'),long={name:t.name,size:90000000,slice(b,e){a(b===0&&e===65536);read++;return txt('time,direction,content\\nsome text')}};\nawait inspect([long]);a(read===1&&result.read().includes('表头支持 1 项'));\na(!button(fields.actions,'核对证据表与月度表'));\nawait inspect([txt('日期,原文\\nshort')]);await button(fields.actions,'只查证据表数量').listeners.click();\na(fields.counts.read().includes('第 2 行列数不符'));\nconst pending=inspect([t]);fields.clear.listeners.click();await pending;a(result.read()==='');\nconst pending2=inspect([t]);window.listeners.pagehide();await pending2;a(!result.read());\nlocation.protocol='https:';await inspect([long]);a(picker.disabled&&read===1&&!result.read());\nlocation.protocol='file:';location.host='example.invalid';await inspect([long]);a(picker.disabled&&read===1&&!result.read());\nconsole.log('PASS standalone, mismatch and row demo, timeout isolation, 64 KiB, privacy and local-only');\n";
+  await run('(async()=>{\n' + mock + '\n' + js + '\n' + cases + '\n})()');
+}
 async function testWeb(html, source, api) {
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   check(html.includes("script-src 'sha256-" + api.csp(script) + "'"), 'CSP');
@@ -62,7 +70,7 @@ async function testWeb(html, source, api) {
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 324 && base.zip === 'fadb1739cb6ca02597e03ed50b84d56f09e866bae9f108efbae0f4c94949542e', 'archive');
+  check(base.count === 324 && base.zip === 'f8f460e1b9e58840c5939dfb087a73cbf4821a8493259f98d2c9c0656e153812', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -83,7 +91,7 @@ function testArchive(builder, fs, path, root, digest, encode) {
 // Execute the same decoded-receipt cases as the Python runner, then vary
 // the contact filter and all nonempty three-item receipt combinations.
 async function testReceipts(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.319.patch'), read, digest);
+  const changed = builder.applyUpdates(read('updates/V0.320.patch'), read, digest);
   const page = changed.get('Secretary.html'), tests = changed.get('test_pocket_trial.py');
   function between(source, a, b, keep = false) {
     const start = source.indexOf(a), end = source.indexOf(b, start + a.length);
@@ -128,10 +136,10 @@ async function testReceipts(builder, read, digest, run) {
 
 // Reuse the decoded monthly test in the deterministic trial package.
 async function testMonthly(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.319.patch'), read, digest);
+  const changed = builder.applyUpdates(read('updates/V0.320.patch'), read, digest);
   const page = changed.get('Secretary.html');
   const panel = changed.get('test_sheet_panel.py');
-  check(digest(panel) === 'dc6801b11beebb9f1b9485bdfbef033001e15b7cc2e8221731837c0289a8d02d', 'adapter source');
+  check(digest(panel) === '20e2a47fef2d469da8414fd83cbe4311b025e9ea7177aa99b2aff8d8177344b1', 'adapter source');
   function extract(text, before, after) {
     const i = text.indexOf(before), j = text.indexOf(after, i + before.length);
     check(i !== -1 && j !== -1, 'monthly test boundaries');
@@ -178,16 +186,21 @@ async function main() {
       TextEncoder, TextDecoder, crypto: crypto.webcrypto, setTimeout, clearTimeout
     }));
   console.log('PASS schema compatibility, contact years, gaps, dated reports and monthly calendar, source isolation, cross-month cash review and undo');
+  await testStandalone(read('Check-Tables.html'),
+    s => crypto.createHash('sha256').update(s).digest('base64'),
+    script => vm.runInNewContext(script, {
+      trialAssert: require('node:assert/strict'), Blob, TextEncoder, TextDecoder, console
+    }));
   await testWeb(read('Try-Latest.html'), read('Secretary.html'), {
     csp: s => crypto.createHash('sha256').update(s).digest('base64'),
     crypto: crypto.webcrypto, Blob, Encoder: TextEncoder, Decoder: TextDecoder,
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.319 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.320 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.319 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.320 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

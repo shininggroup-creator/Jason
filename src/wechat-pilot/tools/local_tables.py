@@ -229,10 +229,13 @@ def identity_count(table,role):
 
 
 def shared_ids(src,dest):
+    profiles = {src.name,dest.name} == {'人物','证据'}
     keys=[]
     for role in IDENTITIES:
         left=identity_count(src,role)
         right=identity_count(dest,role)
+        if profiles and role=='会话编号' and (not left or not right):return ()
+        if profiles and role=='人物编号' and bool(left)!=bool(right):return ()
         if not left or not right:continue
         if left!=1 or right!=1 or role not in src.roles or role not in dest.roles:return ()
         try:link(src,dest,src.roles[role])

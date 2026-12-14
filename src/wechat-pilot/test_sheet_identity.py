@@ -43,7 +43,7 @@ evidence=raw([
     ['C1','P1','2024-02-03','订单 AB-17 验证码',''],
 ])
 people=raw([['conv_id','person_id','姓名'],['C1','P1','同名'],['C1','P2','同名']])
-conflicts=['conv_id,peer_id,姓名','conv_id,peer_id,person_id,姓名','chat_id,person_id,姓名']
+conflicts=['conv_id,姓名','person_id,姓名','conv_id,peer_id,姓名','conv_id,peer_id,person_id,姓名','chat_id,person_id,姓名']
 with tempfile.TemporaryDirectory() as tmp:
     folder=Path(tmp)
     def table(name,text):

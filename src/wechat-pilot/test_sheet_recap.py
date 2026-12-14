@@ -51,6 +51,53 @@ async function run(){
  assert.deepEqual(data.months.at(-1),{month:'2024-02',days:1,count:2,本人:1,其他:1,未知:0});
  assert.deepEqual(data.focus,{mine:1,theirs:1,minePromised:1,theyPromised:1,changed:1});
  assert(!/合成甲|C1|P1|T1|M1|验证码|原文|AUD|跨行/.test(JSON.stringify(data)));
+ const {history}=data;
+ assert.deepEqual(history.years,[
+  {year:'2025',days:4,months:2,mine:3,theirs:1,both:0,first:'2025-01-02',last:'2025-02-03'},
+  {year:'2024',days:3,months:2,mine:1,theirs:3,both:1,first:'2024-02-29',last:'2024-03-02'}
+ ]);
+ assert.equal(history.gaps.length,1);
+ const gap=history.gaps[0];
+ assert.equal(gap.empty,305);assert.equal(gap.waiting,1);assert.equal(gap.promises,0);
+ const pair=await csvGapSources(t,bound,history,gap,yes,nop);
+ assert.deepEqual(pair.map(x=>x.line),[4,6]);
+ assert.equal(await csvGapSources(t,bound,history,gap,()=>false,nop),null);
+ await assert.rejects(csvGapSources(t,[[0,'C1']],history,gap,yes,nop),SheetFault);
+ await assert.rejects(csvGapSources(t,[[0,'C1'],[1,'P10']],history,gap,yes,nop),SheetFault);
+ await assert.rejects(csvGapSources(t,bound,history,{...gap},yes,nop),SheetFault);
+ const raw=await source.text();
+ for(const changed of [raw.replace('我改到明天发货','我改到下周发货'),
+   raw.replace('有现货吗','有发票吗'),raw.replace(',M4',',M4x'),
+   raw.replace('03-02,0,private','03-02,0,group'),
+   raw+'\r\nC1,P1,2024-05-14,0,private,追加记录,MM']){
+  const swapped=await csvInspect(file(changed));
+  await assert.rejects(csvGapSources(swapped,bound,history,gap,yes,nop),SheetFault);
+ }
+ const boundary=await csvInspect(file([header,
+  'C1,P1,2024-03-02,0,private,后一次,ZZ',
+  'C1,P1,2024-01-31,1,private,单号 A3 我会发图纸,AB1',
+  'C1,P1,2024-01-31,1,private,同日第二行,AB2',
+  'C1,P1,2024-01-31,0,private,单号 F2 报价多少？,BA1',
+  'C1,P1,2024-03-02,1,private,单号 F2 报价 AUD 32,BA2',
+  'C1,P1,2024-04-01,0,private,只隔二十九天,CA',
+  'C1,P1,2024-02-10,?,private,不明发言方,CB',
+  'C1,P1,2024-02-22,0,,未确认类型,CD',
+  'C1,P1,2024-02-23,0,group,非私聊,CE',
+  'C1,P1,2024-02-24,1,private,验证码,CF',
+  'C1,P1,2024-02-30,1,private,无效日期,CG',
+  'C1,P10,2024-02-28,0,private,同名人物,CH'].join('\n')));
+ const span=(await csvContactScan(boundary,bound,yes,nop)).history;
+ assert.equal(span.years[0].days,3);assert.equal(span.years[0].both,2);
+ assert.equal(span.gaps.length,1);assert.equal(span.gaps[0].empty,30);
+ assert.equal(span.gaps[0].waiting,0);assert.equal(span.gaps[0].promises,1);
+ const samples=await csvGapSources(boundary,bound,span,span.gaps[0],yes,nop);
+ assert.deepEqual(samples.map(p=>p.line),[3,5,2,6]);
+ assert(!JSON.stringify(span).includes('同日'));
+ assert(!csvQuietPledge({reason:'重复编号'})&&!csvQuietPledge({newer:true})&&!csvQuietPledge({later:[{}]}));
+ assert(csvQuietPledge({later:[]}));
+ const few=await csvInspect(file(header+'\nC1,P1,2024-02-24,1,,未确认类型,CF'));
+ const scant=(await csvContactScan(few,bound,yes,nop)).history;
+ assert.equal(scant.years.length,0);assert.equal(scant.gaps.length,0);
  const q=data.asks.rows.find(r=>r.line===2);
  assert.deepEqual(q.later.map(r=>r.line),[3,5,4]);
  assert.equal(q.later[2].due,'2024-03-03');
@@ -84,7 +131,22 @@ async function ui(){
  assert(has('联系前回顾 · 可查 10 行')&&findEl('canvas').photo==='synthetic-photo');
  assert(!has('合成甲')&&!has('我改到明天发货'));
  assert(has('有记录 8 天')&&has('改期或取消 · 1'));
- const year=all(content).filter(e=>e.tag==='select').at(-1);year.value='2024';year.onchange();
+ await click('看历年变化');
+ assert(has('2024 年 · 3 天')&&has('同日双方 1 天')&&has('比上年可查日期多 1 天'));
+ assert(has('中间有 305 天')&&!has('单号 T1 我改到明天发货'));
+ await click('回看 2025-01-02 前后原句');
+ assert(has('单号 T1 我改到明天发货')&&has('单号 T2 有现货吗？')&&!has('跨行'));
+ await click('至少 180 天');assert(!has('单号 T2 有现货吗？'));
+ await click('查看 2024-03-02 及之前的待核提问 · 1');
+ assert(has('当前 1 条')&&has('还需核实 · 交期')&&!has('还需核实 · 库存'));
+ await click('返回上次查询');
+ assert.equal(findEl('button','至少 180 天')['aria-pressed'],'true');
+ assert(!has('我改到明天发货'));
+ const late=click('回看 2025-01-02 前后原句');
+ await click('收起历年变化');await late;
+ assert(!has('我改到明天发货')&&!has('中间有 305 天'));
+ await click('看历年变化');await click('回看 2025-01-02 前后原句');
+ const year=all(content).filter(e=>e.tag==='select').at(-1);year.value='2024';year.onchange();assert(!has('我改到明天发货'));
  assert(has('2024 年 · 有记录 2 个月 · 3 天'));
  await tagged('等对方确认的 · 1').onclick();
  assert(has('还需核实 · 交期'));await click('查看第 2 行及后续');
@@ -98,11 +160,53 @@ async function ui(){
  show();const pending=click('联系前回顾');await click('停止并清空');await pending;
  assert(!has('有记录 8 天')&&!findEl('canvas'));
  window.dispatchEvent(new Event('secretarypause'));
+ const series=file([header,
+  'C1,P1,2016-01-01,1,private,单号 A3 我会发图纸,Z1',
+  'C1,P1,2018-02-02,0,private,收到,Z2',
+  'C1,P1,2019-02-02,0,private,去年未提,Z3',
+  'C1,P1,2020-03-02,0,private,有现货,Z4',
+  'C1,P1,2021-04-02,0,private,可以,Z5',
+  'C1,P1,2022-05-02,0,private,今年,Z6',
+  'C1,P1,2023-05-02,0,private,最近,Z7'
+ ].join('\n'));
+ localTablesGuide('recap');
+ const next=findEl('input');next.files=[people,series];await next.onchange();
+ const search=all(content).find(e=>e.type==='search');search.value='合成甲';await click('搜索');
+ show();await click('联系前回顾');await click('看历年变化');
+ assert(has('共 6 段')&&!has('2016 年 · 1 天'));
+ await click('更早年份');
+ assert(has('上年缺可查日期')&&has('2016 年 · 1 天'));
+ await click('更早间隔');
+ await click('回看 2018-02-02 前后原句');assert(has('单号 A3 我会发图纸'));
+ await click('核对 2016-01-01 及之前没有匹配后续的承诺 · 1');
+ assert(has('限 2016-01-01')&&has('当前 1 条')&&!has('单号 A3 我会发图纸'));
+ await click('查看第 2 行及后续');assert(has('单号 A3 我会发图纸'));
+ await click('返回上次查询');
+ assert(has('2016 年 · 1 天')&&findEl('button','较近间隔')&&!has('单号 A3 我会发图纸'));
+ await click('较近年份');await click('较近间隔');
+ assert(!has('2016 年 · 1 天')&&!findEl('button','回看 2018-02-02 前后原句'));
+ const pendingRead=click('回看 2023-05-02 前后原句');
+ window.dispatchEvent(new Event('secretarypause'));await pendingRead;
+ assert(!has('今年')&&!findEl('button','收起前后原句')&&!tool.open);
  location.protocol='https:';location.host='example.invalid';
  localTablesGuide('recap');assert(!findEl('input'));
  await click('试用人物回顾');
  assert(has('虚构示例')&&has('联系前回顾 · 可查 8 行')&&!findEl('input'));
  assert(tagged('我可能要回的 · 1')&&tagged('等对方确认的 · 1'));
+ await click('看历年变化');
+ assert(has('中间有 397 天')&&has('中间有 37 天')&&!has('S8 我已发图纸'));
+ await click('回看 2025-12-30 前后原句');
+ assert(has('单号 S8 我已发图纸')&&has('单号 X1 报价多少？'));
+ await click('回看 2026-02-10 前后原句');
+ assert(!has('S8 我已发图纸')&&has('单号 X1 我改到后天发货')&&has('单号 X2 我查一下'));
+ await click('收起前后原句');assert(!has('X2 我查一下'));
+ await click('至少 90 天');
+ assert(has('中间有 397 天')&&!has('中间有 37 天'));
+ await click('至少 30 天');await click('查看 2026-01-03 及之前的待核提问 · 2');
+ assert(has('当前 2 条')&&has('还需核实 · 交期')&&has('还需核实 · 库存'));
+ await click('返回联系前回顾');
+ assert(has('中间有 397 天')&&!has('X2 我查一下'));
+ await click('收起历年变化');
  await tagged('我答应过的 · 1').onclick();await click('查看第 2 行及后续');
  assert(has('单号 S8 我已发图纸'));show();
  assert(!findEl('button','起草跟进提醒')&&!all(content).some(e=>e.type==='file'));
@@ -111,7 +215,7 @@ async function ui(){
  assert(has('还需核实 · 库存'));await click('返回联系前回顾');
  window.dispatchEvent(new Event('secretarypause'));assert(!tool.open&&!has('可查 8 行'));
 }
-run().then(()=>console.log('PASS single-scan contact recap, attribution, timeline, scope, avatar, privacy and return navigation')).catch(e=>{console.error(e);process.exitCode=1});
+run().then(()=>console.log('PASS single-scan contact recap, years, gap provenance, cutoffs, attribution, timeline, scope, avatar, privacy and return navigation')).catch(e=>{console.error(e);process.exitCode=1});
 """
 env['run_checks'](checks,adapter)
 
@@ -129,7 +233,7 @@ const assert=require('node:assert/strict');
  const blocks=['conv_id,person_id,时间,is_me,chat_type,原文\n'];
  for(let n=0;n<2000;n++){
   const line=(day,side,text)=>'C1,P1,'+day+','+side+',private,单号 T'+n+' '+text+'\n';
-  blocks.push(other,line('2025-12-31',1,'报价多少？什么时候发货？'),line('2026-01-02',0,'报价 AUD 30'),
+  blocks.push(other,line(n===1999?'2025-10-01':'2025-12-31',1,'报价多少？什么时候发货？'),line('2026-01-02',0,'报价 AUD 30'),
    line('2026-01-03',0,'我明天发货'),line('2026-01-04',0,'我改到明天发货'),line('2026-01-04',1,'我今晚发图纸'));
  }
  const blob=new Blob(blocks);
@@ -139,12 +243,21 @@ const assert=require('node:assert/strict');
  read=0;
  const recap=await csvContactScan(t,scope,()=>true,()=>{});
  assert.equal(read,blob.size);
- assert.equal(recap.stats.total,10000);assert.equal(recap.days,4);assert.equal(recap.months.length,2);
+ assert.equal(recap.stats.total,10000);assert.equal(recap.days,5);assert.equal(recap.months.length,3);
  assert.deepEqual(recap.focus,{mine:0,theirs:2000,minePromised:2000,theyPromised:2000,changed:2000});
  const last=recap.asks.rows.at(-1);
  assert.equal(last.line,1999997);assert.equal(last.later.at(-1).line,2000000);
  assert(recap.asks.rows.every(r=>r.later.length===3&&csvReplyState(r)==='部分有同题表述'&&csvUnmatched(r)[0]==='交期'));
  console.log('PASS recap',read,'bytes in one pass',Math.round(performance.now()-t0),'ms');
+ assert.equal(recap.history.years.length,2);
+ assert.deepEqual(recap.history.years.map(y=>[y.days,y.both]),[[3,1],[2,0]]);
+ const gap=recap.history.gaps[0];assert.equal(gap.empty,90);
+ assert.equal(gap.waiting,1);assert.equal(gap.promises,0);
+ read=0;
+ const ends=await csvGapSources(t,scope,recap.history,gap,()=>true,()=>{});
+ assert.equal(read,blob.size);
+ assert.deepEqual(ends.map(e=>e.line),[1999997,997]);
+ console.log('PASS yearly view and two endpoints',read,'bytes in one recheck');
  const hits=await csvReviewSources(t,scope,[last,...last.later],()=>true,()=>{},true);
  assert.equal(hits[3].value,'单号 T1999 我改到明天发货');
  console.log('PASS last group',hits.map(x=>x.line),'total',Math.round(performance.now()-t0),'ms');

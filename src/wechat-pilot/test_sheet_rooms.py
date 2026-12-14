@@ -47,7 +47,7 @@ async function run(){
  const find=(r,line)=>r.items.find(e=>e.line===line);
  const order=threads.get(find(a,2)).list;
  assert.deepEqual(order.map(i=>i.line),[2,6,5,4]);
- assert(find(a,2).answer);assert.equal(find(a,4).due,'2025-02-06');
+ assert(find(a,2).answer);assert.deepEqual(find(a,2).pending,['运费']);assert.equal(find(a,4).due,'2025-02-06');
  assert(!threads.has(find(c,8))&&find(c,8).unclear&&find(c,9).unclear);
  assert(!threads.has(find(a,20))&&find(a,21).unclear);
  assert.equal(threads.get(find(b,3)).list.length,2);
@@ -79,7 +79,58 @@ async function run(){
  assert((await seq([['2025-01-01 08:00','运费多少？'],['2025-01-01 08:01','运费 AUD 7']]))[1].answer);
  assert(!(await seq([['2025-01-01','运费多少？'],['2025-01-02','订单取消了'],['2025-01-03','运费 AUD 7']]))[2].answer);
  assert((await seq([['2025-01-01 08:00Z','运费多少？'],['2025-01-01 09:00+08:00','运费 AUD 7']])).every(e=>e.unclear));
+ await topics();
  await ui();
+}
+async function topics(){
+ const inspect=async lines=>{
+  const data=await scan([list[0],...lines.map(([who,what],i)=>'G,2025-01-'+String(i+1).padStart(2,'0')+','+who+',group,单号 K1 '+what+',p'+i)]);
+  const room=data.rooms[0],question=room.items.find(e=>e.line===2);
+  return {data,room,question};
+ };
+ const ask=['0','价格多少？运费多少？有库存吗？'];
+ const partial=await inspect([ask,['1','报价 AUD 50'],['1','收到'],['1','有库存']]);
+ assert.deepEqual(partial.question.pending,['运费']);
+ assert.deepEqual(partial.question.parts.map(p=>p.at),[1,undefined,3]);
+ assert.equal(csvRoomList(partial.data,'','有话题待核').counts.get('有话题待核'),1);
+ assert.equal(csvRoomList(partial.data,'','同单同题').visible.length,1);
+ const full=await inspect([ask,['1','报价 AUD 50；运费 AUD 6；没有库存']]);
+ assert.deepEqual(full.question.pending,[]);
+ assert.deepEqual(full.question.parts.map(p=>p.at),[1,1,1]);
+ assert.equal(csvRoomList(full.data,'','有话题待核').visible.length,0);
+ const again=await inspect([ask,['0','价格多少？'],['1','报价 AUD 50']]);
+ assert.deepEqual(again.question.pending,['运费','库存']);
+ assert.equal(again.question.parts[0].state,'后来又问');
+ assert.equal(again.room.items.find(e=>e.line===3).parts[0].at,2);
+ const cancel=await inspect([ask,['1','报价 AUD 50'],['1','订单取消了'],['1','运费 AUD 6'],['0','运费多少？']]);
+ assert.equal(cancel.question.parts[1].state,'后有整单取消表述');
+ assert.deepEqual(cancel.question.pending,[]);
+ assert.deepEqual(cancel.room.items[0].pending,['运费']);
+ const action=await inspect([['0','什么时候发货？运费多少？'],['1','我已取消发货'],['1','运费 AUD 6'],['1','明天发货']]);
+ assert.deepEqual(action.question.parts.map(p=>p.state),['后有该事项取消表述','后有同题说法']);
+ assert.equal(action.question.parts[1].at,2);
+ const promise=await inspect([['0','什么时候发货？'],['1','我明天发货'],['1','我改到后天发货']]);
+ assert.deepEqual(promise.question.pending,['交期']);
+ assert.equal(promise.question.parts[0].note,2);
+ const noCode=await scan([list[0],'R,2025-01-01,1,group,价格多少？,a1']);
+ assert.equal(csvRoomList(noCode,'','有话题待核').visible.length,0);
+ const self=await inspect([['1','价格多少？'],['1','价格 13']]);
+ assert.equal(self.room.items[0].side,'本人');
+ const unlinked=await scan([list[0],'R,2025-01-01,1,group,单号 A7 价格多少？,p1','R,2025-01-01,0,group,单号 A7 价格 45,p2']);
+ assert.equal(csvRoomList(unlinked,'','有话题待核').visible.length,0);
+ const rows=[list[0],'G,2025-01-01,0,group,单号 K2 价格多少？运费多少？,b1',
+   ...Array.from({length:6},(_,i)=>'G,2025-01-0'+(i+2)+',1,group,单号 K2 收到,b'+(i+2)),
+   'G,2025-01-08,1,group,单号 K2 价格 AUD 17,b8'];
+ localTablesGuide('rooms');const input=findEl('input');input.files=[file(rows)];await input.onchange();
+ await click('有话题待核');assert(has('待核话题 · 运费')&&!has('AUD 17'));
+ await click('回看群 1');assert(has('还需核对 · 运费'));
+ await click('定位报价后续 · 第 9 行');
+ assert(has('同单记录 2 / 2')&&has('定位到 · 同题表述')&&!has('AUD 17'));
+ await click('显示这组原句');assert(has('AUD 17'));
+ await click('隐藏这组原句');assert(!has('AUD 17')&&has('定位到 · 同题表述'));
+ await click('更早的同单记录');assert(has('所选 · 提问'));
+ await click('返回群聊线索');assert(has('待核话题 · 运费')&&!has('AUD 17'));
+ window.dispatchEvent(new Event('secretarypause'));assert(!tool.open);
 }
 async function ui(){
  localTablesGuide('rooms');const input=findEl('input');input.files=[file(list),file(people,'群分类')];await input.onchange();
@@ -108,7 +159,8 @@ async function ui(){
  location.protocol='https:';location.host='example.invalid';localTablesGuide('rooms');
  assert(!findEl('input'));await click('试用群聊线索');
  assert(has('虚构示例')&&has('3 个群')&&!findEl('input'));
- await click('同单同题');await click('回看群 1');await click('核对第 2 行及同单记录');
+ await click('有话题待核');assert(has('1 个群')&&has('待核话题 · 运费'));
+ await click('同单同题');await click('回看群 1');assert(has('还需核对 · 运费'));await click('核对第 2 行及同单记录');
  await click('显示这组原句');
  assert(has('报价 AUD 80')&&!has('运费 AUD 15')&&!has('运费 AUD 9'));
  assert(!findEl('button','起草跟进提醒')&&!findEl('input'));
@@ -139,6 +191,7 @@ const assert=require('node:assert/strict');
  assert.equal(scanned,bytes.size);assert.equal(data.stats.read,2000000);
  assert.equal(data.stats.cues,10000);assert.equal(data.stats.direct,400000);
  assert.equal(data.rooms.length,5000);
+ assert.equal(csvRoomList(data,'','有话题待核').visible.length,0);
  assert.equal(csvRoomList(data,'','同单同题').counts.get('同单同题'),5000);
  console.log('PASS 2M rows in one scan, 1.6M group rows, 5000 same-order rooms in',Math.round(performance.now()-start),'ms');
  const room=data.rooms.at(-1),events=data.threads.get(room.items[0]).list;

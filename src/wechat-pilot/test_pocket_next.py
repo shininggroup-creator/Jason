@@ -60,6 +60,12 @@ with sync_playwright() as pw:
     phone.get_by_label('核对回执文件',exact=True).set_input_files(dict(name='Reply.jwr',mimeType='application/octet-stream',buffer=receipt))
     fill(phone,'接收交接口令',key)
     click(phone,'校验核对回执')
+    phone.wait_for_selector('#toolTitle:text("随身简报 · 回执")')
+    assert '其他范围有 1 项可补入' in phone.inner_text('#toolBody')
+    assert phone.get_by_role('button',name='合并并继续核对',exact=True).is_disabled()
+    other=phone.get_by_role('checkbox',name='补入原第 2 项 乙店 检查样品',exact=True)
+    assert not other.is_checked()
+    other.check()
     click(phone,'合并并继续核对')
     assert scope.input_value()=='0'
     checks.check()

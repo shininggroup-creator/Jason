@@ -17,7 +17,7 @@ async function testWeb(html, source, api) {
   check(html.includes("connect-src 'none'") && !/\bfetch\(|XMLHttpRequest|localStorage|indexedDB/.test(script), 'network or storage');
   const links = new Map(), fields = {}, events = {};
   let serial = 0;
-  for (const id of ['base', 'save', 'status']) fields[id] = {
+  for (const id of ['base', 'save', 'status', 'open']) fields[id] = {
     addEventListener: (event, fn) => {events[event] = fn;},
     removeAttribute(name) {delete this[name];},
     focus() {}
@@ -43,7 +43,7 @@ async function testWeb(html, source, api) {
   };
   const program = text => Object.assign(new api.Blob([text]), {name: 'Secretary.html'});
   const hidden = () => fields.save.hidden && !fields.save.href && !links.size;
-  check(hidden() && !fields.base.disabled, 'initial view');
+  check(hidden() && !fields.base.disabled && !fields.open.hidden && fields.open.href === './Secretary.html', 'initial view');
   for (const text of [source, source.replace(/\n/g, '\r\n')]) {
     await select(program(text));
     check(links.size === 1 && !fields.save.hidden, 'web output');
@@ -51,12 +51,12 @@ async function testWeb(html, source, api) {
     check(api.hash(new Uint8Array(await blob.arrayBuffer())) === api.target, 'web digest');
   }
   let reads = 0;
-  await select({name: 'notes.csv', size: 1192343, arrayBuffer: () => {reads++;}});
+  await select({name: 'notes.csv', size: 1270020, arrayBuffer: () => {reads++;}});
   check(!reads && hidden(), 'wrong file');
   await select(program(source.slice(0, -1) + '!'));
   check(hidden(), 'wrong version');
   let resolve;
-  const pending = select({name: 'Secretary.html', size: 1192343,
+  const pending = select({name: 'Secretary.html', size: 1270020,
     arrayBuffer: () => new Promise(done => {resolve = done;})});
   events.pagehide();
   resolve(await program(source).arrayBuffer());
@@ -64,13 +64,17 @@ async function testWeb(html, source, api) {
   check(hidden(), 'page hidden');
   location.protocol = 'https:';
   events.pagehide();
-  await select({name:'Secretary.html', size:1192343, arrayBuffer: () => {reads++;}});
-  check(!reads && fields.base.disabled && hidden(), 'remote origin');
+  await select({name:'Secretary.html', size:1270020, arrayBuffer: () => {reads++;}});
+  check(!reads && fields.base.disabled && hidden() && fields.open.hidden && !fields.open.href, 'remote origin');
+  location.protocol = 'file:';
+  location.host = 'network-drive.invalid';
+  events.pagehide();
+  check(fields.open.hidden && fields.base.disabled && hidden(), 'remote file origin');
 }
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 324 && base.zip === 'dbc4548d891ee4069d22537e45c797272b6d3c7dc30b82c34fb51fa07183b277', 'archive');
+  check(base.count === 324 && base.zip === 'a2b5f11afe2d3bc626ce82f8364cf685eb09f4bda278bae40f92f2c26f96fb49', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -82,7 +86,7 @@ function testArchive(builder, fs, path, root, digest, encode) {
       ? encode(read(file).toString('utf8') + '\nsynthetic change\n') : read(file);
     let rejected = false;
     try {builder.build(root, changed, path, digest, encode, true);}
-    catch (error) {rejected = /archive hash|baseline/.test(error.message);}
+    catch (error) {rejected = /archive hash|source hash/.test(error.message);}
     check(rejected, 'tampered ' + name);
   }
   return base;
@@ -91,7 +95,7 @@ function testArchive(builder, fs, path, root, digest, encode) {
 // Execute the same decoded-receipt cases as the Python runner, then vary
 // the contact filter and all nonempty three-item receipt combinations.
 async function testReceipts(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.323.patch'), read, digest);
+  const changed = builder.readProgram(read, digest);
   const page = changed.get('Secretary.html'), tests = changed.get('test_pocket_trial.py');
   function between(source, a, b, keep = false) {
     const start = source.indexOf(a), end = source.indexOf(b, start + a.length);
@@ -136,7 +140,7 @@ async function testReceipts(builder, read, digest, run) {
 
 // Reuse the decoded monthly test in the deterministic trial package.
 async function testMonthly(builder, read, digest, run) {
-  const changed = builder.applyUpdates(read('updates/V0.323.patch'), read, digest);
+  const changed = builder.readProgram(read, digest);
   const page = changed.get('Secretary.html');
   const panel = changed.get('test_sheet_panel.py');
   check(digest(panel) === '1a48fb44775ca5e22447aabff216f7bb86f10dfd005e8721d7b1e02d2f3150cf', 'adapter source');
@@ -177,6 +181,11 @@ async function main() {
   const info = testArchive(require('./build-trial.cjs'), fs, path, root, hash,
     text => Buffer.from(text, 'utf8'));
   const read = name => fs.readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
+  const direct = read('Secretary.html');
+  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.324'"), 'direct page');
+  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.324.html"'), 'local server version');
+  check(read('Start.cmd').includes('start "" "%ROOT%Secretary.html"'), 'no-python fallback');
+  check(read('tools/build-page.py').includes(info.html), 'python verifier');
   const [base, matrix] = await testReceipts(require('./build-trial.cjs'), read, hash,
     script => vm.runInNewContext(script, {}));
   console.log('PASS', base, 'merge cases and', matrix, 'contact filter cases');
@@ -197,10 +206,10 @@ async function main() {
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.323 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.324 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.323 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.324 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

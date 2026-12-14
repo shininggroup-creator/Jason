@@ -40,7 +40,48 @@ const rows=[header,
  'Z,P20,2026-05-02,1,private,单号 T6 订单取消了,M30'];
 const source=file(rows.join('\r\n'));
 const yes=()=>true,nop=()=>{};
+async function checkPeriods(){
+ const rows=[header,
+  'D1,U1,2024-02-29,1,private,合成文本,M1',
+  'D1,U1,2024-01-31,0,private,合成文本,M2',
+  'D2,U2,2024-01-31,1,private,合成文本,M3',
+  'D2,U2,2024-03-01,0,private,合成文本,M4',
+  'D3,U3,2024-01-30,0,private,合成文本,M5',
+  'D3,U3,2024-01-01,1,private,合成文本,M6',
+  'D4,U4,2024-02-01,1,private,合成文本,M7',
+  'D4,U4,2024-02-01,0,private,合成文本,M8',
+  'D5,U5,2024-01-31,1,private,合成文本,M9',
+  'D6,U6,2024-01-01,1,private,合成文本,M10',
+  'D6,U6,2024-01-02,0,private,合成文本,M11',
+  'D6,,2024-02-29,1,private,缺少编号,M12',
+  'D7,U7,2024-01-01,1,private,合成文本,M13',
+  'D7,U7,2024-01-02,0,private,合成文本,M14',
+  'D7,U7,2024-02-01,?,private,未知,M15',
+  'D8,U8,2024-01-01,?,private,未知,M16',
+  'D9,U9,2024-02-01,0,group,合成文本,M17'
+ ];
+ const t=await csvInspect(file(rows.join('\n')));
+ const data=await csvCircleScan(t,null,yes,nop,'2025-01-01');
+ const periods=(filter='全部档案',n=30)=>csvCirclePeriods(data,n,filter);
+ assert.equal(data.asOf,'2024-03-01');assert.equal(data.unavailable,1);
+ assert.deepEqual([...periods().count.values()],[7,1,1,1,1,1,2]);
+ assert.deepEqual(periods().list.map(x=>x.gap),[31,30,30,null,null,null,null]);
+ assert.equal(periods('近期仅见我发言').list[0].p.no,1);
+ assert.equal(periods('近期仅见对方发言').list[0].p.no,2);
+ assert.equal(periods('双方都久未发言',60).list.length,0);
+ assert.equal(periods('近期双方有记录',60).list.length,3);
+ assert.equal(periods('近期仅见对方发言',60).list[0].gap,60);
+ assert.equal(csvCircleList(data,30,'久未往来').list.length,1);
+ assert.throws(()=>periods('本次',30),SheetFault);
+ assert.throws(()=>periods('全部档案',25),SheetFault);
+ assert(!/合成文本|D6|U6|未知/.test(JSON.stringify(periods().list)));
+ const table=await csvInspect(file('conv_id,时间,方向,原文,is_group\nC1,2025-01-01,本人,甲,0\nC1,2025-01-02,对方,乙,0\nC1,2025-03-01,本人,丙,\nC2,2025-04-01,本人,丁,0'));
+ const data2=await csvCircleScan(table,null,yes,nop,'2025-05-01');
+ assert.equal(csvCirclePeriods(data2,30,'资料待核').list.length,1);
+ assert.equal(csvCircleList(data2,30,'久未往来').list.length,0);
+}
 async function run(){
+ await checkPeriods();
  const t=await csvInspect(source),p=await csvInspect(people);
  const scan=(tab=t,live=yes,scope=null)=>csvCircleScan(tab,scope,live,nop,'2026-06-01');
  const data=await scan(),{stats,bindings}=data;
@@ -135,6 +176,12 @@ async function ui(){
  location.protocol='https:';location.host='example.invalid';
  localTablesGuide('circle');assert(!findEl('input'));await click('试用跟进名单');
  assert(has('虚构示例')&&has('需回看 3 组')&&!findEl('input'));
+ await click('查看往来间隔');await click('近期仅见我发言');
+ assert(has('近期仅见我发言 · 1 组')&&has('距对方最近发言 118 天'));
+ await click('显示本页称呼');assert(has('示例小高')&&!has('示例小林'));
+ await click('回顾档案 4');await click('返回跟进名单');
+ assert(has('近期仅见我发言 · 1 组')&&!has('示例小高'));
+ await click('返回跟进事项');assert(has('需回看 3 组'));
  await click('显示本页称呼');assert(has('示例小林')&&has('示例小陈'));
  await click('有改期或取消');assert(!has('示例小林'));
  await click('回顾档案 2');await click('改期或取消 · 1');
@@ -179,6 +226,9 @@ const assert=require('node:assert/strict');
  assert.equal(data.entries.length,5000);assert.equal(data.stats.groups,1600000);
  const {list,count}=csvCircleList(data,90,'需回看');
  assert.deepEqual([...count.values()],[5000,2000,0,2000,2000,1000,0]);
+ const periods=csvCirclePeriods(data,90,'全部档案');
+ assert.deepEqual([...periods.count.values()],[5000,1000,0,0,4000,0,0]);
+ assert.equal(n,blob.size);
  const items=list.slice(1997,2003).map(e=>data.bindings.get(e.p));
  const found=await csvCircleNames(t,p,items,yes,nop);
  assert.equal(found.length,6);assert(found.every(v=>v==='示例同名'));

@@ -135,7 +135,157 @@ if not node:raise RuntimeError('Node.js 18+ is required for the synthetic JS che
 def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
-if __name__=='__main__':run_checks(checks,adapter)
+schema=r"""
+async function runSchema(){
+ const assert=require('node:assert/strict');
+ const make=(name,text)=>Object.assign(new Blob([text]),{name:localSheetNames[name]});
+ const info=(name,line)=>csvInspect(make(name,line),true);
+ const e=await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,密码,不应显示\nHIDE,1,2,3,4,5,6,7');
+ const c=await info('人物','conv_id;person_id;称呼\n');
+ const g=await info('群分类','conv_id|分类\n');
+ const m=await info('月度','\ufeff月份\t数量\r\n');
+ const map=rows=>new Map(rows.map(t=>[t.name,t]));
+ const plan=(...rows)=>csvHeaderPlan(map(rows));
+ const flags=(...rows)=>plan(...rows).checks.map(x=>x.ok);
+ const full=plan(e,c,g,m);
+ assert.deepEqual(flags(e,c,g,m),[true,true,true,true,true,true]);
+ assert(!/不应显示|密码|HIDE|conv_id|person_id|\.csv|is_me/.test(JSON.stringify(full)));
+ assert.deepEqual(flags(e),[true,true,true,false,false,false]);
+ const bad=await info('人物','chat_id,person_id,称呼');
+ assert.equal(flags(e,bad)[3],false);
+ assert(plan(e,bad).checks[3].note.includes('列名不同'));
+ const pair=await info('人物','conv_id,person_id,peer_id,称呼');
+ assert.equal(flags(e,pair)[3],false);
+ assert(plan(e,pair).cards[0].problems.some(note=>note.includes('2、3')));
+ const wrong=await info('证据','conv_id,person_id,peer_id,日期,方向,原文');
+ assert.deepEqual(flags(wrong,c,g,m),[true,false,true,false,true,true]);
+ const brief=await info('证据','conv_id,时间,方向,摘要');
+ assert(!flags(brief,c,g,m).some(Boolean));
+ assert(plan(brief).cards[0].problems.some(v=>v.includes('摘要')));
+ assert.deepEqual(flags(await info('证据','conv_id,日期,文本'),c,g,m),[false,false,true,false,true,false]);
+ assert.deepEqual(flags(e,c,await info('群分类','room_id,分类'),await info('月度','月份,年月,数量')),[true,true,true,true,false,false]);
+ const broken=make('证据',new Uint8Array([97,44,98,10,255,254]));
+ assert.equal((await csvInspect(broken,true)).headers.length,2);
+ for(const little of [true,false]){
+  const v='\ufeff月份,数量\r\n',bytes=new Uint8Array(v.length*2+1),dv=new DataView(bytes.buffer);
+  for(let i=0;i<v.length;i++)dv.setUint16(2*i,v.charCodeAt(i),little);
+  bytes[bytes.length-1]=255;
+  const wide=await info('月度',bytes);assert.equal(wide.roles['数量'],1);
+  assert.equal(wide.encoding,little?'utf-16le':'utf-16be');
+ }
+ await assert.rejects(info('证据','a,b,b'),SheetFault);
+ await assert.rejects(info('证据','a,'.repeat(40000)),SheetFault);
+ const has=text=>all(content).some(x=>String(x.textContent).includes(text));
+ const search=()=>all(content).some(x=>x.type==='search');
+ const ok=()=>true,noop=()=>{};
+ const header='conv_id,person_id,时间,is_me,chat_type,原文';
+ const rows=[header,'DEMO-C,DEMO-P,2024-01-01,1,private,"HIDE\nsecond"','',
+  'DEMO-C,DEMO-P,2024-01-02,0,group,HIDE',
+  'R@chatroom,DEMO-P,2024-01-02,0,private,HIDE',
+  'DEMO-C,DEMO-P,2024-02-30,1,private,HIDE',
+  'DEMO-C,,2024-02-01,1,private,HIDE',
+  'DEMO-C,DEMO-P,2024-03-01,?,private,HIDE',
+  'DEMO-C,DEMO-P,2024-03-01,1,,HIDE',
+  'DEMO-C,DEMO-P,2024-04-01,1,private,',
+  'DEMO-C,DEMO-P,2024-05-01,0,private,验证码',
+  'DEMO-C,DEMO-P,2024-06,0,private,HIDE'];
+ const source=await info('证据',rows.join('\r\n'));
+ const reference=await info('月度','月份,数量\n2024-01,3\n2024-02,2\n2024-03,1\n2024-03,1\n2024-04,0\n2024-07,3\nbad,1\n');
+ const q=await csvQualityScan(source,reference,ok,noop);
+ const {records,all:stats}=q.report;
+ const month=key=>records.find(r=>r.month==='2024-'+key);
+ assert.deepEqual(q.base,await csvAudit(source,ok,noop));
+ assert.deepEqual(stats.counts,[1,1,1,2,1,1,1,1,1]);assert.equal(stats.total,10);
+ assert.deepEqual(stats.lines[2],[6]);assert.deepEqual(stats.lines[3],[7,13]);
+ assert(!/DEMO|chatroom|HIDE|验证码|second/.test(JSON.stringify(q)));
+ assert.equal(month('01').comparison,'行数相同');
+ assert.equal(month('02').delta,-1);assert.equal(month('04').delta,1);
+ assert.equal(month('03').comparison,'月度值待核');
+ assert.equal(month('05').comparison,'仅证据表');
+ assert.equal(month('07').comparison,'仅月度表');
+ assert.equal(records.find(r=>r.month==='日期未知').total,1);assert.equal(records.length,8);
+ assert(q.report.note.includes('无法识别 1 行'));
+ const qc=async raw=>(await csvQualityScan(await info('证据',raw),null,ok,noop)).report.all;
+ assert.deepEqual((await qc('时间,原文\n2024-01-02,HIDE')).counts,[0,0,0,0,1,0,0,0,0]);
+ assert.equal((await qc('conv_id,日期,方向,摘要,是否群聊\nX,2024-02-29,我,HIDE,否')).counts[7],1);
+ assert.equal((await qc(header+'\n'+(rows[7]+'\n').repeat(6))).lines[5].length,3);
+ const partial=await csvQualityScan(source,await info('月度','月份,数量\n2024-01,3\n2024-02'),ok,noop);
+ assert(partial.report.note.includes('无法完整读取'));
+ assert(partial.report.records.every(r=>['日期未知','无从对照'].includes(r.comparison)));
+ await assert.rejects(csvQualityScan(await info('证据',rows.join('\n')+'\nshort'),null,ok,noop),SheetFault);
+ const longRef=await info('月度','月份,数量\n'+'2024-01,1\n'.repeat(15000));
+ const longSource=await info('证据',header+'\n'+(rows[7]+'\n').repeat(5000));
+ let current=true;
+ assert.equal(await csvQualityScan(source,longRef,()=>current,()=>{current=false}),null);
+ current=true;
+ assert.equal(await csvQualityScan(longSource,null,()=>current,()=>{current=false}),null);
+ localTablesGuide('schema');
+ const both=findEl('input');both.files=[source.file,reference.file];await both.onchange();
+ await click('进入本机四表查询');assert(!has('待核原因'));
+ await click('只查证据表数量');assert(has('仅统计证据表')&&!has('仅月度表'));
+ await click('核对证据表与月度表');
+ assert(has('可核私聊 1 行')&&has('示例起始行 6')&&!has('HIDE')&&!has('DEMO-C'));
+ assert(has('第 1 / 2 页'));await click('下一页月份');assert(has('第 2 / 2 页'));
+ await click('上一页月份');await click('数量待核 · 6');
+ assert(has('2024-02 · 行数不同')&&has('证据少 1 行')&&!has('行数相同'));
+ await click('含待核记录 · 7');assert(!has('仅月度表'));
+ const pending=click('核对证据表与月度表');window.dispatchEvent(new Event('secretarypause'));await pending;
+ assert(!has('可核私聊')&&!tool.open);
+ const persons=await info('人物','conv_id,person_id,称呼\nCX,PX,SAME\nCY,PX,SAME\nCX,PZ,SAME\nCX,PZ,OTHER\nCZ,PW,NONE\n,N,EMPTY');
+ const talks=await info('证据','person_id,conv_id,chat_type,原文\nPX,CX,private,"HIDE\nNEXT"\nPX,CY,private,HIDE\nPZ,CX,private,HIDE\nPA,CX,private,HIDE\nPQ,,private,HIDE\nPX,CY,group,HIDE\nPX,CY,,HIDE\nPX,CX,private,HIDE');
+ const match=await csvProfileCheck(talks,persons,ok,noop);
+ assert.deepEqual(match.people,{total:6,bad:1,repeated:2,single:3,linked:2,unused:1});
+ assert.deepEqual(match.evidence,{total:8,group:1,unknown:1,bad:1,repeated:1,missing:1,matched:3});
+ assert.deepEqual(match.examples.repeated,[5]);assert.deepEqual(match.examples.missing,[6]);
+ assert.deepEqual(match.examples.repeatedPerson,[4,5]);
+ assert(!/SAME|OTHER|PX|CX|HIDE|NEXT|NONE/.test(JSON.stringify(match)));
+ for(const line of ['conv_id,称呼','person_id,称呼','conv_id,peer_id,称呼','conv_id,person_id,peer_id,称呼']){
+  const r=await info('人物',line);
+  const keys={会话编号:'CX',人物编号:'PX'};
+  assert.equal(csvBind(talks,r,keys),null);assert.equal(csvBind(r,talks,keys),null);
+  await assert.rejects(csvProfileCheck(talks,r,ok,noop),SheetFault);
+ }
+ const small=await info('证据','conv_id,chat_type\nX,private');
+ const only=await info('人物','conv_id,称呼\nX,SAME');
+ const simple=await csvProfileCheck(small,only,ok,noop);
+ assert(!simple.dual&&simple.people.linked===1);
+ assert.equal(csvBind(small,persons,{会话编号:'X'}),null);
+ assert.deepEqual(csvBind(small,only,{会话编号:'X'}),[[0,'X']]);
+ const issue=await info('人物','conv_id,person_id,称呼\nCX,PX,SAME\nbad');
+ await assert.rejects(csvProfileCheck(talks,issue,ok,noop),SheetFault);
+ const invalid=await info('证据','conv_id,person_id,chat_type\nX,Y,private\nbad');
+ await assert.rejects(csvProfileCheck(invalid,persons,ok,noop),SheetFault);
+ let go=true;
+ assert.equal(await csvProfileCheck(longSource,persons,()=>go,()=>{go=false}),null);
+ const big=await info('人物','conv_id,person_id,称呼\n'+'CX,PX,SAME\n'.repeat(15000));
+ go=true;
+ assert.equal(await csvProfileCheck(talks,big,()=>go,()=>{go=false}),null);
+ localTablesGuide('schema');
+ const picked=findEl('input');picked.files=[persons.file,talks.file];await picked.onchange();
+ await click('进入本机四表查询');await click('核对私聊与人物档案');
+ assert(has('对应唯一档案 2 份')&&has('私聊对应多份档案 · 1 行')&&has('示例起始行 4、5'));
+ assert(!has('SAME')&&!has('CX')&&!has('HIDE'));
+ const later=click('核对私聊与人物档案');window.dispatchEvent(new Event('secretarypause'));await later;
+ assert(!has('对应唯一档案')&&!tool.open);
+ localTablesGuide('schema');
+ const file=findEl('input');file.files=[e.file,c.file,g.file,m.file];await file.onchange();
+ assert(has('表头支持 6 项查询')&&!has('不应显示')&&!has('HIDE')&&!search());
+ await click('进入本机四表查询');assert(search()&&!has('HIDE'));
+ window.dispatchEvent(new Event('secretarypause'));
+ localTablesGuide('schema');const fresh=findEl('input');
+ fresh.files=[e.file,pair.file];await fresh.onchange();
+ assert(has('2、3'));await click('清空本次检查');assert(!has('2、3'));
+ fresh.files=[e.file,make('月度','a,a')];await fresh.onchange();
+ assert(has('表头可读 1 / 2')&&!findEl('button','进入本机四表查询'));
+ fresh.files=[e.file];const flight=fresh.onchange();window.dispatchEvent(new Event('pagehide'));await flight;
+ assert(!tool.open&&!has('表头支持'));
+ location.protocol='https:';location.host='example.invalid';localTablesGuide('schema');assert(!findEl('input'));
+}
+
+"""
+if __name__=='__main__':
+    run_checks(checks,adapter)
+    run_checks(adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
 
 if __name__=='__main__' and '--browser' in sys.argv:
     from playwright.sync_api import sync_playwright

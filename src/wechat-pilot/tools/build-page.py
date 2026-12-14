@@ -1,14 +1,11 @@
 """Generate the standalone trial page with Python's standard library, offline."""
 import hashlib
-import json
 import os
 from pathlib import Path
 import sys
 
-VERSION = "0.323"
-BASE = "f547b103a169abd4622d048f61e4a07350cd81eabf7b563af202881935a5371e"
-TARGET = "d70521486464f5e670b07e4561a647789b65bf4b92584e713435c90bc0a07d91"
-LOADER = "b3d0a5a7d9a52fdda588bfb249f5ac7248ebc8959b002c0ec97fc10af1cf5ec1"
+VERSION = "0.324"
+TARGET = "e5e1a6b6abfd49cad534cc293bb24506954312cd8f62636163bd0a0ca67e7765"
 
 
 def require(ok):
@@ -32,20 +29,7 @@ def verified(path, digest, normalize=True):
 
 def build(root, check_only):
     require(not linked(root) and not linked(root / "tools"))
-    base = verified(root / "Secretary.html", BASE).split("\n")
-    loader = verified(root / "Try-Latest.html", LOADER)
-    rows = [line[len("const updates = "):-1] for line in loader.split("\n")
-            if line.startswith("const updates = ") and line.endswith(";")]
-    require(len(rows) == 1)
-    updates = json.loads(rows[0])
-    end = len(base)
-    for index, count, replacement in reversed(updates):
-        require(0 <= index <= index + count <= end)
-        require(isinstance(replacement, list) and all(isinstance(s, str) for s in replacement))
-        base[index:index+count] = replacement
-        end = index
-    page = "\n".join(base).encode("utf-8")
-    require(hashlib.sha256(page).hexdigest() == TARGET)
+    page = verified(root / "Secretary.html", TARGET).encode("utf-8")
     if check_only:
         return
     folder = root / ("Trial-" + VERSION.split(".")[1])

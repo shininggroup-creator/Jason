@@ -18,6 +18,6 @@ echo Please extract the full ZIP before launching.
 pause
 exit /b 2
 :fallback
-echo Python unavailable. Open Secretary.html directly for offline use.
-pause
-exit /b 1
+if not exist "%ROOT%Secretary.html" goto missing
+start "" "%ROOT%Secretary.html"
+exit /b %errorlevel%

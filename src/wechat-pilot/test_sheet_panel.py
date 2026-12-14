@@ -88,6 +88,9 @@ class Element {
 }
 class Option extends Element{constructor(t,v){super('option',t);this.value=v}}
 class MutationObserver{observe(){}disconnect(){}}
+function face(host,alias,photo){const el=node(host,'canvas',alias);el.photo=photo;return el}
+function validPhoto(p){return p==='synthetic-photo'}
+async function makePhoto(file){return file.stub}
 const window=new EventTarget(),location={protocol:'file:',host:''},content=new Element('div');
 const statusLine={},form={},$=k=>form[k]??=new Element('input');
 let pauseEpoch=0,paused=false,db={},draftLink=null,tool={open:false,close(){this.open=false}};

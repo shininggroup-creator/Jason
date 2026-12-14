@@ -199,9 +199,12 @@ class Scope:
     keys: tuple = ()
     month: str = ''
     period: str = ''
+    order: str = ''
+    order_column: int = -1
 
     def matches(self, row):
         if self.keys and any(row[self.target.roles[k]]!=v for k,v in self.keys):return False
+        if self.order and (self.order_column<0 or sheet_order(row[self.order_column])!=self.order):return False
         if self.period:
             label=calendar_label(row[self.target.roles['时间']])
             return bool(self.keys) and (not label if self.period=='unknown' else label.startswith(self.period))
@@ -212,18 +215,67 @@ class Scope:
     def label(self):
         if self.period:
             label='日期未确认' if self.period=='unknown' else self.period
-            return label+' · 精确匹配 '+'、'.join(k for k,_ in self.keys)
+            return label+(' · 同单 '+self.order if self.order else '')+' · 精确匹配 '+'、'.join(k for k,_ in self.keys)
         if self.month:
             return self.month+' 同月范围，仅按时间筛选，不代表同一人或同一件事'
+        if len(self.keys)==1 and self.keys[0][0]=='会话编号':
+            return '仅按会话编号匹配，可能涉及多人'
         return '精确匹配 '+'、'.join(k for k,_ in self.keys)+'，可继续输入关键词缩小范围'
 
 
+def identity_count(table,role):
+    accepted=set(map(heading,ALIASES[role].split()))
+    return sum(heading(h) in accepted for h in table.headers)
+
+
 def shared_ids(src,dest):
+    keys=[]
     for role in IDENTITIES:
-        if role not in src.roles or role not in dest.roles:continue
+        left=identity_count(src,role)
+        right=identity_count(dest,role)
+        if not left or not right:continue
+        if left!=1 or right!=1 or role not in src.roles or role not in dest.roles:return ()
         try:link(src,dest,src.roles[role])
-        except ValueError:continue
-        yield role
+        except ValueError:return ()
+        keys.append(role)
+    return tuple(keys)
+
+
+def card_identity(table,meta,aliases):
+    if table.name=='月度':return ''
+    labels=[]
+    for role in ('人物编号','会话编号'):
+        if not identity_count(table,role):continue
+        if role not in table.roles or not usable_id(meta.get(role,'')):return '编号待核对'
+        key=(heading(table.headers[table.roles[role]]),meta[role])
+        if key not in aliases and len(aliases)<20000:aliases[key]=len(aliases)+1
+        labels.append(role[:2]+' '+str(aliases.get(key,'待核对')))
+    return ' · '.join(labels) or '编号待核对'
+
+
+def sheet_order(value):
+    if not value or len(value)>16000 or private(value):return ''
+    text=unicodedata.normalize('NFKC',value)
+    marks=list(re.finditer(r'(?:订单号?|单号|\border\b\s*(?:no[.]?\s+)?)\s*[:：]?\s*#?\s*|#\s*',text,re.I|re.ASCII))
+    if len(marks)!=1 or re.search(r'(?:[a-z][a-z0-9+.\-]{0,15}://|www\.)',text,re.I|re.ASCII):return ''
+    if marks[0].group().startswith('#') and marks[0].start() and not text[marks[0].start()-1].isspace():return ''
+    tail=text[marks[0].end():]
+    found=re.match(r'[A-Za-z0-9][A-Za-z0-9_-]{1,23}(?![A-Za-z0-9_-])',tail)
+    if not found:return ''
+    code=found.group()
+    if not re.search('[0-9]',code) or not re.search('[a-zA-Z]',code) or code.endswith(('_','-')):return ''
+    rest=tail[found.end():]
+    if re.match(r'\s*(?:[./+、,&]|和|及|或|与|and\b|or\b)\s*#?[A-Za-z0-9]',rest,re.I|re.ASCII):return ''
+    if re.match(r'\s+[A-Za-z_-]*[0-9]',rest):return ''
+    return code.upper()
+
+
+def order_scope(table,meta,column,value):
+    key=sheet_order(value)
+    if not key or column not in (table.roles.get('正文'),table.roles.get('文本')) or column is None:
+        raise ValueError('需在正文或文本列选择含有单个明确订单标记的记录。')
+    bound=track_scope(table,meta)
+    return Scope(table,table,bound.keys,order=key,order_column=column)
 
 
 def association(src,dest,meta):
@@ -277,6 +329,8 @@ def search(table,column,term,stop,emit,exact=False,display=None,scope=None,progr
         raise ValueError('未确认可显示的证据列')
     if scope:
         if scope.target != table:raise ValueError('关联范围与当前表不符。')
+        if scope.order and (not scope.keys or column!=scope.order_column or column not in text_columns(table)):
+            raise ValueError('请使用同一组编号的原文字列核对订单。')
         scope.source.verify()
     if (not term.strip() and not scope) or len(term)>160 or private(term):
         raise ValueError('请输入非敏感检索词')
@@ -364,7 +418,7 @@ def track_stats(bound,anchor,stop,progress=None):
                 elif before<label<anchor:before=label
                 elif label>anchor and (not after or label<after):after=label
         return not stop.is_set()
-    _,total,held=search(table,preferred(table),'',stop,count,scope=bound,progress=progress)
+    _,total,held=search(table,bound.order_column if bound.order else preferred(table),'',stop,count,scope=bound,progress=progress)
     if stop.is_set():return None
     return dict(total=total,held=held,unknown=unknown,before=before,after=after,same=same,months=months)
 
@@ -397,8 +451,8 @@ def desktop(folder):
     message=ttk.Label(frame,wraplength=700)
     message.grid(row=4,sticky='w')
     tools=ttk.Frame(frame);tools.grid(row=5,sticky='ew',pady=10)
-    grid=ttk.Treeview(frame,columns=('line','date','kind','value'),show='headings',selectmode='browse',height=9)
-    for k,title,width in [('line','源表行号',85),('date','时间',145),('kind','类别',105),('value','匹配片段',270)]:
+    grid=ttk.Treeview(frame,columns=('line','date','kind','label','value'),show='headings',selectmode='browse',height=9)
+    for k,title,width in [('line','源表行号',85),('date','时间',145),('kind','类别',86),('label','本次编号',153),('value','匹配片段',210)]:
         grid.heading(k,text=title);grid.column(k,width=width,stretch=k=='value')
     grid.grid(row=6,sticky='nsew')
     scroll=ttk.Scrollbar(frame,orient='vertical',command=grid.yview)
@@ -418,7 +472,7 @@ def desktop(folder):
     bar=ttk.Scrollbar(review,orient='vertical',command=timeline.yview)
     bar.grid(row=1,column=1,sticky='ns');timeline.configure(yscrollcommand=bar.set)
     ttk.Button(review,text='查看所选时段',command=lambda:drill()).grid(row=2,sticky='w',pady=5)
-    cache=[];fields=[];job=None;generation=0;scope=None;history=[];active_track=None
+    aliases={};cache=[];fields=[];job=None;generation=0;scope=None;history=[];active_track=None
     result_column=tk.StringVar()
     def show(text=''):
         detail.configure(state='normal');detail.delete('1.0','end');detail.insert('1.0',text);detail.configure(state='disabled')
@@ -450,6 +504,8 @@ def desktop(folder):
         query.delete(0,'end')
         cols.set('');cols.config(values=labels)
         prefer=preferred(table) if restore_col is None else restore_col
+        if scope and scope.order:prefer=scope.order_column
+        cols.configure(state='disabled' if scope and scope.order else 'readonly')
         if fields:cols.current(fields.index(prefer) if prefer is not None else 0)
         if scope:
             message.config(text='关联中 · '+scope.label()+'。切换表或停止清空可退出。')
@@ -517,7 +573,7 @@ def desktop(folder):
             cache[:]=value
             grid.delete(*grid.get_children());show()
             for i,(line,cell,metadata) in enumerate(cache):
-                grid.insert('','end',iid=str(i),values=(line,metadata.get('时间',''),metadata.get('类别',''),' '.join(cell.split())[:100]))
+                grid.insert('','end',iid=str(i),values=(line,metadata.get('时间',''),metadata.get('类别',''),card_identity(table,metadata,aliases),' '.join(cell.split())[:100]))
             if typ=='last':return
             status.config(text=f'本页 {len(cache)} 条。点击结果查看所选字段。继续查看以核对是否读完。')
             def advance():
@@ -541,15 +597,16 @@ def desktop(folder):
         history.append((selector.get(),fields[cols.current()],query.get(),scope,active_track))
         if len(history)>12:history.pop(0)
         back.config(state='normal')
-    def review_track():
+    def review_track(by_order=False):
         table=tables[selector.get()]
         if not grid.selection() or not cache or fields[cols.current()] not in (*text_columns(table),ALL_TEXT):
             status.config(text='请先在证据表的文字列中选一条结果。');return
-        meta=cache[int(grid.selection()[0])][2]
+        _,cell,meta=cache[int(grid.selection()[0])]
         try:
             table.verify()
             if scope:scope.source.verify()
-            route=track_scope(table,meta)
+            column=table.headers.index(meta['命中列']) if '命中列' in meta else fields[cols.current()]
+            route=order_scope(table,meta,column,cell) if by_order else track_scope(table,meta)
         except OSError:
             clear();status.config(text='源表不可用，请重新打开。');return
         except ValueError as exc:
@@ -560,6 +617,7 @@ def desktop(folder):
         for widget in (grid,scroll,status,detail):widget.grid_remove()
         review.grid(row=6,columnspan=2,rowspan=3,sticky='nsew')
         kind='同一会话及人物编号' if len(route.keys)>1 else '同一会话，可能有多人'
+        if route.order:kind+=' · 同单 '+route.order+'（仅核对原列明确写出单个单号的行）'
         summary.config(text=kind+' · 可查文字 {total} 行 · 日期未确认 {unknown} 行 · 已过滤 {held} 行。按导出日期汇总，不限原搜索词，仅统计行数。'.format(**data))
         for token,label in [(data['before'],'上次'),(anchor if data['same'] else '','当天'),(data['after'],'下次'),('unknown' if data['unknown'] else '','未确认')]:
             if token:timeline.insert('','end',iid=token,values=('日期未确认' if token=='unknown' else token,label))
@@ -569,7 +627,7 @@ def desktop(folder):
     def drill():
         if not active_track or not timeline.selection():return
         route=active_track[0];period=timeline.selection()[0]
-        target=Scope(route.source,route.target,route.keys,period=period)
+        target=Scope(route.source,route.target,route.keys,period=period,order=route.order,order_column=route.order_column)
         remember();changed(new_scope=target);lookup()
     timeline.bind('<Double-1>',lambda _:drill())
     timeline.bind('<Return>',lambda _:drill())
@@ -596,11 +654,12 @@ def desktop(folder):
         selector.set(name);changed(new_scope=prev,restore_col=idx)
         query.insert(0,term);lookup(track)
     def reset():
-        history.clear();changed()
+        history.clear();aliases.clear();changed()
     def shield(*_):
         reset();window.iconify()
     ttk.Button(top,text='搜索',command=lookup).pack(side='left',padx=5)
     ttk.Button(top,text='回顾这段往来',command=review_track).pack(side='left')
+    ttk.Button(top,text='核对同单记录',command=lambda:review_track(True)).pack(side='left',padx=3)
     more=ttk.Button(tools,text='继续查看',width=9);more.pack(side='left')
     back=ttk.Button(tools,text='返回上次查询',width=12,command=restore)
     back.pack(side='left',padx=5)

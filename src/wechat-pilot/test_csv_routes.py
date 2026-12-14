@@ -114,6 +114,17 @@ def gui(folder):
             click('停止并清空');yield
             ready('证据',0)
             assert not box.get() and btn['返回上次查询'].instate(['disabled'])
+            box.insert(0,'约定寄送');click('搜索');yield
+            ready('证据',1)
+            choose();yield
+            click('核对同单记录');yield
+            assert timeline.get_children()==('2026-04-08','2026-04-11','2026-04')
+            timeline.selection_set('2026-04-11');click('查看所选时段');yield
+            ready('证据',1)
+            choose();yield
+            assert '改期' in detail.get('1.0','end') and col.instate(['disabled'])
+            click('停止并清空');yield
+            assert not col.instate(['disabled'])
             box.insert(0,'分页');click('搜索');yield
             ready('证据',50)
             click('继续查看');yield
@@ -165,6 +176,11 @@ with tempfile.TemporaryDirectory() as td:
     with (base/api['FILES']['证据']).open(encoding='utf-8-sig',newline='') as f:
         raw=list(csv.reader(f))
     save('证据',[raw[0]+['文本','摘要']]+[r+['', '次要样品' if i==0 else ''] for i,r in enumerate(raw[1:])]+[
+        ['Q1','K1','2026-04-08','订单 Q-7 约定寄送','',''],
+        ['Q1','K1','2026-04-09','订单 Q-70 取消','',''],
+        ['Q1','K2','2026-04-10','订单 Q-7 别人','',''],
+        ['Q1','K1','2026-04-11','订单 Q-7 改期','',''],
+        ['Q1','K1','2026-04-11','https://example.invalid/#Q-7','',''],
         ['X','Y','2024-04-01','甲','测试多行\n补录','乙'],
         ['Y','Z','2024-04-05','','','仅有摘要'],
         ['Z','Q','2024-04-20','已过滤验证码','','已过滤']])

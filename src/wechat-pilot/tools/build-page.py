@@ -5,10 +5,10 @@ import os
 from pathlib import Path
 import sys
 
-VERSION = "0.321"
+VERSION = "0.322"
 BASE = "f547b103a169abd4622d048f61e4a07350cd81eabf7b563af202881935a5371e"
-TARGET = "4b534d502db98f28276da1ee92131db2a9cddd8170fc6cdb5a71b16b7979876b"
-LOADER = "70d97ab9678780498e6eb4f1d3da0c9a45866fdca6bb65c386a2fc438195c83d"
+TARGET = "f249005c486a1233c5c3ea2dda436cdecfb6c25d665b46e0685309530e62fd6b"
+LOADER = "df7566efbc5f23daf0b0cdac7a3007cb9150a2d4626e7df1d3ef94c8848b81df"
 
 
 def require(ok):

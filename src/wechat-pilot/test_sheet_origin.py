@@ -66,6 +66,33 @@ async function run(){
  assert.equal(csvReminderPlan(promises.rows.find(x=>x.line===6),false).date,'2025-03-07');
  assert(!csvReminderPlan(promises.rows.find(x=>x.line===10),false));
  assert(!csvReminderPlan(data.rows.find(x=>x.line===8),true));
+ const seen=await csvReminderHistory(t,hit,yes,nop,question);
+ assert.equal(seen.count,1);assert.equal(seen.link,link);assert.equal(seen.note,'仅简短回应');
+ assert(!/EXAMPLE|库存|X1|2025/.test(JSON.stringify(seen)));
+ assert.equal(await csvReminderHistory(t,hit,()=>false,nop,question),null);
+ const before=t.file;
+ // A new reply in the same file after the original line was inspected.
+ t.file=file(body+'\nEXAMPLE-C1,EXAMPLE-P1,2025-03-12,1,private,单号 X1 有库存,M9');
+ await assert.rejects(csvReminderHistory(t,hit,yes,nop,question),SheetFault);
+ const reply=await csvReminderHistory(t,hit,yes,nop,null,link);
+ assert.equal(reply.count,2);assert.equal(reply.note,'各项有同题表述');
+ t.file=file(body.replace('我查一下','稍等'));
+ await assert.rejects(csvReminderHistory(t,hit,yes,nop,question),SheetFault);
+ t.file=file(body+'\nEXAMPLE-C1,EXAMPLE-P9,2025-03-12,1,private,单号 X1 有库存,M9');
+ assert.equal((await csvReminderHistory(t,hit,yes,nop,question)).link,link);
+ t.file=before;
+ const pledge=promises.rows.find(x=>x.line===6);
+ const [pending]=await csvReviewSources(t,null,[pledge],yes,nop,false);
+ const changed=await csvReminderHistory(t,pending,yes,nop,pledge);
+ assert(changed.note.includes('改期')&&changed.note.includes('2025-03-07'));
+ await assert.rejects(csvReminderHistory(t,pending,yes,nop,null,link),SheetFault);
+ for(const [phrase,reason] of [['我取消了发货','取消'],['我已发货','已做表述'],['我改到明天发货','2025-03-13']]){
+  t.file=file(body+'\nEXAMPLE-C2,EXAMPLE-P2,2025-03-12,1,private,单号 Y1 '+phrase+',M9');
+  await assert.rejects(csvReminderHistory(t,pending,yes,nop,pledge),SheetFault);
+  const current=await csvReminderHistory(t,pending,yes,nop,null,changed.link);
+  assert(current.note.includes(reason));assert(!current.note.includes('2025-03-07'));
+ }
+ t.file=before;
  await ui(link);
 }
 """
@@ -105,6 +132,7 @@ async function ui(link){
  assert.equal(JSON.parse(saved)[0].task,'检查进度');
  reminders=JSON.parse(saved);reminders[0].time=1000;showAgenda();
  const due=all($('#due')).find(x=>x.tag==='button');
+ assert.equal($('#deskDue').textContent,'已到期 1 项');
  assert.equal(due.textContent,'检查进度 · 核对第 4 行');
  due.onclick();assert(tool.open&&findEl('input')&&!reminders[0].done);
  window.dispatchEvent(new Event('secretarypause'));
@@ -115,6 +143,7 @@ async function ui(link){
  picker.files=[file(body.replace('库存','现货'))];await picker.onchange();
  assert(has('无法核对这条来源')&&!has('现货')&&!findEl('button','显示核对过的原句'));
  picker.files=[source];await picker.onchange();assert(has('已核对第 4 行')&&!has('有库存吗'));
+ await click('核对后续变化');assert(has('同单后续 1 条 · 仅简短回应')&&!has('单号 X1'));
  await click('显示核对过的原句');assert(has('单号 X1 有库存吗？'));
  await click('收起核对过的原句');assert(!has('有库存吗'));
  await click('复查这段往来');assert(has('联系前回顾 · 可查 3 行'));
@@ -127,6 +156,14 @@ async function ui(link){
  await change(reminders[0],true);await submit();assert.equal(reminders.length,2);
  const old=reminders.find(r=>r.done);
  await change(old,false);assert(statusLine.textContent.includes('未重复恢复')&&old.done);
+ localTablesGuide('circle');
+ const roster=findEl('input');roster.files=[source];await roster.onchange();
+ await click('有改期或取消');
+ await click('核对第 10 行及后续');assert(!findEl('button','关联原句起草提醒'));
+ await click('核对第 6 行及后续');assert(has('表内约期 2025-03-07'));
+ await click('关联原句起草提醒');assert(!tool.open&&draftLink&&!$('#when').value);
+ assert.equal($('#task').value,'核对我的承诺');
+ clearLink();$('#schedule').reset();
  await open('promises',6);assert(has('表内约期 2025-03-07'));
  await click('关联原句起草提醒');assert.equal($('#task').value,'核对我的承诺');assert(draftLink&&draftLink!==link);
  all($('#linked')).find(e=>e.textContent==='解除关联').onclick();assert(!draftLink);

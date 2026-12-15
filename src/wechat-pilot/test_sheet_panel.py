@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.335',downloads=[];let lastNote='';
+const deviceVersion='V0.336',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -774,6 +774,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         click('起草跟进提醒')
         page.wait_for_selector('#task')
         assert page.input_value('#task')=='核对后续进展' and not page.input_value('#when')
+        page.fill('#task','')
         assert not errors and not requests
         page.set_viewport_size({'width':375,'height':800})
         page.click('#deskStart')
@@ -868,6 +869,52 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.evaluate('window.syntheticOldPhotos=sheetDesk.photos')
         press('断开并返回')
         assert page.evaluate('!sheetDesk && !window.syntheticOldPhotos.size')
+        # Save a real browser reminder with a synthetic source. Its original
+        # and follow-ups can be checked without choosing the same files again.
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,3'),
+            sample('人物','conv_id,称呼\nAQ,样例店'),
+            sample('群分类','conv_id,群名\nAG,样例群'),
+            sample('证据','conv_id,时间,方向,会话类型,原文,msg_id\nAQ,2024-02-01,对方,私聊,单号 G9 有库存吗？,T1\nAQ,2024-02-02,我,私聊,单号 G9 我查一下,T2\nAQ,2024-02-03,我,群聊,单号 G9 有库存,T3')])
+        page.locator('.deskTabs button').nth(2).click()
+        def linked_draft():
+            page.locator('.deskGrid button').first.click()
+            press('核对第 2 行及后续')
+            press('关联原句起草提醒')
+        linked_draft()
+        page.locator('#tool').wait_for(state='hidden')
+        assert page.input_value('#task')=='核对待回复问题' and not page.input_value('#when')
+        assert page.evaluate('reminders.length===0 && !!draftLink')
+        page.fill('#when','2035-01-10T10:00')
+        press('添加提醒')
+        page.locator('#status').filter(has_text='已安排本机提醒').wait_for()
+        assert page.evaluate('reminders.length===1 && !draftLink')
+        assert page.evaluate("!/(AQ|库存|样例店|T1|G9|原文)/.test(JSON.stringify(reminders))")
+        linked_draft()
+        page.get_by_text('已有该来源的未完成提醒，未创建新草稿。',exact=True).wait_for()
+        press('查看已有提醒')
+        assert page.evaluate('reminders.length===1 && !draftLink')
+        press('核对来源 · 第 2 行')
+        page.get_by_text('已核对第 2 行 · 2024-02-01 · 其他发言',exact=True).wait_for()
+        assert not page.locator('.localSheet input[type=file]').count()
+        assert '单号 G9' not in page.inner_text('#toolBody')
+        press('核对后续变化')
+        page.get_by_text('同单后续 1 条 · 仅简短回应',exact=False).wait_for()
+        assert '单号 G9' not in page.inner_text('#toolBody')
+        press('另选原批次证据表')
+        assert page.locator('.localSheet input[type=file]').count()==1
+        page.click('#toolClose')
+        press('批量核对提醒')
+        page.get_by_text('已核对 1 项 · 未匹配 0 项',exact=True).wait_for()
+        assert not page.locator('.localSheet input[type=file]').count()
+        assert '单号 G9' not in page.inner_text('#toolBody')
+        assert page.evaluate('sheetDesk.files.size===4 && reminders.length===1 && tool.scrollWidth<=tool.clientWidth')
+        page.click('#toolClose')
+        press('断开并返回')
+        press('核对来源 · 第 2 行')
+        assert page.locator('.localSheet input[type=file]').count()==1
+        page.click('#toolClose')
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[
             sample('月度','月份,数量\n2024-02,3'),

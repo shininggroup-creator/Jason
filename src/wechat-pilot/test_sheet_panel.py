@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.366',downloads=[];let lastNote='';
+const deviceVersion='V0.367',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -980,6 +980,7 @@ async function runSchema(){
  const handoff=csvHandoff(checkedBatch,exercise,'本机页面');
  const preview=await csvWalkOpen(flowSheets,exercise.route,ok,noop);
  assert.equal(preview.name,'样例档案');
+ assert.equal(csvWalkProfile(flowSheets,preview).line,2);
  assert.deepEqual(preview.rows.map(r=>r.line),[3]);
  assert.deepEqual(preview.rows.map(r=>r.value),['单号 Q1 报价多少？']);
  assert.equal(exercise.route.type,'manual');assert.equal(exercise.route.after,0);
@@ -990,7 +991,7 @@ async function runSchema(){
  }
  {
   const four=map([await info('月度','月份,数量\n2024-02,4'),
-   await info('人物','conv_id,person_id,称呼\nC1,P1,同名甲\nC2,P2,同名甲'),
+   await info('人物','conv_id,person_id,称呼\nC2,P2,同名甲\nCX,PX,"跨行\n附注"\nC1,P1,同名甲'),
    await info('群分类','conv_id,群名\nG1,合成群'),
    await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nC1,P1,2024-02-01,1,private,单号 S1 报价多少？运费多少？,M1\nC1,P1,2024-02-02,0,private,单号 S1 报价 AUD 20,M2\nC2,P2,2024-02-03,0,private,单号 S1 运费 AUD 60,M3\nG1,,2024-02-04,1,group,群样例,M4')]);
   const batch=await joinLocalSheets(four,ok,noop);
@@ -1000,16 +1001,94 @@ async function runSchema(){
   assert.equal(sample.name,'同名甲');
   assert.deepEqual(sample.rows.map(r=>r.line),[2,3]);
   assert.deepEqual(sample.rows.map(r=>r.value),['单号 S1 报价多少？运费多少？','单号 S1 报价 AUD 20']);
+  const profile=csvWalkProfile(four,sample);
+  assert.deepEqual(profile,{line:5,label:'同名甲',rows:2,last:'2024-02-02',namesakes:2,group:false,canReview:true});
+  const match=csvMonthContact(four,profile,new Map());
+  assert.deepEqual(match.bound,[[0,'C1'],[1,'P1']]);
+  assert.equal(boundKinds.get(match.bound),'direct');
+  assert.equal(csvWalkProfile(four,{...sample}),null);
+  assert.equal(csvWalkProfile(flowSheets,sample),null);
+  sample.name='同名乙';
+  assert.equal(csvWalkProfile(four,sample),null);
+  sample.name='同名甲';
+  sample.rows[0].line=4;
+  assert.equal(csvWalkProfile(four,sample),null);
+  sample.rows[0].line=2;
+  assert.deepEqual(csvWalkProfile(four,sample),profile);
+  assert.equal(csvMonthContact(four,{...profile},new Map()),null);
+  assert.deepEqual(Object.keys(sample),['name','rows']);
+  const people=four.get('人物').file,raw=await people.text();
+  for(const changed of [raw.replace('C1,P1,同名甲','C1,P1,同名乙'),raw.replace('C1,P1','C1,P2'),
+    raw.replace('跨行\n附注','跨行附注'),raw.replace('C2,P2','C1,P1')]){
+   const alt=make('人物',changed);
+   people.slice=(a,b)=>alt.slice(a,b);
+   await assert.rejects(csvWalkOpen(four,audit.route,ok,noop),SheetFault);
+  }
+  delete people.slice;
+  assert.equal(csvWalkProfile(four,await csvWalkOpen(four,audit.route,ok,noop)).line,5);
   const details=csvCheckDetails(batch,audit,'命令行');
-  assert(!/同名甲|S1|AUD|报价|合成群|2024|C1|M1|P1|第 2 行/.test(JSON.stringify([details,audit])));
+  assert(!/同名甲|S1|AUD|报价|合成群|2024|C1|M1|P1|第 [25] 行/.test(JSON.stringify([details,audit])));
   assert.equal(details.receipt.source.sameProfile,true);
   let checks=0;
   assert.equal(await csvWalkOpen(four,audit.route,()=>++checks<3,noop),null);
   await assert.rejects(csvWalkOpen(flowSheets,audit.route,ok,noop),SheetFault);
   await joinLocalSheets(four,ok,noop);
+  assert.equal(csvWalkProfile(four,sample),null);
+  assert.equal(csvMonthContact(four,profile,new Map()),null);
   await assert.rejects(csvWalkOpen(four,audit.route,ok,noop),SheetFault);
   console.log('PASS one profile across search, follow-up and source, namesakes, manual review, cancellation, redaction and stale batches');
  }
+ // A second opening must read only the sampled physical records. Put them
+ // beyond the first 128 KiB chunk and separate them with a namesake's row.
+ for(const encoding of ['utf8','utf16le','utf16be']){
+  const encode=s=>{
+   if(encoding==='utf8')return new TextEncoder().encode(s);
+   const bytes=new Uint8Array(s.length*2),view=new DataView(bytes.buffer);
+   for(let i=0;i<s.length;i++)view.setUint16(i*2,s.charCodeAt(i),encoding==='utf16le');
+   return bytes;
+  };
+  const bytes=s=>encode(s).length;
+  const prefix='\ufeffconv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id,附注\r\n'+
+    'G1,,2024-02-01,0,group,群样例,,G2,"'+'🌱'.repeat(38000)+'\n附注"\r\n\r\n';
+  const ask='C1,P1,2024-02-01,1,private,,单号 S1 报价多少？运费多少？,M1,"跨行\r\n附注"';
+  const between='\r\nC2,P2,2024-02-03,0,private,单号 S1 运费 AUD 60,,M3,\n';
+  const answer='C1,P1,2024-02-02,0,private,单号 S1 报价 AUD 20,,M2,尾行';
+  const body=prefix+ask+between+answer,first=bytes(prefix),last=bytes(prefix+ask+between);
+  const evidence=await info('证据',encode(body));
+  const four=map([evidence,await info('月度','月份,数量\n2024-02,4'),
+   await info('群分类','conv_id,群名\nG1,合成群'),await info('人物','conv_id,person_id,称呼\nC2,P2,同名甲\nC1,P1,同名甲')]);
+  const joined=await joinLocalSheets(four,ok,noop);
+  const {route}=await csvCheckFlow(four,joined,ok,noop);
+  assert.deepEqual(route,{type:'linked',after:1});
+  const file=evidence.file,open=(live=ok)=>csvWalkOpen(four,route,live,noop);
+  const ranges=[];
+  file.slice=(a,b)=>{ranges.push([a,b]);return Blob.prototype.slice.call(file,a,b)};
+  for(let n=0;n<2;n++){
+   ranges.length=0;
+   const sample=await open();
+   assert.equal(csvWalkProfile(four,sample).line,3);
+   assert.deepEqual(sample.rows.map(x=>[x.line,x.side,x.field,x.value]),[
+    [5,'本人','通用文本列','单号 S1 报价多少？运费多少？'],[8,'其他','正文列','单号 S1 报价 AUD 20']]);
+   assert.deepEqual(ranges.sort((a,b)=>a[0]-b[0]),[[first,first+bytes(ask)],[last,last+bytes(answer)]],encoding);
+  }
+  let active=true;
+  file.slice=(a,b)=>{active=false;return Blob.prototype.slice.call(file,a,b)};
+  assert.equal(await open(()=>active),null);
+  assert(!active);
+  const malformed=encode(body);
+  if(encoding==='utf8')malformed[first]=255;
+  else new DataView(malformed.buffer).setUint16(first,0xdc00,encoding==='utf16le');
+  const changed=[ask.replace('C1,P1','C2,P2'),ask.replace('02-01','02-09'),ask.replace('1,private','0,private'),
+   ask.replace('private','unknown'),ask.replace('M1','M9'),ask.replace(',,单号',',单号').replace(',M1',',,M1')];
+  for(const data of [malformed,...changed.map(s=>encode(prefix+s+between+answer)),encode(body.replace('AUD 20','AUD 30'))]){
+   assert.equal(data.length,file.size);
+   const alt=make('证据',data);
+   file.slice=(a,b)=>alt.slice(a,b);
+   await assert.rejects(open(),SheetFault);
+  }
+  delete file.slice;
+ }
+ console.log('PASS bounded walk reread, UTF-8/16, multiline offsets, namesakes, cancellation, malformed and changed evidence');
  assert(handoff.includes('查询 5/5')&&handoff.includes('证据 4')&&handoff.includes('媒体占位 1'));
  assert(handoff.includes('私聊 3/3')&&handoff.includes('群聊 1/1')&&handoff.includes('未关联合计 0'));
  assert(handoff.includes('未验证历史完整性')&&!handoff.includes('第 2 行'));
@@ -1642,7 +1721,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.366 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.367 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1726,7 +1805,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.366 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.367 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1918,6 +1997,12 @@ const assert=require('node:assert/strict');
  assert.equal(result.passed,5);
  assert(!/虚构|样例|末行|G1999|报价/.test([...localSheetReceipt(data),...csvFlowReceipt(result)].join('')));
  console.log('PASS 5/5 queries including final group row',Math.round(performance.now()-start),'ms');
+ bytes=0;
+ const reopened=await csvWalkOpen(files,result.route,ok,nop);
+ assert.equal(reopened.rows[0].line,2000000);
+ assert.equal(csvWalkProfile(files,reopened).namesakes,4000);
+ assert.equal(bytes,Buffer.byteLength('C0,2025-02-04,我,私聊,单号 S1 报价多少？'));
+ console.log('PASS follow-up source near end of 2M rows, one evidence row read',bytes,'bytes');
  bytes=0;
  const evidence=files.get('证据');
  const recent=await csvCircleScan(evidence,null,ok,nop,'2025-02-05');
@@ -2403,6 +2488,10 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('在本机核对这条跟进')
         walk.get_by_text('单号 S1 报价 AUD 20',exact=True).wait_for(timeout=5000)
         assert '同名甲' in walk.inner_text() and '运费 AUD 60' not in walk.inner_text()
+        assert '同名档案 2 份' in walk.inner_text() and '人物表第 2 行' in walk.inner_text()
+        assert walk.locator('.walkPerson .face').count()==1
+        assert '头像占位' in walk.inner_text() and '本次编号' in walk.inner_text()
+        assert all(x not in walk.inner_text() for x in ['C1','P1','C2','P2'])
         assert '第 2 行' in walk.inner_text() and '第 3 行' in walk.inner_text()
         assert 'S1' not in page.locator('.deskHandoff').inner_text()
         for width in (320,390,920):
@@ -2411,6 +2500,18 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('收起跟进样本')
         assert '同名甲' not in page.inner_text('#toolBody') and not walk.locator('p').count()
         press('在本机核对这条跟进')
+        press('查看这位联系人的提问与承诺')
+        page.locator('.sheetRecap').wait_for()
+        assert '同名甲' in page.locator('.recapHead').inner_text()
+        assert '联系前回顾 · 可查 2 行' in page.inner_text('#toolBody')
+        assert '运费 AUD 60' not in page.inner_text('#toolBody')
+        press('返回四表核对')
+        checked(5)
+        assert '同名甲' not in page.inner_text('#toolBody') and not walk.locator('canvas').count()
+        assert all(x not in page.inner_text('#toolBody') for x in ['S1','AUD 20','AUD 60'])
+        assert page.evaluate("document.activeElement.textContent==='在本机核对这条跟进'")
+        press('在本机核对这条跟进')
+        walk.get_by_text('单号 S1 报价 AUD 20',exact=True).wait_for(timeout=5000)
         page.click('#toolClose')
         press('断开并返回')
         assert not errors and not requests

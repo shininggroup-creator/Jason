@@ -201,7 +201,7 @@ def main(argv=None):
         reason = exc.args[0] if isinstance(exc,CheckFault) and exc.args[0] in ERRORS else 'invalid'
         report = dict(state='stopped',reason=reason,exitCode=2 if reason=='cancelled' else 1)
     if quiet:
-        report.update(schema='WX-GROUP-CHECK/1',version='0.366.2')
+        report.update(schema='WX-GROUP-CHECK/1',version='0.367')
         print(json.dumps(report,ensure_ascii=True))
     elif 'reason' in report:
         print(ERRORS[report['reason']])

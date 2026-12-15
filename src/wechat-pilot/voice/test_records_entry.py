@@ -71,7 +71,7 @@ class Entry(unittest.TestCase):
 
     def test_unknown_diagnostic_does_not_echo_input(self):
         for item in ({'table':'synthetic', 'code':'missing'}, {'table':'证据', 'code':'synthetic'}):
-            self.failure(lambda *a, **kw: dict(schema='WX-LOCAL-001/1', version='0.379', exitCode=1,
+            self.failure(lambda *a, **kw: dict(schema='WX-LOCAL-001/1', version='0.380', exitCode=1,
                                                phase='files', diagnostics=[item]), 'receipt')
         self.failure(OSError('synthetic'), 'failure')
 

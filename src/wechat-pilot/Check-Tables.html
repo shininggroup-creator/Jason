@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-umLHSVRJaYyPTAySySQmVYwV9L7hp1evYEnV06Xawss='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-d4HZXwRb1+hPr5OUUxMV+hmk0H93uAeFJRr9mVzvOkM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.379</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.380</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -598,7 +598,7 @@ function profileCounter(t,p,record=null){
   if(!item?.seen||item.count!==1)return null;
   return {rows:item.rows,last:item.last,namesakes:item.namesakes};
  }
- return {person,entry,finish,status,card};
+ return {person,entry,finish,status,card,lookup};
 }
 async function csvProfileCheck(t,p,live,progress){
  const {person,entry,finish}=profileCounter(t,p);

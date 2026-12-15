@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.379',downloads=[];let lastNote='';
+const deviceVersion='V0.380',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1833,6 +1833,35 @@ async function runSchema(){
   assert.equal(deskLinks.get(t).briefLimited,true);
   assert.equal(joined.profiles.people.linked,1);
  }
+ // An explicit disclosure seeks the exact linked profile, never a namesake.
+ for(const encoding of ['utf8','utf16le']){
+  const encode=s=>{
+   if(encoding==='utf8')return new TextEncoder().encode(s);
+   const bytes=new Uint8Array(s.length*2),view=new DataView(bytes.buffer);
+   for(let i=0;i<s.length;i++)view.setUint16(i*2,s.charCodeAt(i),encoding==='utf16le');
+   return bytes;
+  };
+  const people=label=>make('人物',encode('\ufeffconv_id,称呼\r\nXA,'+label+'\r\nXZ,同名案例\r\n'));
+  const p=await csvInspect(people('同名案例'),true);
+  const t=await info('证据','conv_id,时间,is_me,chat_type,原文\nXA,2025-02-03,0,private,单号 T42 报价多少？\nXZ,2025-02-04,0,private,普通文字');
+  const files=map([p,t,await info('月度','月份,数量\n2025-02,2'),await info('群分类','conv_id,群名\nXG,合成群')]);
+  let first;
+  await joinLocalSheets(files,ok,noop,true,scan=>first=scan);
+  const binding=first.bindings.get(first.entries[0]);
+  const slice=p.file.slice.bind(p.file);
+  let bytes=0;
+  p.file.slice=(...args)=>{const part=slice(...args);bytes+=part.size;return part};
+  assert.equal(await csvCirclePerson(t,p,binding,()=>false),null);
+  assert.equal(bytes,0);
+  const person=await csvCirclePerson(t,p,binding,ok);
+  assert.equal(person.name,'同名案例');assert.equal(person.line,2);assert.equal(person.namesakes,2);
+  assert(bytes>0&&bytes<p.file.size/2);
+  const changed=people('变更案例');
+  assert.equal(p.file.size,changed.size);
+  p.file.slice=changed.slice.bind(changed);
+  await assert.rejects(csvCirclePerson(t,p,binding,ok),e=>e instanceof SheetFault&&!e.message.includes('案例'));
+  await assert.rejects(csvCirclePerson(t,await info('人物','conv_id,称呼\nXA,另一批'),binding,ok),SheetFault);
+ }
  // Do not copy decoder errors, header names or physical positions into a handoff.
  {
   const scope=validRows.map(x=>x.file);
@@ -2053,7 +2082,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.379 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.380 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2137,7 +2166,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.379 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.380 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -4011,6 +4040,23 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert page.evaluate('scanCount')==0 and '2024-02-16' in page.inner_text('#deskNext')
         assert '我答应的约期' in page.inner_text('#deskNext')
         assert not page.locator('#localDesk .sheetCell').count()
+        press('逐条看称呼和原句')
+        single=page.locator('.circleSingle')
+        single.locator('.sheetCell').first.wait_for()
+        assert '样例同名' in single.inner_text() and '同名 2 份' in single.inner_text()
+        assert '人物表第 3 行' in single.inner_text() and 'Q3' in single.inner_text() and 'Q2' not in single.inner_text()
+        press('下一条原句')
+        single.locator('.sheetCell').first.wait_for()
+        assert '人物表第 2 行' in single.inner_text() and 'Q2' in single.inner_text() and 'Q3' not in single.inner_text()
+        press('上一条原句')
+        single.locator('.sheetCell').first.wait_for()
+        press('收起本条原句')
+        assert not single.locator('.sheetCell').count() and '样例同名' not in single.text_content()
+        press('回到列表')
+        assert page.locator('.circleBrief .circlePerson').count()==3
+        assert '样例同名' not in page.locator('.circleBrief').text_content()
+        page.click('#toolClose')
+        assert page.evaluate('scanCount')==0
         press('先看近期跟进')
         page.locator('.circleBrief').wait_for()
         assert '待核约期 2024-02-16' in page.locator('.circleBrief .circlePerson').first.inner_text()

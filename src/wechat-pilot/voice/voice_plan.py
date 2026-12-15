@@ -22,6 +22,10 @@ _SENSITIVE = re.compile(
 _DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$) *(?:\.|$)", re.I)
 
 
+class MixedManifest(ValueError):
+    """A group-only inventory contained a private conversation."""
+
+
 class _Skip(ValueError):
     """A fixed counter key, never input text."""
 
@@ -173,12 +177,29 @@ def verified_bytes(root: Path, job: dict) -> bytes:
 
 def plan(root: Path, manifest: Path, groups: Path | None = None) -> tuple[list[dict], dict]:
     """Select unique messages first, then deduplicate audio by full file hash."""
+    return _scan(root, manifest, groups, report=None)
+
+
+def group_report(root: Path, manifest: Path, groups: Path, *, guard=None) -> tuple[dict, list[dict]]:
+    """Return aggregate counts and anonymous per-group counts in list order."""
+    report = {}
+    _, counts = _scan(root, manifest, groups, report=report, guard=guard)
+    return counts, list(report.values())
+
+
+def _scan(root, manifest, groups, *, report, guard=None):
     allowed = set()
     if groups is not None:
         for (conv,) in _rows(groups, ["conv_id"], allow_empty=True):
             if not _identifier(conv, conversation=True):
                 raise ValueError("invalid group list")
+            if report is not None:
+                if conv in allowed or len(allowed) >= 5000:
+                    raise ValueError("invalid group list")
+                report[conv] = dict(ordinal=len(allowed) + 1, rows=0, ready=0, reasons={})
             allowed.add(conv)
+    if report is not None and not allowed:
+        raise ValueError("group list required")
 
     # An unapproved or late row can invalidate an earlier one. Finish reading
     # the inventory before performing any filesystem operation on audio.
@@ -188,25 +209,36 @@ def plan(root: Path, manifest: Path, groups: Path | None = None) -> tuple[list[d
     candidates = {}
     counts = Counter(rows=0, jobs=0, selected_rows=0, private_rows=0,
                      group_rows=0, skipped_rows=0, ms=0)
+
+    def skip(conv, reason):
+        counts[reason] += 1
+        if report is not None and conv in report:
+            reasons = report[conv]["reasons"]
+            reasons[reason] = reasons.get(reason, 0) + 1
+
     for conv, msg, kind, file, approval in _rows(manifest, _MANIFEST):
+        if report is not None and kind.strip().casefold() == "private":
+            raise MixedManifest("group-only inventory required")
         counts["rows"] += 1
         if conv in allowed:
             present_groups.add(conv)
+            if report is not None:
+                report[conv]["rows"] += 1
         key = (conv, msg)
         if kinds.setdefault(conv, kind) != kind:
             kinds[conv] = None
         if not _identifier(conv, conversation=True) or not _identifier(msg):
-            counts["invalid_id"] += 1
+            skip(conv, "invalid_id")
             blocked.add(_path_key(file))
         elif key in candidates:
             # Preserve a tombstone so a third copy cannot become eligible.
             previous = candidates[key]
             if previous is not None:
                 blocked.add(_path_key(previous[1]))
-                counts["duplicate_key"] += 1
+                skip(conv, "duplicate_key")
                 candidates[key] = None
             blocked.add(_path_key(file))
-            counts["duplicate_key"] += 1
+            skip(conv, "duplicate_key")
         else:
             candidates[key] = (kind, file, approval)
 
@@ -218,40 +250,47 @@ def plan(root: Path, manifest: Path, groups: Path | None = None) -> tuple[list[d
         kind, file, approval = candidate
         if (kind not in ("private", "group") or kinds[conv] != kind
                 or (kind == "private" and conv.endswith("@chatroom"))):
-            counts["uncertain_chat"] += 1
+            skip(conv, "uncertain_chat")
         elif approval != "yes":
-            counts["unapproved"] += 1
+            skip(conv, "unapproved")
         elif kind == "group" and conv not in allowed:
-            counts["unselected_group"] += 1
+            skip(conv, "unselected_group")
         else:
             selected.append((key, kind, file))
             continue
         blocked.add(_path_key(file))
 
+    if guard is not None:
+        guard(full=True)
     jobs = {}
     ready_groups = set()
     for key, kind, file in selected:
+        conv = key[0]
         if _path_key(file) in blocked:
-            counts["blocked_path"] += 1
+            skip(conv, "blocked_path")
             continue
+        if guard is not None:
+            guard(full=False)
         try:
             path = _audio_path(root, file)
             _, ms, digest = _read_audio(path)
         except _Skip as exc:
-            counts[str(exc)] += 1
+            skip(conv, str(exc))
             continue
         except FileNotFoundError:
-            counts["missing"] += 1
+            skip(conv, "missing")
             continue
         except (OSError, ValueError):
-            counts["unreadable"] += 1
+            skip(conv, "unreadable")
             continue
         if digest not in jobs:
             jobs[digest] = dict(path=path, sha256=digest, ms=ms, refs=[], _relative=file)
             counts["ms"] += ms
         jobs[digest]["refs"].append(key)
         if kind == "group":
-            ready_groups.add(key[0])
+            ready_groups.add(conv)
+            if report is not None:
+                report[conv]["ready"] += 1
         counts[kind + "_rows"] += 1
         counts["selected_rows"] += 1
     # One clip can be referenced by multiple groups. Count distinct selected

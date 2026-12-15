@@ -39,6 +39,15 @@ def exercise(page, screenshot):
     info = page.locator("#info")
     rows = page.locator("#list")
 
+    ordinals = rows.locator(".ordinal")
+    guide = page.locator("#orderGuide")
+
+    def expect_order(ids, start=1):
+        expect(ordinals).to_have_text([f"名单第 {i} 项" for i in range(start, start + len(ids))])
+        expect(rows.locator("label span small:first-of-type")).to_have_text(ids)
+        expect(page.locator(":checked")).to_have_count(len(ids))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
     def load(data, button=choose, name="sample.csv"):
         with page.expect_file_chooser() as pending:
             button.click()
@@ -54,8 +63,10 @@ def exercise(page, screenshot):
     expect(page.locator(":checked")).to_have_count(0)
     assert "全选" not in page.locator("body").inner_text()
     expect(page.locator("body")).to_contain_text('展会, "春季"')
-    checks.nth(1).check()
+    # Reverse the click order and leave gaps in the source table.
     checks.nth(2).check()
+    checks.nth(1).check()
+    expect(ordinals).to_have_count(0)
     expect(summary).to_have_text("已选 2 个群 · 19 条语音")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if screenshot:
@@ -71,6 +82,9 @@ def exercise(page, screenshot):
     review.click()
     expect(checks).to_have_count(2)
     expect(search).to_be_hidden()
+    expect_order(["G02@chatroom", "G03"])
+    expect(guide).to_contain_text("同一份")
+    expect(guide).to_contain_text("旧序号失效")
     with page.expect_download() as pending:
         save.click()
     download = pending.value
@@ -79,12 +93,20 @@ def exercise(page, screenshot):
     handoff = page.locator("#handoff")
     expect(handoff).to_contain_text("2 个群")
     expect(handoff).to_contain_text("不会替换")
+    expect(handoff).to_contain_text("Check-Groups.cmd")
+    expect(handoff).to_contain_text("只读盘点")
+    expect_order(["G02@chatroom", "G03"])
+    if screenshot:
+        page.screenshot(path=screenshot.with_name(screenshot.stem + "-review-390.png"), full_page=True)
     assert "G02" not in handoff.inner_text() and "设计" not in handoff.inner_text()
     close.click()
+    expect(ordinals).to_have_count(0)
+    expect(guide).to_be_hidden()
     expect(search).to_have_value("设计")
     expect(save).to_be_disabled()
     checks.last.uncheck()
     expect(handoff).to_contain_text("选择已变")
+    expect(handoff).to_contain_text("旧序号失效")
     expect(summary).to_have_text("已选 1 个群 · 12 条语音")
     reset.click()
     expect(handoff).to_contain_text("不会取消")
@@ -184,9 +206,11 @@ def exercise(page, screenshot):
     review.click()
     expect(checks).to_have_count(2)
     expect(rows).to_contain_text("001")
+    expect_order(["001", "甲群"])
     if screenshot:
         page.screenshot(path=screenshot.with_name(screenshot.stem + "-review.png"), full_page=True)
     checks.last.click()
+    expect_order(["001"])
     expect(checks).to_have_count(1)
     close.click()
     expect(search).to_have_value("外贸")
@@ -237,6 +261,7 @@ def exercise(page, screenshot):
     checks.last.check()
     review.click()
     expect(checks).to_have_count(3)
+    expect_order(["G0", "G50", "G2002"])
     with page.expect_download() as pending:
         save.click()
     assert pending.value.path().read_bytes() == b"conv_id\r\nG0\r\nG50\r\nG2002\r\n"
@@ -248,18 +273,38 @@ def exercise(page, screenshot):
     expect(checks).to_have_count(1)
     expect(checks.first).not_to_be_checked()
     search.fill("")
-    for index in range(50):
-        checks.nth(index).check()
+    # Select across two pages in reverse order. Recheck the identifiers
+    # crossing the page boundary when the first and final rows are removed.
     next_page.click()
+    checks.nth(1).check()
     checks.first.check()
+    previous.click()
+    for index in reversed(range(50)):
+        checks.nth(index).check()
     review.click()
+    expect_order([f"G{i}" for i in range(50)])
     expect(save).to_be_disabled()
     next_page.click()
+    expect_order(["G50", "G51"], start=51)
     expect(save).to_be_enabled()
+    previous.click()
+    checks.first.click()
+    expect_order([f"G{i}" for i in range(1, 51)])
+    next_page.click()
+    expect_order(["G51"], start=51)
+    checks.first.click()
+    expected = [f"G{i}" for i in range(1, 51)]
+    expect_order(expected)
+    expect(next_page).to_be_hidden()
+    with page.expect_download() as pending:
+        save.click()
+    assert pending.value.path().read_bytes() == "\r\n".join(["conv_id", *expected, ""]).encode()
     close.click()
     expect(save).to_be_disabled()
     review.click()
+    expect_order(expected)
     reset.click()
+    expect(ordinals).to_have_count(0)
     expect(review).to_be_disabled()
     expect(save).to_be_disabled()
     load(SAMPLE)
@@ -291,7 +336,7 @@ def main():
         exercise(page, args.screenshot)
         browser.close()
     assert not issues, issues
-    print("PASS: group picker, CSV validation, offline export and 320/390px layouts, classification, pagination and review")
+    print("PASS: group picker, CSV validation, offline export and 320/390px layouts, classification, pagination, review and CSV numbering")
 
 
 if __name__ == "__main__":

@@ -148,6 +148,94 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(tuple(counts[k] for k in ("requested_groups", "ready_groups",
                                                            "unavailable_groups", "missing_groups")), expected)
 
+    def test_group_report_uses_one_inventory_pass_and_list_order(self):
+        self.groups.write_text("conv_id\nLate\nAbsent\nEarly\nHeld\n", encoding="utf-8-sig")
+        self.manifest_for(
+            row("Early", kind="group"), row("Early", "B", "group"),
+            row("Held", kind="group", file="restricted.wav", approved="no"),
+            row("Late", "C", "group"), row("Late", "D", "group", "unknown.wav"),
+            row("Outside", kind="group", file="unknown.wav"))
+        expected = plan(self.root, self.manifest, self.groups)[1]
+        with patch("voice_plan._rows", wraps=voice_plan._rows) as tables, patch(
+                "voice_plan._read_audio", wraps=voice_plan._read_audio) as audio:
+            counts, rows = voice_plan.group_report(self.root, self.manifest, self.groups)
+        self.assertEqual([call.args[0] for call in tables.call_args_list], [self.groups, self.manifest])
+        self.assertEqual([call.args[0] for call in audio.call_args_list], [self.audio] * 3)
+        self.assertEqual(counts, expected)
+        self.assertEqual(counts["jobs"], 1)
+        self.assertEqual(counts["unselected_group"], 1)
+        self.assertEqual(rows, [
+            dict(ordinal=1, rows=2, ready=1, reasons={"blocked_path": 1}),
+            dict(ordinal=2, rows=0, ready=0, reasons={}),
+            dict(ordinal=3, rows=2, ready=2, reasons={}),
+            dict(ordinal=4, rows=1, ready=0, reasons={"unapproved": 1}),
+        ])
+
+    def test_group_report_every_row_has_one_outcome(self):
+        self.groups.write_text("conv_id\nGA\nGB\n", encoding="utf-8")
+        (self.root / "empty.wav").write_bytes(b"")
+        (self.root / "bad.wav").write_bytes(b"invalid")
+        (self.root / "short.wav").write_bytes(wav(799))
+        with (self.root / "large.wav").open("wb") as output:
+            output.truncate(24000001)
+        self.manifest_for(
+            row("GA", "", "group", "invalid-id.wav"),
+            row("GA", "Dup", "group", "a.wav"), row("GA", "Dup", "group", "b.wav", "no"),
+            row("GA", "Dup", "group", "c.wav"), row("GA", "Blocked", "group", "C.wav"),
+            row("GA", "No", "group", "d.wav", "no"), row("GA", "Ready", "group"),
+            row("GB", "One", "group", "conflict.wav"), row("GB", "Two", "unknown", "x.wav"),
+            *(row("GA", f"Id{i}", "group", name) for i, name in enumerate((
+                "../outside.wav", "empty.wav", "bad.wav", "short.wav", "large.wav",
+                "missing.wav", "locked.wav"))))
+        read = voice_plan._read_audio
+
+        def simulated_access(path):
+            if path.name == "locked.wav":
+                raise PermissionError("private detail")
+            return read(path)
+
+        with patch("voice_plan._read_audio", simulated_access):
+            counts, rows = voice_plan.group_report(self.root, self.manifest, self.groups)
+            self.assertEqual(counts, plan(self.root, self.manifest, self.groups)[1])
+        self.assertEqual(rows, [
+            dict(ordinal=1, rows=14, ready=1, reasons=dict(
+                invalid_id=1, duplicate_key=3, blocked_path=1, unapproved=1, unsafe_path=1,
+                empty=1, invalid_wav=1, duration=1, too_large=1, missing=1, unreadable=1)),
+            dict(ordinal=2, rows=2, ready=0, reasons={"uncertain_chat": 2}),
+        ])
+        for item in rows:
+            self.assertEqual(item["rows"], item["ready"] + sum(item["reasons"].values()))
+            self.assertTrue(all(type(n) is int and n > 0 for n in item["reasons"].values()))
+
+    def test_group_report_refuses_private_rows_before_audio(self):
+        self.groups.write_text("conv_id\nGA\n", encoding="utf-8")
+        for entry in (row("Other"), row("GA", "N", "private", approved="no"), row("", ""),
+                      row("Other",kind="Private"), row("Other",kind="private ")):
+            self.manifest_for(row("GA", kind="group"), entry)
+            with patch("voice_plan._audio_path", side_effect=AssertionError):
+                with self.assertRaises(voice_plan.MixedManifest) as caught:
+                    voice_plan.group_report(self.root, self.manifest, self.groups)
+            self.assertIsInstance(caught.exception, ValueError)
+            self.assertNotIn("Other", str(caught.exception))
+            self.assertNotIn("GA", str(caught.exception))
+
+    def test_group_report_requires_distinct_bounded_list_only_in_report_mode(self):
+        self.manifest_for(row("G1", kind="group"))
+        full = "conv_id\n" + "".join(f"G{i}\n" for i in range(5000))
+        with patch("voice_plan._read_audio", side_effect=AssertionError):
+            with self.assertRaises(ValueError):
+                voice_plan.group_report(self.root, self.manifest, None)
+            for value in ("", "conv_id\n", "conv_id\nG1\nG1\n", full + "G5000\n"):
+                self.groups.write_text(value, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    voice_plan.group_report(self.root, self.manifest, self.groups)
+        self.assertEqual(plan(self.root, self.manifest, self.groups)[1]["requested_groups"], 5001)
+        self.groups.write_text(full, encoding="utf-8")
+        counts, rows = voice_plan.group_report(self.root, self.manifest, self.groups)
+        self.assertEqual(len(rows), 5000)
+        self.assertEqual(counts["missing_groups"], 4999)
+        self.assertEqual(rows[-1], dict(ordinal=5000, rows=0, ready=0, reasons={}))
+
     def test_ambiguous_identifiers(self):
         invalid = ["", "unknown", "0", "我", "un\u200bknown", " X", "X ", "X\n", "A" * 101,
                    "X@fake", "=X", "password", "0" * 10, "N/A", "null", "a/b", "bank", "passport", "令牌", "账户"]

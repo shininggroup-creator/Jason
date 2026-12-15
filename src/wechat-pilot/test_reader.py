@@ -1,6 +1,7 @@
 """Verify user-enabled offline navigation and decrypt an encrypted plan with the server unreachable."""
 from http.server import ThreadingHTTPServer
 import threading
+import hashlib
 import json
 from playwright.sync_api import Error as PlaywrightError
 import secrets
@@ -52,7 +53,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),serve.Viewer) as server, sync_playwrigh
     ctx.on('page',lambda page:page.on('pageerror',lambda e:errors.append(str(e))))
     ctx.add_init_script("indexedDB.open=()=>{throw Error('Unexpected DB access')}")
     reader=ctx.new_page()
-    reader.goto(url)
+    clean=hashlib.sha256(reader.goto(url).body()).hexdigest()
     assert not reader.evaluate('navigator.serviceWorker.getRegistrations().then(a=>a.length)')
     reader.wait_for_selector('#readerStatus:has-text("尚未启用")')
     assert reader.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -84,8 +85,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),serve.Viewer) as server, sync_playwrigh
     p.wait_for_selector('#toolBody:has-text("核实库存")')
     p.locator('#toolBody input[type=checkbox]').check()
     assert p.evaluate("tool.scrollWidth<=tool.clientWidth")
-    assert p.evaluate("""async()=>{const names=await caches.keys(),c=await caches.open(names[0]),keys=await c.keys();
-     return names.length===1&&keys.length===1&&keys[0].url===location.href&&!(await (await c.match(keys[0])).text()).includes('核实库存')}""")
+    # A stock query may also occur in the shipped UI. Verify the bytes of
+    # the entire empty page instead of scanning for one common phrase.
+    cached=p.evaluate("""async()=>{
+     const names=await caches.keys();
+     if(names.length!==1)return null;
+     const c=await caches.open(names[0]),keys=await c.keys();
+     if(keys.length!==1||keys[0].url!==location.href)return null;
+     const data=await (await c.match(keys[0])).arrayBuffer();
+     const hash=await crypto.subtle.digest("SHA-256",data);
+     return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+    }""")
+    assert cached==clean
     p.get_by_text('导出核对回执',exact=True).click()
     for label in ['导出交接口令','重复交接口令']:
         p.get_by_label(label,exact=True).fill(key)

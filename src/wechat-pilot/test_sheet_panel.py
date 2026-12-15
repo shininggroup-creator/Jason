@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.381',downloads=[];let lastNote='';
+const deviceVersion='V0.382',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1862,6 +1862,29 @@ async function runSchema(){
   await assert.rejects(csvCirclePerson(t,p,binding,ok),e=>e instanceof SheetFault&&!e.message.includes('案例'));
   await assert.rejects(csvCirclePerson(t,await info('人物','conv_id,称呼\nXA,另一批'),binding,ok),SheetFault);
  }
+
+ // Action, context and direction must all agree. These rows use the
+ // normalized side stored by csvSide(), not the text printed in the UI.
+ {
+  for(const phrase of ['请不要再联系我','別聯繫我','退订','Please do not contact me','STOP messaging me'])
+   assert(csvStopRequest(phrase));
+  assert(!csvStopRequest('我想联系你核对样品规格'));
+  const ask={kind:'提问',side:'其他',topic:'报价、库存',matched:['库存']};
+  const label='对方问过的';
+  const plan=csvResponsePlan(ask,label);
+  assert.equal(plan.action,'拟回复');
+  assert.equal(plan.subject,'报价');
+  assert(!plan.short.includes('库存')&&!plan.polite.includes('库存'));
+  assert.equal(csvResponsePlan(ask,'我问过的'),null);
+  for(const alt of [{duplicate:true},{cancel:true},{promised:true},{mediaHint:true},{reason:'需手动查往来'},
+    {newer:true},{checkLines:[{}]},{topic:'支付'},{side:'未知'},{progress:['报价']},{askedAgain:['报价']}])
+   assert.equal(csvResponsePlan({...ask,...alt},label),null);
+  assert.equal(csvResponsePlan({...ask,side:'本人'},'我问过的').action,'拟跟进');
+  const pledge={kind:'承诺',side:'其他',topic:'样品'};
+  assert.equal(csvResponsePlan(pledge,'对方约期').action,'拟跟进');
+  assert.equal(csvResponsePlan({...pledge,side:'本人'},'我的约期').action,'拟回复');
+  assert.equal(csvResponsePlan({...pledge,later:[{kind:'完成'}]},'对方约期'),null);
+ }
  // Do not copy decoder errors, header names or physical positions into a handoff.
  {
   const scope=validRows.map(x=>x.file);
@@ -2082,7 +2105,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.381 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.382 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2166,7 +2189,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.381 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.382 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2651,6 +2674,28 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.locator('.deskSingle').click()
         page.locator('.circleSingle .sheetCell').first.wait_for()
         assert '起始页样例' in page.locator('.circleSingle').inner_text()
+        card=page.locator('.circleSingle')
+        card.get_by_role('button',name='拟回复',exact=True).click()
+        draft=card.locator('.sheetResponse')
+        field=draft.locator('textarea')
+        ok=draft.locator('input[type=checkbox]')
+        copy=draft.get_by_role('button',name='复制草稿',exact=True)
+        assert '报价' in field.input_value() and copy.is_disabled()
+        ok.check()
+        draft.get_by_role('button',name='客气',exact=True).click()
+        assert not ok.is_checked() and '您好' in field.input_value()
+        field.fill('请不要再联系我')
+        assert ok.is_disabled() and copy.is_disabled()
+        draft.get_by_role('button',name='恢复建议',exact=True).click()
+        assert not ok.is_checked() and copy.is_disabled()
+        page.evaluate("""()=>{window.replyTest=[];Object.defineProperty(navigator,'clipboard',
+         {configurable:true,value:{writeText:async text=>window.replyTest.push(text)}})}""")
+        ok.check()
+        copy.click()
+        draft.locator('.responseNotice').filter(has_text='已复制，未发送').wait_for()
+        assert page.evaluate('replyTest')==[field.input_value()]
+        assert not ok.is_checked() and copy.is_disabled()
+        page.evaluate("()=>{delete navigator.clipboard;delete window.replyTest}")
         page.click('#toolClose')
         page.get_by_role('button',name='查看核对结果').click()
         page.locator('.deskTiming summary').click()

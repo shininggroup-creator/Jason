@@ -57,7 +57,15 @@ async function run(){
  assert(p.tags.includes('隔月再见')&&p.tags.includes('双方发言'));
  assert(a.tags.includes('连续两月')&&a.tags.includes('双方发言')&&!a.tags.includes('我提过工作'));
  assert(!/旧记录|P1|加班|多行|工作室|验证码|做报价/.test(JSON.stringify(data.people)));
- assert.deepEqual(Array.from(data.counts.values()),[5,2,1,1,1,2,1,2]);
+ assert.deepEqual(Array.from(data.counts.values()),[5,2,1,1,1,2,1,2,1,2,0]);
+ for(const extra of ['C,P3,2025-01-11,?,private,未知方向','C,P3,2025-01,1,private,月份行']){
+  const review=await scan([rows[0],'C,P3,2025-01-05,0,private,样本',extra]);
+  assert.equal(review.counts.get('仅见对方发言'),0);assert.equal(review.counts.get('日期或方向待核'),1);
+ }
+ const separate=await scan([rows[0],'C,P3,2025-01-05,0,private,样本','C,P4,2025-01-06,1,private,另一方',
+     'C,P3,2025-01-05,1,group,忽略','C,P3,2025-01-05,1,private,[语音消息]']);
+ assert.equal(separate.counts.get('仅见对方发言'),1);assert.equal(separate.counts.get('仅见本人发言'),1);
+ assert.equal(separate.counts.get('双方发言'),0);
  assert.equal(data.stats.group,2);assert.equal(data.stats.noKey,1);assert.equal(data.stats.uncertain,4);
  const samples=await csvPeopleSources(t,data,p,yes,nop);
  assert.deepEqual(samples.map(h=>h.line),[22,4,5]);
@@ -97,6 +105,9 @@ async function ui(){
  const choice=select();choice.value='2025-01';choice.onchange();
  await click('本月与谁往来');
  assert(has('本月 5 组')&&has('双方发言 2 组')&&!has('示例同名')&&!has('请核对'));
+ await click('仅见本人发言');assert(has('仅见本人发言 · 1 组')&&!has('仅一次'));
+ await click('仅见对方发言');assert(has('仅见对方发言 · 2 组'));
+ await click('本月有记录');
  await click('显示本页称呼');
  assert.equal(all(content).filter(e=>e.textContent==='示例同名').length,2);
  assert(has('称呼待核')&&!has('重复'));

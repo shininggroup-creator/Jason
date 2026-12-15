@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.353',downloads=[];let lastNote='';
+const deviceVersion='V0.354',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1196,7 +1196,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.353 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.354 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1242,7 +1242,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.353 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.354 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1825,11 +1825,33 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '联系前回顾 · 可查 3 行' in page.inner_text('#toolBody')
         assert '核对示例甲' in page.inner_text('.sheetRecap')
         assert all(w not in page.inner_text('#toolBody') for w in ('P1','AUD','报价多少','图纸','发货'))
+        press('跨年核对发言方向')
+        press('仅见本人发言 · 2 个月')
+        assert '2023-11 · 仅见本人发言' in page.inner_text('.monthSides')
+        assert page.locator('.monthSides .proofText:visible').count()==0
+        assert page.locator('.monthSides .yearOptions').first.evaluate('''el=>{
+          const chosen=el.querySelector('button[aria-pressed="true"]'),other=el.querySelector('button[aria-pressed="false"]');
+          return getComputedStyle(chosen).backgroundColor!==getComputedStyle(other).backgroundColor;
+        }''')
+        assert '报价多少' not in page.inner_text('.monthSides')
+        press('2023-11 本人样本')
+        page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        assert '证据表第 2 行' in page.inner_text('.monthSides')
+        assert page.locator('.monthSides .proofText:visible').count()==1
+        assert 'AUD' not in page.inner_text('#toolBody')
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('仅见对方发言 · 1 个月')
+        assert '报价多少' not in page.inner_text('#toolBody')
+        press('2024-01 对方样本')
+        page.get_by_text('单号 T1 我明天发货',exact=True).wait_for()
         press('我答应过的 · 1')
+        assert '我明天发货' not in page.inner_text('#toolBody')
         press('查看第 6 行及后续')
         page.locator('#toolBody').get_by_text('单号 A1 我会发图纸',exact=True).first.wait_for()
         assert 'AUD' not in page.inner_text('#toolBody')
         press('返回上次查询')
+        assert page.get_by_role('button',name='仅见对方发言 · 1 个月',exact=True).get_attribute('aria-pressed')=='true'
+        assert '我明天发货' not in page.inner_text('#toolBody')
         press('对方答应过的 · 1')
         assert page.get_by_role('button',name='查看第 7 行及后续').count()==1
         press('返回原月份')

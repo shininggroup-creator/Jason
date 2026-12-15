@@ -52,6 +52,50 @@ async function run(){
  assert.deepEqual(data.focus,{mine:1,theirs:1,minePromised:1,theyPromised:1,changed:1});
  assert(!/合成甲|C1|P1|T1|M1|验证码|原文|AUD|跨行/.test(JSON.stringify(data)));
  const {history}=data;
+ const scopeTimeline=(await csvContactScan(t,bound,yes,nop,'2026-12-01')).timeline;
+ assert.deepEqual(scopeTimeline.map(m=>[m.month,m.status,m.mine,m.theirs,m.unclear]),[
+  ['2026-04','日期或方向待核',0,0,1],['2025-02','日期或方向待核',2,0,1],
+  ['2025-01','双方发言',1,1,0],['2024-03','仅见对方发言',0,2,0],['2024-02','双方发言',1,1,0]]);
+ const peek=(item,label,scope=bound,live=yes)=>csvContactSample(t,scope,item,label,live);
+ const feb=scopeTimeline.at(-1);
+ assert.equal((await peek(feb,'mine')).line,2);
+ assert.equal((await peek(feb,'theirs')).line,3);
+ assert.equal((await peek(scopeTimeline.at(-2),'theirs')).line,4);
+ assert.equal(await peek(feb,'theirs',bound,()=>false),null);
+ await assert.rejects(peek({...feb},'theirs'),SheetFault);
+ await assert.rejects(peek(feb,'mine',[[0,'C10'],[1,'P1']]),SheetFault);
+ await assert.rejects(peek(feb,'mine',[[0,'C1'],[1,'P10']]),SheetFault);
+ await assert.rejects(peek(feb,'unclear'),SheetFault);
+ await assert.rejects(peek(scopeTimeline.at(-2),'mine'),SheetFault);
+ const other=await csvInspect(source);
+ await assert.rejects(csvContactSample(other,bound,feb,'mine',yes,nop),SheetFault);
+ const inProgress=peek(feb,'theirs');
+ t.file=file('changed');
+ await assert.rejects(inProgress,SheetFault);
+ t.file=source;
+ // Round trip both a split logical line and a final row without newline.
+ const wideText=header+',文本\r\nC1,P1,2025-01-02,1,private,"跨行\n内容",S1,\r\nC1,P1,2025-01-03,0,private,,S2,通用样本';
+ function wide(little){
+  const str='\ufeff'+wideText,arr=new Uint8Array(str.length*2),view=new DataView(arr.buffer);
+  for(let i=0;i<str.length;i++)view.setUint16(i*2,str.charCodeAt(i),little);
+  return arr;
+ }
+ for(const bytes of [new TextEncoder().encode(wideText),wide(true),wide(false)]){
+  const tab=await csvInspect(file(bytes)),log=await csvContactScan(tab,bound,yes,nop);
+  const first=await csvContactSample(tab,bound,log.timeline[0],'mine',yes,nop);
+  const second=await csvContactSample(tab,bound,log.timeline[0],'theirs',yes,nop);
+  assert.equal(first.line,2);assert.equal(first.value,'跨行\n内容');
+  assert.equal(second.line,4);assert.equal(second.value,'通用样本');assert.equal(second.column,'文本');
+ }
+ const text=header+'\nC1,P1,2024-02-29,1,private,原句样本,S1';
+ let version=new Blob([text]);
+ const swap={name:localSheetNames.证据,size:version.size,slice:(a,b)=>version.slice(a,b)};
+ const archive=await csvInspect(swap),check=await csvContactScan(archive,bound,yes,nop);
+ for(const [from,to] of [['C1','C2'],['原句样本','另一表述'],['S1','S2'],[',1,private',',0,private'],['2024-02-29','2024-02-28']]){
+  version=new Blob([text.replace(from,to)]);
+  await assert.rejects(csvContactSample(archive,bound,check.timeline[0],'mine',yes,nop),SheetFault);
+ }
+ assert(!JSON.stringify(check.timeline).includes('原句样本'));
  assert.deepEqual(history.years,[
   {year:'2025',days:4,months:2,mine:3,theirs:1,both:0,first:'2025-01-02',last:'2025-02-03'},
   {year:'2024',days:3,months:2,mine:1,theirs:3,both:1,first:'2024-02-29',last:'2024-03-02'}
@@ -131,6 +175,17 @@ async function ui(){
  assert(has('联系前回顾 · 可查 10 行')&&findEl('canvas').photo==='synthetic-photo');
  assert(!has('合成甲')&&!has('我改到明天发货'));
  assert(has('有记录 8 天')&&has('改期或取消 · 1'));
+ await click('跨年核对发言方向');
+ await click('双方发言 · 2 个月');
+ const reveal=title=>tagged(title).onclick();
+ assert(!has('单号 T1 报价 AUD 20'));
+ await reveal('2024-02 对方样本');assert(has('单号 T1 报价 AUD 20')&&has('证据表第 3 行'));
+ await reveal('2024-02 本人样本');assert(!has('单号 T1 报价 AUD 20')&&has('单号 T1 报价多少'));
+ await click('收起月份样本');assert(!has('单号 T1 报价多少'));
+ const flight=reveal('2024-02 对方样本');
+ await click('仅见对方发言 · 1 个月');await flight;
+ assert(!has('单号 T1 报价 AUD 20')&&has('2024-03 · 仅见对方发言'));
+ await click('收起跨年核对');
  await click('看历年变化');
  assert(has('2024 年 · 3 天')&&has('同日双方 1 天')&&has('比上年可查日期多 1 天'));
  assert(has('中间有 305 天')&&!has('单号 T1 我改到明天发货'));
@@ -160,6 +215,21 @@ async function ui(){
  show();const pending=click('联系前回顾');await click('停止并清空');await pending;
  assert(!has('有记录 8 天')&&!findEl('canvas'));
  window.dispatchEvent(new Event('secretarypause'));
+ localTablesGuide('recap');
+ const pages=findEl('input');
+ pages.files=[people,file([header,...Array.from({length:10},(_,i)=>
+   'C1,P1,2024-'+String(i+1).padStart(2,'0')+'-03,0,private,月份样例'+i+',D'+i)].join('\n'))];
+ await pages.onchange();
+ all(content).find(e=>e.type==='search').value='合成甲';
+ await click('搜索');show();await click('联系前回顾');
+ await click('跨年核对发言方向');await click('仅见对方发言 · 10 个月');
+ assert(has('第 1 / 2 页')&&!has('月份样例'));
+ await click('更早月份');assert(has('第 2 / 2 页'));
+ await reveal('2024-02 对方样本');assert(has('月份样例1'));
+ await click('较近月份');assert(!has('月份样例1'));
+ const abortSample=reveal('2024-10 对方样本');
+ window.dispatchEvent(new Event('secretarypause'));await abortSample;
+ assert(!has('月份样例9'));
  const series=file([header,
   'C1,P1,2016-01-01,1,private,单号 A3 我会发图纸,Z1',
   'C1,P1,2018-02-02,0,private,收到,Z2',
@@ -249,6 +319,10 @@ const assert=require('node:assert/strict');
  assert.equal(last.line,1999997);assert.equal(last.later.at(-1).line,2000000);
  assert(recap.asks.rows.every(r=>r.later.length===3&&csvReplyState(r)==='部分有同题表述'&&csvUnmatched(r)[0]==='交期'));
  console.log('PASS recap',read,'bytes in one pass',Math.round(performance.now()-t0),'ms');
+ read=0;
+ const slice=await csvContactSample(t,scope,recap.timeline.find(x=>x.month==='2025-10'),'mine',()=>true,()=>{});
+ assert.equal(slice.line,1999997);assert(read>0&&read<160);
+ console.log('PASS direct monthly source lookup against 2M rows',read,'bytes');
  assert.equal(recap.history.years.length,2);
  assert.deepEqual(recap.history.years.map(y=>[y.days,y.both]),[[3,1],[2,0]]);
  const gap=recap.history.gaps[0];assert.equal(gap.empty,90);

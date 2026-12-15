@@ -71,10 +71,38 @@ async function run(){
  reminders.push({...reminders[0],done:true},{...reminders[1],paused:true},{task:'普通'});
  const trial=await getTrial(),items=[...reminders,trial];
  assert.equal(csvOpenOrigins(items).length,12);
+ const half=file([head,record(1,'何时发货？'),record(2),record(3).replace(',private,',',group,'),record(4).replace(',P4,',',P5,'),record(5,'验证码')]);
+ const originalTZ=process.env.TZ;
+ // Local midnight in Australia, including one short and one long day.
+ for(const [zone,month,day] of [['Australia/Brisbane',2,6],['Australia/Melbourne',3,6],['Australia/Melbourne',9,5]]){
+  process.env.TZ=zone;
+  const now=new Date(2025,month,day,11,45).getTime(),start=new Date(now).setHours(0,0,0,0),end=new Date(now).setHours(24,0,0,0);
+  const times=[start-1,start,now,now+1,end-1,end,NaN,'1',8640000000000001,1.5];
+  const sample=times.map((time,i)=>({...items[i],time}));
+  const saved=JSON.stringify(sample);
+  const classified=csvDayReminders([...sample,...items.slice(12),{...items[0],link:'invalid',time:now}],now);
+  assert.deepEqual(classified,{overdue:sample.slice(0,1),due:sample.slice(1,3),later:sample.slice(3,5),future:sample.slice(5,6)});
+  assert.deepEqual(csvDayReminders(sample,end),{overdue:sample.slice(0,5),due:sample.slice(5,6),later:[],future:[]});
+  assert.equal(JSON.stringify(sample),saved);
+ }
+ if(originalTZ===undefined)delete process.env.TZ;else process.env.TZ=originalTZ;
+ const midnight=new Date().setHours(0,0,0,0),prior=reminders;
+ reminders=[{...prior[0],time:midnight-1},{...prior[1],time:midnight-2},{...prior[2],time:Date.now()+172800000},...items.slice(12)];
+ localTablesGuide({batchPeriod:'overdue'});
+ const selected=findEl('input');selected.files=[data];await selected.onchange();
+ assert(has('已核对 2 项')&&has('往日逾期')&&!has('第 4 行')&&!has('测试标题'));
+ assert.deepEqual(all(content).filter(n=>/^第 [0-9]+ 行 · 已核对$/.test(n.textContent)).map(n=>n.textContent),['第 3 行 · 已核对','第 2 行 · 已核对']);
+ await click('核对第 2 行后续');assert(has('同单后续 0 条')&&!has('有库存吗'));
+ const first=click('核对第 2 行后续');await click('核对第 3 行后续');await first;
+ assert(has('已停止上次核对')&&has('同单后续 0 条'));
+ selected.files=[half];await selected.onchange();assert(has('已核对 1 项 · 未匹配 1 项'));
+ assert(!has('核对第 2 行后续')&&!has('何时发货')&&has('核对第 3 行后续'));
+ window.dispatchEvent(new Event('secretarypause'));assert(!tool.open);
+ localTablesGuide({batchPeriod:'constructor'});assert(!tool.open);
+ reminders=prior;
  const checked=await csvBatchVerify(table,items,live,noop);
  assert.equal(checked.length,12);assert(checked.every(r=>r.hit&&r.hit.line===r.line));
  assert.equal(await csvBatchVerify(table,items,()=>false,noop),null);
- const half=file([head,record(1,'何时发货？'),record(2),record(3).replace(',private,',',group,'),record(4).replace(',P4,',',P5,'),record(5,'验证码')]);
  const partial=await csvBatchVerify(await csvInspect(half),items,live,noop);
  assert.deepEqual(partial.filter(r=>r.hit).map(r=>r.line),[3]);
  assert(!JSON.stringify(partial).includes('何时发货'));

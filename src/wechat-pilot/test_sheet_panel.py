@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.336',downloads=[];let lastNote='';
+const deviceVersion='V0.337',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -911,7 +911,34 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '单号 G9' not in page.inner_text('#toolBody')
         assert page.evaluate('sheetDesk.files.size===4 && reminders.length===1 && tool.scrollWidth<=tool.clientWidth')
         page.click('#toolClose')
+        page.locator('.deskTabs button').first.click()
+        page.locator('.deskAgenda button:visible').first.wait_for()
+        # Only synthetic reminder times are changed in memory, never the database.
+        page.evaluate("""() => {
+          window.savedTime=reminders[0].time;
+          reminders[0].time=new Date().setHours(-1,0,0,0);
+          tick();
+        }""")
+        assert page.locator('.deskAgenda button:visible').all_text_contents()==['往日逾期 · 1 项']
+        assert not any(x in page.inner_text('#localDesk') for x in ('样例店','单号 G9','查一下','核对待回复问题'))
+        page.set_viewport_size({'width':320,'height':740})
+        assert page.evaluate("document.querySelector('.deskAgenda').scrollWidth<=document.querySelector('.deskAgenda').clientWidth")
+        press('往日逾期 · 1 项')
+        page.get_by_text('已核对 1 项 · 未匹配 0 项',exact=True).wait_for()
+        press('核对第 2 行后续')
+        page.get_by_text('同单后续 1 条 · 仅简短回应',exact=False).wait_for()
+        assert '单号 G9' not in page.inner_text('#toolBody') and '样例店' not in page.inner_text('#toolBody')
+        assert page.evaluate("tool.scrollWidth<=tool.clientWidth && !reminders[0].done")
+        press('定位这条提醒')
+        assert page.evaluate("document.querySelector('#planner').open && !tool.open")
+        page.evaluate("reminders[0].time=new Date().setHours(0,0,0,0);tick()")
+        assert page.locator('.deskAgenda button:visible').all_text_contents()==['今天已到期 · 1 项']
+        page.evaluate('reminders[0].paused=true;tick()')
+        assert not page.locator('.deskAgenda').is_visible()
+        page.evaluate('reminders[0].paused=false;reminders[0].time=window.savedTime;tick()')
+        page.set_viewport_size({'width':375,'height':812})
         press('断开并返回')
+        assert page.evaluate('!refreshSheetAgenda && !sheetDesk')
         press('核对来源 · 第 2 行')
         assert page.locator('.localSheet input[type=file]').count()==1
         page.click('#toolClose')

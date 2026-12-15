@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.351',downloads=[];let lastNote='';
+const deviceVersion='V0.353',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -854,6 +854,56 @@ async function runSchema(){
   assert.equal(positions.read('direct-full',0),null);
   console.log('PASS roster coverage, upgrade, same IDs, absent labels, holds, duplicates, redaction and local positions');
  }
+ // A valid day and speaker from different lines are never combined. Pair
+ // both physical source lines only within a unique private profile.
+ {
+  const roster=await info('人物','conv_id,person_id,称呼\nA,P,同名\nA,Q,同名\nB,P,二号\nD,P,缺口\nE,P,单边\nF,P,只有媒体\nR,P,重复\nR,P,重复');
+  const rooms=await info('群分类','conv_id,群名\nA,合成群');
+  const headers='conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id';
+  const daily=await info('证据',[headers,
+   'A,P,2024-02-01,0,private,,"两行\n示例",M1',
+   'A,Q,2024-02-01,1,private,单方文字,,M2',
+   'A,Q,2024-02-02,0,group,群词,,M3',
+   'A,P,2024-02-03,1,private,单号 A9 报价多少？,,M4',
+   'B,P,2024-02,1,private,仅月份,,M5',
+   'B,P,2024-02-02,?,private,方向不清,,M6',
+   'B,P,2024-02-03,0,private,[语音消息],不可采用,M7',
+   'D,P,2024-02-30,1,private,无效日期,,M8',
+   'D,P,2100-02-01,0,private,未来日期,,M9',
+   'D,P,2024-02-01,1,private,验证码,不可采用,M10',
+   'E,P,2024-02-02,0,private,,对方记录,M11',
+   'E,P,2024-02-02,?,private,方向不明,,M12',
+   'F,P,2024-02-04,1,private,[图片],不可采用,M13',
+   'R,P,2024-02-04,1,private,重复,,M14'].join('\r\n'));
+  const batch=map([roster,rooms,daily,await info('月度','月份,数量\n2024-02,14')]);
+  const sample=await joinLocalSheets(batch,ok,noop,true);
+  const counts={both:1,mine:1,theirs:1,noSide:1,noDay:1};
+  assert.deepEqual(sample.directions,counts);assert.equal(sample.roster.direct.none,1);
+  const linked=deskLinks.get(daily).rosterPages;
+  for(const [type,line,ref] of [['both',2,[6,2]],['mine',3,[4]],['theirs',6,[13]],['noSide',4,[8]],['noDay',5,[10]]]){
+   assert.deepEqual(linked.read('directions-'+type,0).rows,[{line,related:ref}]);
+  }
+  const flow=await csvCheckFlow(batch,sample,ok,noop);
+  const note=csvHandoff(sample,flow,'命令行');
+  assert(note.includes('私聊档案 5 份 · 双方都有 1 · 仅本人 1 · 仅对方 1 · 方向待核 1 · 日期待核 1'));
+  assert(!/同名|群词|两行|A9|报价多少|第 \d+ 行|2024|2100/.test(note));
+  for(const broken of [null,{}, {...counts,noDay:-1,noSide:3},{...counts,both:1.5},{...counts,noSide:'合成私密'},{...counts,both:2}]){
+   assert.throws(()=>csvHandoff({...sample,directions:broken},flow,'命令行'),SheetFault);
+  }
+  linked.clear();assert.equal(linked.read('directions-both',0),null);
+  const aggregate=await joinLocalSheets(batch,ok,noop);
+  assert.deepEqual(aggregate.directions,counts);
+  assert.equal(deskLinks.get(daily).rosterPages,null);
+  const exact=map([await info('人物','conv_id,evidence_id,称呼\nA,E1,样本'),rooms,
+    await info('证据','conv_id,evidence_id,时间,is_me,chat_type,原文\nA,E1,2024-02-02,1,private,小样'),
+    await info('月度','月份,数量\n2024-02,1')]);
+  const rowOnly=await joinLocalSheets(exact,ok,noop,true);
+  assert.equal(rowOnly.directions,null);assert(csvRosterLines(rowOnly).join('').includes('不按整段私聊统计'));
+  assert.throws(()=>csvRosterLines({...rowOnly,directions:counts}),SheetFault);
+  const noProfile=map([await info('人物','代号,称呼\nA,档案'),rooms,daily,batch.get('月度')]);
+  assert.equal((await joinLocalSheets(noProfile,ok,noop,true)).directions,null);
+  console.log('PASS distinct private profiles, same-row direction/date, ambiguous keys, paired samples, privacy and invalid counts');
+ }
  const dualRows=['conv_id,时间,方向,会话类型,原文,evidence_id',
   'GR,2024-02-01,我,群聊,错误的复合关联,B1','GA,2024-02-01,我,群聊,可查记录,A1'];
  const dualTest=await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,B2\nGA,二组,A1');
@@ -1143,9 +1193,10 @@ assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
 assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
+assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.351 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.353 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1191,7 +1242,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.351 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.353 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1310,7 +1361,10 @@ const assert=require('node:assert/strict');
  assert.equal(data.totals.uniqueGroups,2000);
  assert.deepEqual(data.roster.direct,{matched:4000,full:4000,text:0,none:0,unlabeled:0});
  assert.deepEqual(data.roster.group,{matched:2000,full:1,text:0,none:1999,unlabeled:0});
+ assert.deepEqual(data.directions,{both:1,mine:0,theirs:3999,noSide:0,noDay:0});
  const samplesIndex=deskLinks.get(files.get('证据')).rosterPages;
+ assert.equal(samplesIndex.read('directions-both',0).rows[0].related[0],2000000);
+ assert.equal(samplesIndex.read('directions-theirs',499).rows.at(-1).line,4001);
  assert.equal(samplesIndex.read('group-none',249).rows.at(-1).line,2000);
  assert.equal(samplesIndex.read('group-full',0).rows[0].related[0],2000001);
  console.log('PASS single evidence pass, 2000000 rows, 4000 profiles and 2000 groups',Math.round(performance.now()-start),'ms');
@@ -1526,6 +1580,60 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert page.evaluate("oldRoster.read('direct-none',0)===null")
         print('PASS roster metrics and local line pairs, narrow paging and release on disconnect')
+        # 5/5 is a sample result, even when ten other profiles need review.
+        page.click('#deskStart')
+        page.get_by_label('连接后抽查五项查询',exact=True).check()
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,13'),
+            sample('人物','conv_id,称呼\nA,已核样例\n'+''.join('C%d,同名演示\n'%i for i in range(10))),
+            sample('群分类','conv_id,群名\nG,演示群'),
+            sample('证据','conv_id,时间,is_me,chat_type,原文\nA,2024-02-02,1,private,单号 X9 报价多少？\nG,2024-02-03,1,group,合成群话题\nA,2024-02-02,0,private,合成回应\n'+
+                ''.join('C%d,2024-02-01,?,private,某条未明记录\n'%i for i in reversed(range(9)))+
+                'C9,2024-02,0,private,只有月份')])
+        checked(5)
+        assert '10 份私聊档案' in page.inner_text('.deskGuide')
+        press('核对日期与方向')
+        coverage=page.locator('.deskAudit .deskRoster')
+        assert coverage.evaluate('e=>e.open')
+        assert coverage.get_by_role('button',name='私聊方向 · 方向待核 9').get_attribute('aria-expanded')=='true'
+        assert coverage.locator('.rosterLine').count()==8
+        coverage.get_by_role('button',name='末页',exact=True).click()
+        assert '人物表第 11 行' in coverage.inner_text() and '证据表第 5 行' in coverage.inner_text()
+        coverage.get_by_role('button',name='私聊方向 · 日期待核 1').click()
+        assert '人物表第 12 行' in coverage.inner_text() and '证据表第 14 行' in coverage.inner_text()
+        coverage.get_by_role('button',name='私聊方向 · 双方都有 1').click()
+        assert '本人 · 证据表第 2 行' in coverage.inner_text() and '对方 · 证据表第 4 行' in coverage.inner_text()
+        def check_direction_layout(widget):
+            for width in [320,390,924]:
+                page.set_viewport_size({'width':width,'height':780})
+                assert widget.locator('.rosterItem').nth(1).evaluate("""item=>{
+                    const box=e=>e.getBoundingClientRect();
+                    const grid=item.querySelector('.rosterChoices');
+                    const buttons=[...grid.querySelectorAll('button')];
+                    const note=item.querySelector('small');
+                    return buttons.length===5&&box(grid).top>=box(note).bottom&&
+                      box(grid).width>=item.clientWidth-26&&
+                      buttons.every(e=>box(e).width>=44&&box(e).height>=44&&e.scrollWidth<=e.clientWidth+1)&&
+                      buttons.every((e,i)=>!i||box(e).left>=box(buttons[i-1]).right||
+                         box(e).top>=box(buttons[i-1]).bottom);
+                }"""),width
+            page.set_viewport_size({'width':320,'height':780})
+        check_direction_layout(coverage)
+        assert not any(word in coverage.inner_text() for word in ('同名演示','报价多少','合成回应','未明记录','演示群','已核样例'))
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        page.get_by_text('查看交接摘要',exact=True).click()
+        handoff=page.get_by_label('四表交接摘要',exact=True).input_value()
+        assert '查询 5/5' in handoff and '方向待核 9 · 日期待核 1' in handoff
+        assert not any(word in handoff for word in ('第 2 行','同名演示','已核样例','2024','X9','报价多少','合成回应','未明记录'))
+        page.click('#toolClose')
+        assert '10 份私聊档案' in page.inner_text('.deskVerified')
+        coverage=page.locator('#localDesk .deskRoster')
+        assert '10 份私聊档案' in coverage.inner_text()
+        coverage.locator('summary').click()
+        check_direction_layout(coverage)
+        press('断开并返回')
+        assert not page.locator('.deskRoster').count()
+        print('PASS 5/5 alongside 10 unresolved profiles, pagination, same-batch positions, handoff, narrow viewport and disconnect')
         connect_check()
         checked(5)
         assert '确认通用文本' in page.inner_text('.deskGuide')

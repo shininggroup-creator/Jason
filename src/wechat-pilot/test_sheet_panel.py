@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.378',downloads=[];let lastNote='';
+const deviceVersion='V0.379',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1790,6 +1790,49 @@ async function runSchema(){
  assert.equal(await joinLocalSheets(map(validRows),()=>false,noop),null);
  await assert.rejects(joinLocalSheets(map([validRows[0],invalid,validRows[2],validRows[3]]),ok,noop),SheetFault);
 
+ // Joining can accumulate the recent-contact index in the same read.
+ // A late duplicate message ID must invalidate even an earlier voice cut.
+ for(const duplicate of [false,true]){
+  const lines=[
+   'conv_id,时间,is_me,chat_type,原文,msg_id,voice_transcript',
+   'XA,2025-02-03,1,private,单号 T42 报价多少？,Q1,',
+   'XA,2025-02-04,0,private,[语音消息],V1,合成样品转写',
+   'XZ,2025-02-06,0,private,单号 T58 有库存吗？,Q2,'
+  ];
+  if(duplicate)lines.push('XA,2025-02-07,0,group,群里另一条消息,V1,');
+  const t=await info('证据',lines.join('\r\n'));
+  const set=map([t,await info('人物','conv_id,称呼\nXA,合成同名\nXZ,合成同名'),
+    await info('月度','月份,数量\n2025-02,'+(lines.length-1)),await info('群分类','conv_id,群名\nXA,合成群')]);
+  const slice=t.file.slice.bind(t.file);
+  let bytes=0,first;
+  t.file.slice=(...args)=>{const b=slice(...args);bytes+=b.size;return b};
+  const data=await joinLocalSheets(set,ok,noop,true,scan=>{assert(!first);first=scan});
+  assert(first&&first.stats.total===data.counts['证据']);
+  assert.equal(bytes,t.file.size);
+  assert.equal(csvCircleRecent(t,first).get('我这边').length,1);
+  const item=first.sources.get(first.entries[0]).get('手动核实').row;
+  assert.equal(csvHintCanRead(set,t,item),!duplicate);
+  if(!duplicate)assert.equal((await csvHintRead(set,t,item,ok,noop)).value,'合成样品转写');
+  const check=await csvCircleScan(t,null,ok,noop,first.today);
+  assert.deepEqual(check.entries,first.entries);
+  assert.deepEqual(csvCircleRecent(t,check),csvCircleRecent(t,first));
+  let active=true,emitted=false;
+  assert.equal(await joinLocalSheets(set,()=>active,name=>{if(name==='证据')active=false},true,()=>{emitted=true}),null);
+  assert.equal(emitted,false);
+ }
+
+
+ // A large history must remain searchable without partial or zero counts.
+ {
+  const t=await info('证据','conv_id,时间,is_me,chat_type,原文\n'+
+    Array.from({length:20001},(_,i)=>'B'+i+',2025-01-01,0,private,普通文字').join('\n'));
+  const files=map([t,await info('人物','conv_id,称呼\nB1,合成测试'),await info('月度','月份,数量\n2025-01,20001'),
+   await info('群分类','conv_id,群名\nBG,合成群')]);
+  const joined=await joinLocalSheets(files,ok,noop,true,()=>assert.fail('partial recent list'));
+  assert.equal(joined.counts['证据'],20001);
+  assert.equal(deskLinks.get(t).briefLimited,true);
+  assert.equal(joined.profiles.people.linked,1);
+ }
  // Do not copy decoder errors, header names or physical positions into a handoff.
  {
   const scope=validRows.map(x=>x.file);
@@ -2010,7 +2053,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.378 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.379 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2094,7 +2137,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.378 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.379 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -3962,8 +4005,17 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('人物','conv_id,称呼\nA,样例同名\nB,样例同名\nC,虚拟三\nD,虚拟四\nE,虚拟五\nF,虚拟六'),
             sample('群分类','conv_id,群名\nA,样例群'),
             sample('证据','conv_id,时间,is_me,chat_type,原文,msg_id\nA,2018-02-01,0,private,单号 Q1 报价多少？,X0\nA,2024-02-02,0,private,单号 Q2 有库存吗？,X1\nB,2024-02-14,1,private,单号 Q3 我明天发货,X2\nB,2024-02-15,1,private,单号 Q3 我改到明天发货,X3\nC,2024-02-18,1,private,单号 Q4 报价多少？,X4\nD,2024-02-20,0,private,单号 Q5 什么时候发货？,X5\nE,2024-02-21,0,private,单号 Q6 有库存吗？,X6\nF,2024-02-22,1,private,我明天发货,X7\nF,2024-02-23,0,private,请核对进展,X8\nF,2024-02-23,0,group,群聊不应混入,X9\nC,2024-02-10,1,private,单号 U1 我明天发货,X10\nC,2024-02-12,0,private,单号 U1 订单取消了,X11')])
-        check_lanes()
+        # Ordinary imports compute counts in the existing read, before any
+        # lane is clicked. The first source is not opened until requested.
+        check_lanes(counts)
+        assert page.evaluate('scanCount')==0 and '2024-02-16' in page.inner_text('#deskNext')
+        assert '我答应的约期' in page.inner_text('#deskNext')
+        assert not page.locator('#localDesk .sheetCell').count()
+        press('先看近期跟进')
+        page.locator('.circleBrief').wait_for()
+        assert '待核约期 2024-02-16' in page.locator('.circleBrief .circlePerson').first.inner_text()
         assert page.evaluate('scanCount')==0
+        page.click('#toolClose')
         press('查看核对结果')
         press('抽查本批查询')
         page.locator('.deskChecks>div').last.wait_for()

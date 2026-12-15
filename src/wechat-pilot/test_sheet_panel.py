@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.370',downloads=[];let lastNote='';
+const deviceVersion='V0.371',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1792,7 +1792,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.370 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.371 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1876,7 +1876,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.370 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.371 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -3126,6 +3126,74 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.evaluate('window.syntheticOldPhotos=sheetDesk.photos')
         press('断开并返回')
         assert page.evaluate('!sheetDesk && !window.syntheticOldPhotos.size')
+        # Choose the 30th of 40 identical names in a 45-row list. Another profile
+        # and a group share its room and order number. A multiline field
+        # before these records shifts their physical lines by one.
+        page.click('#deskStart')
+        page.get_by_label('连接后抽查五项查询').uncheck()
+        people=['conv_id,person_id,称呼,备注列']
+        records=['conv_id,person_id,时间,is_me,chat_type,原文']
+        for i in range(1,46):
+            room='D30' if i==31 else 'D'+str(i)
+            suffix='"第一行\n第二行"' if i==1 else ''
+            label='合成同名甲' if i<=40 else '合成同名乙'
+            people.append(f'{room},U{i},{label},{suffix}')
+            text={30:'单号 Q8 我明天发货',31:'单号 Q8 我后天发货'}.get(i,'合成示例')
+            records.append(f'{room},U{i},2025-02-01,1,private,{text}')
+        records+=['D30,U30,2025-02-02,1,group,单号 Q8 我今晚发货',
+                  'D30,U30,2025-02-03,1,private,单号 Q8 我改到明天发货']
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2025-02,47'),sample('人物','\r\n'.join(people)),
+            sample('群分类','conv_id,群名\nD30,同号样例群'),sample('证据','\n'.join(records))])
+        page.locator('.deskTabs button').nth(1).click()
+        page.fill('.deskFind input','合成同名')
+        press('查人')
+        status=page.locator('.localSheet [role=status]').first
+        cards=page.locator('.localSheet details summary').filter(has_text='合成同名')
+        target=cards.filter(has_text='第 32 行 · 称呼')
+        def people_page(number,size):
+            status.filter(has_text=f'人物结果第 {number} 页').wait_for()
+            assert cards.count()==size and not page.locator('.localSheet details[open] > summary').filter(has_text='合成同名').count()
+        people_page(1,20)
+        press('下一页')
+        people_page(2,20)
+        caption=target.inner_text()
+        target.click()
+        press('联系前回顾')
+        head=page.locator('.sheetRecap .recapHead')
+        assert all(s in head.inner_text() for s in ('合成同名甲','人物表第 32 行','同名 40 份'))
+        press('查看全部承诺 · 1')
+        press('查看第 31 行及后续')
+        page.locator('.sheetTrack summary').filter(has_text='第 48 行 · 原文').wait_for()
+        assert not any(s in page.inner_text('#toolBody') for s in ('合成同名','我今晚发货','我后天发货'))
+        press('返回上次查询')
+        assert '人物表第 32 行' in head.inner_text()
+        press('返回上次查询')
+        people_page(2,20)
+        assert target.inner_text()==caption and target.evaluate('e=>document.activeElement===e')
+        target.click()
+        press('查证据')
+        page.locator('.localSheet summary').filter(has_text='我改到明天发货').wait_for()
+        assert not any(s in page.inner_text('#toolBody') for s in ('我今晚发货','我后天发货'))
+        press('返回上次查询')
+        people_page(2,20)
+        assert target.evaluate('e=>document.activeElement===e')
+        press('下一页')
+        people_page(3,5)
+        press('上一页人物')
+        people_page(2,20)
+        press('上一页人物')
+        people_page(1,20)
+        # The last 5 names do not match. Do not offer a third page
+        # when the 40th match filled the second batch exactly.
+        page.get_by_label('本机检索词').fill('合成同名甲')
+        page.get_by_label('本机检索词').press('Enter')
+        people_page(1,20)
+        press('下一页')
+        people_page(2,20)
+        assert not page.get_by_role('button',name='下一页',exact=True).is_visible()
+        page.click('#toolClose')
+        press('断开并返回')
         # Save a real browser reminder with a synthetic source. Its original
         # and follow-ups can be checked without choosing the same files again.
         page.click('#deskStart')

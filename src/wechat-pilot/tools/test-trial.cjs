@@ -74,7 +74,7 @@ async function testWeb(html, source, api) {
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 327 && base.zip === '863caa073768ec33b8e904047293fe07152a1ffc6997f71d334d67076de835de', 'archive');
+  check(base.count === 327 && base.zip === '1e13da3e34739eda0e60f7986953fcb1805b72495516e3049291b82047c50717', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -142,8 +142,14 @@ async function testReceipts(builder, read, digest, run) {
 async function testMonthly(builder, read, digest, run) {
   const changed = builder.readProgram(read, digest);
   const page = changed.get('Secretary.html');
+  const audit = changed.get('WX1-Check.html');
+  const current = page.match(/const deviceVersion='(V\d+\.\d+)'/)[1];
+  for (const prefix of ['微信秘书　/　', 'WX1 ']) {
+    const older = audit.replace(prefix + current, prefix + 'V0.001');
+    require('node:assert/strict').throws(() => builder.checkAuditVersion(page, older), /WX1 version mismatch/);
+  }
   const panel = changed.get('test_sheet_panel.py');
-  check(digest(panel) === '35f4300cf5c4d38bffbc2cd67dd60a9b871060ef368f52133c91346a2765c965', 'adapter source');
+  check(digest(panel) === '24a9a828d99a0d718ffc1c37b19ce30afac1640eb176c53aeb572c1b533d513b', 'adapter source');
   function extract(text, before, after) {
     const i = text.indexOf(before), j = text.indexOf(after, i + before.length);
     check(i !== -1 && j !== -1, 'monthly test boundaries');
@@ -182,8 +188,8 @@ async function main() {
     text => Buffer.from(text, 'utf8'));
   const read = name => fs.readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
   const direct = read('Secretary.html');
-  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.348'"), 'direct page');
-  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.348.html"'), 'local server version');
+  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.349'"), 'direct page');
+  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.349.html"'), 'local server version');
   check(read('Start.cmd').includes('start "" "%ROOT%Secretary.html"'), 'no-python fallback');
   check(read('tools/build-page.py').includes(info.html), 'python verifier');
   const [base, matrix] = await testReceipts(require('./build-trial.cjs'), read, hash,
@@ -206,10 +212,10 @@ async function main() {
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.348 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.349 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.348 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.349 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

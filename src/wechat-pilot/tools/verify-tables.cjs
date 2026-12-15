@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = 'e40206402ce77bf6a2a24cefe523f98ac5e0906e2ee9b134571b13c93f9e3e15';
+const expected = '59c6fe713bca298c1e04a945ff02b918377daef899aa993afc31a4c3ea385dfd';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -12,7 +12,7 @@ function engine() {
   if (!core || crypto.createHash('sha256').update(core).digest('hex') !== expected)
     throw new Error('version');
   const context = vm.createContext({TextDecoder, TextEncoder}, {codeGeneration: {strings:false, wasm:false}});
-  return vm.runInContext(core + '\n({localSheetNames,csvInspect,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,csvHandoff,SheetFault})', context);
+  return vm.runInContext(core + '\n({localSheetNames,csvBatchHeaders,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,csvHandoff,SheetFault,CsvBatchFault})', context);
 }
 
 function stamp(st) {
@@ -59,7 +59,7 @@ function fileIssue(err) {
 async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
   let api;
   try {api=engine();} catch {throw new LocalCheckError('程序版本校验未通过，请使用同一版完整文件。');}
-  const files=new Map(),opened=[],problems=[];
+  const opened=[],problems=[];
   try {
     for (let here=path.resolve(folder);;here=path.dirname(here)) {
       let st;
@@ -78,16 +78,7 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
       } catch (error) {problems.push(role+'表 · '+fileIssue(error));}
     }
     if (problems.length) throw new LocalCheckError(problems.join('。')+'。未读取表格内容。');
-    for (const {role,src} of opened) {
-      notify(role+'表 · 核对表头');
-      try {files.set(role,await api.csvInspect(src.file));}
-      catch (error) {
-        // Never relay a decoder's exception message, path or value.
-        const why=error instanceof api.SheetFault?'列名重复、缺列或格式异常':'请检查编码或本机读取状态';
-        problems.push(role+'表 · '+why);
-      }
-    }
-    if (problems.length) throw new LocalCheckError(problems.join('。')+'。未进入查询。');
+    const files=await api.csvBatchHeaders(opened.map(x=>x.src.file),()=>true,role=>notify(role+'表 · 核对表头'));
     function stable() {
       for (const {role,src} of opened) {
         try {src.verify();} catch (err) {throw new LocalCheckError(role+'表 · '+fileIssue(err)+'。未输出部分结果。');}
@@ -107,6 +98,11 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
     return {lines:[...lines,...api.csvFlowReceipt(flow)],passed:flow.passed,summary:api.csvHandoff(data,flow,'命令行')};
   } catch (error) {
     if (error instanceof LocalCheckError) throw error;
+    if (error instanceof api.CsvBatchFault) {
+      const blocked=new LocalCheckError(error.message);
+      blocked.summary=error.summary;
+      throw blocked;
+    }
     if (error instanceof api.SheetFault) {
       const text=error.message;
       const role=/^(月度表|人物表|群分类表|证据表|月报|跟进|找人|来源回查|群分类)/.exec(text)?.[1];
@@ -125,8 +121,14 @@ async function verifyFolder(folder,notify=()=>{}) {
 async function reportFolder(folder,mode,emit) {
   if (!['--summary','--verify-flow',''].includes(mode)) throw new Error('mode');
   const compact=mode==='--summary';
-  if (!compact) emit('V0.348 · Windows 本机四表核对');
-  const result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);
+  if (!compact) emit('V0.349 · Windows 本机四表核对');
+  let result;
+  try {result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);}
+  catch (error) {
+    if (compact&&error instanceof LocalCheckError&&error.summary)
+      throw new LocalCheckError(error.summary);
+    throw error;
+  }
   if (!compact) {
     for (const line of result.lines) emit(line);
     emit('四表只读核对结束。请检查未匹配数和待核项，再在秘书页面查询。');

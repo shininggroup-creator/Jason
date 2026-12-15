@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.348',downloads=[];let lastNote='';
+const deviceVersion='V0.349',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -965,6 +965,43 @@ async function runSchema(){
  assert.equal(await joinLocalSheets(map(validRows),()=>false,noop),null);
  await assert.rejects(joinLocalSheets(map([validRows[0],invalid,validRows[2],validRows[3]]),ok,noop),SheetFault);
 
+ // Do not copy decoder errors, header names or physical positions into a handoff.
+ {
+  const scope=validRows.map(x=>x.file);
+  const f=body=>Object.assign(new Blob([body]),{name:localSheetNames['证据']});
+  const opened=await csvBatchHeaders(scope,ok);
+  assert.equal(opened.size,4);
+  const cases=[['','empty'],['a,b,b','sameHeading'],['bad','delimiter'],['a,b;c','delimiter'],
+   ['a,','noHeading'],['"a,b','unclosed'],['a,b"c','quote'],
+   ['a'.repeat(65537),'headerLength'],[Array.from({length:257},(_,i)=>'h'+i).join(','),'limit'],
+   [new Uint8Array([239,187,191,97,44,98,10,255]),'encoding']];
+  for(const [bytes,code] of cases){
+   const list=scope.filter(x=>x.name!==localSheetNames['证据']).concat(f(bytes));
+   await assert.rejects(csvBatchHeaders(list,ok),e=>e instanceof CsvBatchFault&&e.issues.length===1&&e.issues[0].code===code);
+  }
+  let alive=true;
+  assert.equal(await csvBatchHeaders(scope,()=>alive,kind=>{if(kind==='人物')alive=false}),null);
+  const rejected={name:localSheetNames['证据'],size:5,slice(){throw Error('SECRETROW HIDE UNKNOWN')}};
+  await assert.rejects(csvBatchHeaders([rejected,...scope.filter(x=>x.name!==rejected.name)],ok),
+   e=>e.issues[0].code==='read'&&!/SECRETROW|HIDE|UNKNOWN/.test(e.message+e.summary));
+  // Read failures at the end of the full pass must not publish a partial join.
+  for(const ending of ['\r','\n','\r\n']){
+   const broken='conv_id,原文'+ending+'CX,"HIDE'+ending+'SECRETROW""ok"'+ending+'CX,bad,more';
+   for(const bytes of [broken,new Uint8Array(Array.from('\ufeff'+broken,h=>h.charCodeAt(0)).flatMap(i=>[i&255,i>>8]))]){
+    const changed=await csvInspect(f(bytes)),bad=new Map(opened);bad.set('证据',changed);
+    await assert.rejects(joinLocalSheets(bad,ok,noop,true),err=>err instanceof CsvBatchFault&&
+     err.message.includes('起始行 4')&&err.message.includes('应有 2 列，读到 3 列')&&
+     !/CX|HIDE|SECRETROW|起始行|应有/.test(err.summary));
+    assert(!deskLinks.has(changed));
+   }
+  }
+  const late=new Blob(['conv_id,原文\n','A,X\n'.repeat(35000),new Uint8Array([255])]);
+  const invalid=new Map(opened);invalid.set('证据',await csvInspect(f(late)));
+  await assert.rejects(joinLocalSheets(invalid,ok,noop),err=>err.issues?.[0]?.code==='encoding');
+  const onlyHead=new Map(opened);onlyHead.set('证据',await csvInspect(f('conv_id,原文\n')));
+  await assert.rejects(joinLocalSheets(onlyHead,ok,noop),err=>err.summary.includes('只有表头'));
+  console.log('PASS grouped diagnostics, encodings, CR/LF positions, cancellation, no partial link or content leak');
+ }
  const scan=await csvReadThrough(map(validRows),ok,noop);
  assert.deepEqual([scan.read,scan.empty,scan.supported],[4,0,6]);
  assert.deepEqual(scan.lines.map(x=>x.records),[1,1,1,2]);
@@ -1060,7 +1097,7 @@ assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.348 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.349 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1086,6 +1123,29 @@ assert(partial[0].includes('查询 0/5')&&partial[0].includes('摘要 1')&&!/未
 """)
         (base/files['证据']).write_text('原文,原文\n未泄露,测试甲',encoding='utf-8')
         invoke("assert((await check(()=>verifyFolder(dir))).includes('证据表'));")
+        (base/files['人物']).write_text('未泄露,\nA1,测试甲',encoding='utf-8')
+        invoke(r"""
+const out=[];
+const msg=await check(()=>reportFolder(dir,'--summary',v=>out.push(v)));
+assert.deepEqual(out,[]);
+assert(msg.includes('人物表 · 列名为空')&&msg.includes('证据表 · 列名重复'));
+assert(msg.includes('未执行五项抽查')&&!msg.includes('起始行'));
+""")
+        (base/files['人物']).write_text('conv_id,称呼\nA1,"测试甲\n未泄露',encoding='utf-8')
+        (base/files['证据']).write_text('conv_id,原文\nA1,"未泄露\n报价"\nA1,多列,未泄露',encoding='utf-8')
+        state={p.name:p.read_bytes() for p in base.iterdir()}
+        invoke(r"""
+const local=await check(()=>reportFolder(dir,'--verify-flow',()=>{}));
+const out=[];
+const brief=await check(()=>reportFolder(dir,'--summary',v=>out.push(v)));
+assert.deepEqual(out,[]);
+assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
+assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
+assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
+assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
+assert(brief.startsWith('WX-LOCAL-001 · V0.349 · 逐行检查未通过'));
+""")
+        assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
 
 
@@ -1328,6 +1388,37 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             assert not any(v in page.inner_text('#toolBody') for v in ('求购十箱产品','报价多少','验收示例联系人','演练群'))
             assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
         page.set_viewport_size({'width':320,'height':780})
+        page.click('#deskStart')
+        page.get_by_label('连接后抽查五项查询',exact=True).check()
+        files=[sample('月度','月份,数量\n2024-02,3'),sample('人物','conv_id,称呼\nA1,"私密示例'),
+            sample('群分类','conv_id,群名\nG1,演练群'),sample('证据','conv_id,文本\nA1,"跨\n行"\nA1,不展示,多列')]
+        page.set_input_files('.deskSetup input[type=file]',files)
+        page.get_by_text('请先核对 2 张表',exact=True).wait_for()
+        assert '起始行 4' in page.inner_text('.deskProblems') and '起始行 2' in page.inner_text('.deskProblems')
+        assert not page.locator('.deskChecks').count() and page.evaluate('!sheetDesk')
+        page.get_by_text('查看脱敏排查摘要',exact=True).click()
+        diagnostic=page.get_by_label('四表排查摘要',exact=True).input_value()
+        assert '列数不符' in diagnostic and '引号未闭合' in diagnostic
+        assert not any(word in diagnostic for word in ('私密示例','不展示','多列','演练群','A1','起始行','应有','2024','.csv'))
+        assert not any(word in page.inner_text('.deskTrouble') for word in ('私密示例','不展示','多列','演练群','A1','2024','.csv'))
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        with page.expect_download() as note:press('下载排查摘要')
+        assert note.value.path().read_text()==diagnostic
+        assert note.value.suggested_filename=='Tables-issue-'+page.evaluate('deviceVersion')+'.txt'
+        with page.expect_file_chooser() as choice:press('重新选择四表')
+        choice.value.set_files(files[:1]+[sample('人物','私密列名,私密列名')]+files[2:3]+[sample('证据','a,b;c')])
+        page.get_by_text('列名重复',exact=True).wait_for()
+        assert '分隔符不明确' in page.inner_text('.deskProblems')
+        assert '私密列名' not in page.inner_text('.deskTrouble') and '起始行 4' not in page.inner_text('.deskTrouble')
+        assert page.get_by_label('连接后抽查五项查询',exact=True).is_checked()
+        page.set_input_files('.deskSetup input[type=file]',[files[0],files[2],sample('人物','conv_id,称呼\nA1,示例'),
+            sample('证据','conv_id,时间,is_me,chat_type,文本\nA1,2024-02-02,1,private,单号 Q1 报价多少？\nG1,2024-02-03,0,group,想要一份')])
+        checked(5)
+        assert not page.locator('.deskTrouble').count()
+        page.click('#toolClose')
+        press('断开并返回')
+        assert not requests and not errors
+        print('PASS private failure summary, download, second batch, retry and 5/5 in narrow Chromium')
         connect_check()
         checked(5)
         assert '确认通用文本' in page.inner_text('.deskGuide')

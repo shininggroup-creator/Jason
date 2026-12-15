@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-lnQVyGOZ5GIBn8bnfB8HsK38ZifskHUkErOORoi8DTY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-7DdaHp0uIoEzEfSlZMSUJmVLRKuVjv2MY3/lRyvKiM8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.348</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.349</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -80,12 +80,38 @@ const csvStable=s=>s&&s.length<=100&&s===s.trim()&&!csvPrivateCell(s)&&
 const csvIDRoles=['会话编号','人物编号','证据编号'];
 const csvTextRoles=['正文','文本','摘要'];
 class SheetFault extends Error{}
+// Diagnostics come from a closed vocabulary, never headers, cell contents,
+// exception strings, or the names/paths supplied by a file picker.
+const csvHelp=new Map([
+ ['empty',['空文件','确认导出已完成，再选择有表头的文件。']],
+ ['noRows',['只有表头，没有记录','核实证据导出范围及文件是否写完。']],
+ ['headerLength',['首行太长或没有换行','核对第一行是否为列名，且不超过 64 KiB。']],
+ ['noHeading',['列名为空','检查首行和分隔符之间的空列名。']],
+ ['sameHeading',['列名重复','确认每列用途，在副本中区分重复的列名。']],
+ ['delimiter',['分隔符不明确','检查首行能否用逗号、制表符、分号或竖线分成至少两列。']],
+ ['noColumns',['没有可核对的列','检查是否误选文件。保留受保护列的过滤规则。']],
+ ['width',['列数不符','检查多余或遗漏的分隔符。带分隔符或换行的文字要用双引号包住。']],
+ ['quote',['引号位置异常','检查引号是否从字段开头成对出现，字段内的双引号应写两次。']],
+ ['unclosed',['引号未闭合','从该条记录开头检查跨行文字和结尾的双引号。']],
+ ['length',['记录过长或引号未闭合','检查跨行引号。单条记录不能超过 524288 个字符。']],
+ ['limit',['列数超过 256','核对分隔符及导出列数。']],
+ ['encoding',['编码或字符异常','检查整份文件的编码、损坏字符和控制符。可重新导出为 UTF-8。']],
+ ['changed',['源表有变化','等导出完成并关闭编辑器后，重新选择同一批四表。']],
+ ['read',['未读完','检查文件是否仍可读取或被其他程序占用。']]
+]);
+class CsvDataFault extends SheetFault{
+ constructor(code,line=0,want=0,got=0){
+  const reason=csvHelp.has(code)?code:'read';
+  super((line?'第 '+line+' 行':'')+csvHelp.get(reason)[0]+'。'+csvHelp.get(reason)[1]);
+  this.code=reason;this.line=line;this.want=want;this.got=got;
+ }
+}
 function csvRow(raw,sep,line){
  const cells=[];
  let cell='',quoted=false,end=false;
- function fault(){throw new SheetFault('第 '+line+' 行格式异常，请核对引号或分隔符。')}
+ function fault(){throw new CsvDataFault('quote',line)}
  function push(){
-  if(cells.length>=256)fault();
+  if(cells.length>=256)throw new CsvDataFault('limit',line);
   cells.push(cell);cell='';end=false;
  }
  for(let i=0;i<raw.length;i++){
@@ -99,7 +125,7 @@ function csvRow(raw,sep,line){
   else if(c==='"'){if(cell)fault();quoted=true}
   else cell+=c;
  }
- if(quoted)fault();
+ if(quoted)throw new CsvDataFault('unclosed',line);
  push();return cells;
 }
 async function csvInspect(file,headerOnly=false){
@@ -116,30 +142,38 @@ async function csvInspect(file,headerOnly=false){
    const c=!wide?bytes[i]:encoding==='utf-16le'?bytes[i]+256*bytes[i+1]:256*bytes[i]+bytes[i+1];
    if(c===10||c===13){stop=i;break}
   }
-  if(stop<0&&file.size>bytes.length)throw new SheetFault('表头过长或没有换行，请核对首行。');
+  if(stop<0&&file.size>bytes.length)throw new CsvDataFault('headerLength');
   if(stop>=0)bytes=bytes.subarray(0,stop);
-  if(!bytes.length)throw new SheetFault('首行为空，请核对表头。');
+  if(!bytes.length)throw new CsvDataFault('noHeading');
  }
  const decode=()=>new TextDecoder(encoding,{fatal:true}).decode(bytes,{stream:!headerOnly&&file.size>bytes.length});
  let sample;
  try{sample=decode()}catch{
-  if(encoding!=='utf-8')throw new SheetFault('请核实表头编码。');
-  encoding='gb18030';sample=decode();
+  if(encoding!=='utf-8'||bytes[0]===239&&bytes[1]===187&&bytes[2]===191)throw new CsvDataFault('encoding');
+  encoding='gb18030';
+  try{sample=decode()}catch{throw new CsvDataFault('encoding')}
  }
- if(!headerOnly&&!/[\r\n]/.test(sample)&&file.size>bytes.length)throw new SheetFault('未能读取完整表头。');
+ if(!headerOnly&&!/[\r\n]/.test(sample)&&file.size>bytes.length)throw new CsvDataFault('headerLength');
  const line=sample.split(/[\r\n]/,1)[0];
- if(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]/.test(line))throw new SheetFault('表头编码异常。');
- let best=[],sep='',tie=false;
+ if(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]/.test(line))throw new CsvDataFault('encoding');
+ let best=[],sep='',tie=false,problem=null;
  for(const delim of [',','\t',';','|']){
   let headers;
-  try{headers=csvRow(line,delim,1).map(h=>h.trim())}catch{continue}
+  try{headers=csvRow(line,delim,1).map(h=>h.trim())}catch(error){
+   if(error instanceof CsvDataFault&&(!problem||error.code==='limit'))problem=error;
+   continue;
+  }
   if(headers.length>best.length){best=headers;sep=delim;tie=false}
   else if(headers.length===best.length)tie=true;
  }
  const labels=best.map(csvHeading);
- if(best.length<2||tie||labels.includes('')||new Set(labels).size!==best.length)throw new SheetFault('表头重复、缺列或分隔符不明确。');
+ if(!line.trim())throw new CsvDataFault('noHeading');
+ if(best.length<2&&problem)throw problem;
+ if(best.length<2||tie)throw new CsvDataFault('delimiter');
+ if(labels.includes(''))throw new CsvDataFault('noHeading');
+ if(new Set(labels).size!==best.length)throw new CsvDataFault('sameHeading');
  const columns=best.map((h,i)=>i).filter(i=>!csvPrivateHeader(best[i])&&!csvPrivateCell(best[i]));
- if(!columns.length)throw new SheetFault('没有可检索的列。');
+ if(!columns.length)throw new CsvDataFault('noColumns');
  const roles={};
  for(const [role,list] of Object.entries(localSheetAliases)){
   const allowed=list.split(' ').map(csvHeading),ids=columns.filter(i=>allowed.includes(labels[i]));

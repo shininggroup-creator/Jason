@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.330',downloads=[];let lastNote='';
+const deviceVersion='V0.331',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -383,6 +383,37 @@ async function runSchema(){
  const markerButton=all(testArea).find(x=>String(x.textContent).includes('含媒体占位'));
  assert(markerButton);markerButton.onclick();
  assert(all(testArea).some(x=>String(x.textContent).includes('证据表起始行示例 4、5')));
+ // Exercise the actual five read paths, not just the header plan.
+ const flowSheets=map([await info('月度','月份,数量\n2024-02,4'),
+  await info('人物','conv_id,person_id,称呼\nA1,P1,样例档案\nA2,P2,样例档案'),
+  await info('群分类','conv_id,群名\nA1,测试群'),
+  await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,仅群有的词,V2\nA2,P2,2024-02-04,0,private,另一个同名人,V3')]);
+ const checkedBatch=await joinLocalSheets(flowSheets,ok,noop);
+ const ticks=[];
+ const exercise=await csvCheckFlow(flowSheets,checkedBatch,ok,(stage,n)=>ticks.push([stage,n]));
+ assert.equal(exercise.passed,5);
+ assert.deepEqual(exercise.steps.map(x=>x.stage),['月报','跟进','找人','来源回查','群分类']);
+ const noLeak=csvFlowReceipt(exercise).join('\n')+JSON.stringify([exercise,ticks]);
+ assert(!/2024|Q1|A1|M1|P1|样例档案|报价|测试群|另一个同名人|仅群有的词|conv_id|第 \d+ 行/.test(noLeak));
+ assert(noLeak.includes('私聊提问')&&noLeak.includes('5/5'));
+ let activeFlow=true;
+ const stopped=await csvCheckFlow(flowSheets,checkedBatch,()=>activeFlow,(stage)=>{if(stage==='找人')activeFlow=false});
+ assert.equal(stopped,null);
+ const otherBatch=new Map(flowSheets);
+ otherBatch.set('人物',await info('人物','conv_id,person_id,称呼\nA1,P1,另一批'));
+ await assert.rejects(csvCheckFlow(otherBatch,checkedBatch,ok,noop),SheetFault);
+ const sparse=new Map(flowSheets);
+ sparse.set('证据',await info('证据','conv_id,person_id,时间,is_me,chat_type,摘要\nA1,P1,2024-02-02,1,private,摘要内容'));
+ const sparseCheck=await csvCheckFlow(sparse,await joinLocalSheets(sparse,ok,noop),ok,noop);
+ assert.equal(sparseCheck.passed,0);
+ assert(sparseCheck.steps.every(x=>['无样本','缺条件'].includes(x.state)));
+ const fallback=new Map(flowSheets);
+ fallback.set('证据',await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-02,1,private,我在加班,M1'));
+ const partialFlow=await csvCheckFlow(fallback,await joinLocalSheets(fallback,ok,noop),ok,noop);
+ assert.equal(partialFlow.passed,3);assert(partialFlow.steps[3].note.includes('月报线索'));
+ assert.equal(partialFlow.steps[4].state,'无样本');
+ await assert.rejects(csvCheckFlow(flowSheets,checkedBatch,ok,noop),SheetFault);
+
  const ky={会话编号:'CY',人物编号:'PX'};
  const privateOnly=csvBind(persons,talks,ky);
  assert(privateOnly);
@@ -476,7 +507,61 @@ async function runSchema(){
 }
 
 """
+def check_local_reader():
+    # Temporary synthetic files only. The Node module never receives a user path.
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        base=Path(folder).resolve()
+        files=api['FILES']
+        (base/files['月度']).write_text('月份,数量\n2024-03,3',encoding='utf-8-sig')
+        (base/files['人物']).write_text('conv_id,称呼\nA1,测试甲',encoding='utf-8-sig')
+        def invoke(script):
+            subprocess.run([node,'-'],cwd=root,check=True,encoding='utf-8',
+                input="const dir="+json.dumps(str(base))+";\n"+r"""
+const assert=require('node:assert/strict');
+const {inspectFolder,verifyFolder}=require('./tools/verify-tables.cjs');
+async function check(fn){
+ try{await fn()}catch(e){assert(!/测试甲|A1|Z8|\.csv|报价|2024|未泄露/.test(e.message));assert(!e.message.includes(dir));return e.message}
+ assert.fail('Expected a local read failure');
+}
+(async()=>{
+"""+script+"\n})().catch(e=>{console.error(e);process.exitCode=1});")
+        invoke(r"""
+const note=await check(()=>verifyFolder(dir));
+assert(note.includes('群分类表')&&note.includes('证据表')&&note.includes('未找到文件'));
+""")
+        (base/files['群分类']).write_text('conv_id,群名\nG1,测试群',encoding='utf-8-sig')
+        (base/files['证据']).write_text(
+            'conv_id,日期,方向,会话类型,原文\nA1,2024-03-02,我,私聊,单号 Z8 报价多少？\n'
+            'A1,2024-03-03,对方,私聊,[语音消息]\nG1,2024-03-04,对方,群聊,未泄露',encoding='utf-8-sig')
+        before={p.name:p.read_bytes() for p in base.iterdir()}
+        invoke(r"""
+const messages=[];
+const result=await inspectFolder(dir,v=>messages.push(v),true);
+assert.equal(result.passed,5);assert(result.lines.join('').includes('5/5'));
+assert(!/测试甲|测试群|A1|Z8|G1|2024|报价|未泄露|\.csv/.test(JSON.stringify([result,messages])));
+assert(!(await verifyFolder(dir)).join('').includes('本批查询抽查'));
+""")
+        assert before=={p.name:p.read_bytes() for p in base.iterdir()}
+        invoke(r"""
+const fs=require('node:fs'),path=require('node:path');
+let changed=false;
+const msg=await check(()=>inspectFolder(dir,label=>{
+ if(!changed&&label.includes('查询抽查')){
+  changed=true;
+  fs.appendFileSync(path.join(dir,'老C-群分类清单.csv'),'\nG2,未泄露');
+ }
+},true));
+assert(changed&&msg.includes('群分类表')&&msg.includes('变化'));
+""")
+        (base/files['证据']).write_text('原文,原文\n未泄露,测试甲',encoding='utf-8')
+        invoke("assert((await check(()=>verifyFolder(dir))).includes('证据表'));")
+        print('PASS local reader, missing files, privacy, no writes and changed source')
+
+
+
 if __name__=='__main__':
+    check_local_reader()
     run_checks(checks,adapter)
     run_checks(adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
 
@@ -567,6 +652,10 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '媒体占位 1 行' in page.inner_text('#localDesk')
         press('查看核对结果')
         assert '2 / 3 行（66.6%）' in page.inner_text('#toolBody')
+        press('抽查本批查询')
+        page.get_by_text('本批查询抽查 · 已核对 2/5 项',exact=True).wait_for()
+        assert '月报 · 无样本 · 没有能按日回顾的本人文字' in page.inner_text('#toolBody')
+        assert '样例档案' not in page.inner_text('#toolBody')
         press('含媒体占位 · 1')
         assert '证据表起始行示例 4' in page.inner_text('#toolBody')
         page.click('#toolClose')
@@ -582,7 +671,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert page.get_by_label('证据表文本',exact=True).input_value()=='4-0'
         press('恢复自动识别')
         page.locator('#tool').wait_for(state='hidden')
-        assert page.evaluate('sheetDesk.data.mapped===0 && !sheetDesk.data.profiles')
+        assert page.evaluate('sheetDesk.data.mapped===0 && !sheetDesk.data.profiles && !sheetDesk.flow')
         press('断开并返回')
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[
@@ -590,6 +679,15 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('人物','conv_id,person_id,称呼\nA1,P1,合成档案'),
             sample('群分类','conv_id,群名\nA1,合成群'),
             sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,[图片],V2')])
+        press('查看核对结果')
+        press('抽查本批查询')
+        page.get_by_text('本批查询抽查 · 已核对 4/5 项',exact=True).wait_for()
+        assert '群分类 · 无样本' in page.inner_text('#toolBody')
+        assert not any(x in page.inner_text('#toolBody') for x in ('合成档案','Q1','报价多少','[语音消息]','合成群'))
+        page.click('#toolClose')
+        press('查看核对结果')
+        page.get_by_text('本批查询抽查 · 已核对 4/5 项',exact=True).wait_for()
+        page.click('#toolClose')
         page.locator('.deskTabs button').nth(2).click()
         page.locator('.deskGrid button').nth(1).click()
         press('媒体待核 · 1')

@@ -51,12 +51,12 @@ async function testWeb(html, source, api) {
     check(api.hash(new Uint8Array(await blob.arrayBuffer())) === api.target, 'web digest');
   }
   let reads = 0;
-  await select({name: 'notes.csv', size: 1275100, arrayBuffer: () => {reads++;}});
+  await select({name: 'notes.csv', size: program(source).size, arrayBuffer: () => {reads++;}});
   check(!reads && hidden(), 'wrong file');
   await select(program(source.slice(0, -1) + '!'));
   check(hidden(), 'wrong version');
   let resolve;
-  const pending = select({name: 'Secretary.html', size: 1275100,
+  const pending = select({name: 'Secretary.html', size: program(source).size,
     arrayBuffer: () => new Promise(done => {resolve = done;})});
   events.pagehide();
   resolve(await program(source).arrayBuffer());
@@ -64,7 +64,7 @@ async function testWeb(html, source, api) {
   check(hidden(), 'page hidden');
   location.protocol = 'https:';
   events.pagehide();
-  await select({name:'Secretary.html', size:1275100, arrayBuffer: () => {reads++;}});
+  await select({name:'Secretary.html', size:program(source).size, arrayBuffer: () => {reads++;}});
   check(!reads && fields.base.disabled && hidden() && fields.open.hidden && !fields.open.href, 'remote origin');
   location.protocol = 'file:';
   location.host = 'network-drive.invalid';
@@ -74,7 +74,7 @@ async function testWeb(html, source, api) {
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 326 && base.zip === 'c32040d93b34e72df1f3fa90841a1c9e605218467b05fc4972702b46a95de587', 'archive');
+  check(base.count === 326 && base.zip === '9e5c74d29261354032d04f67cd46f4bd212ddb65ad65883bd0add70fd13b4917', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -143,7 +143,7 @@ async function testMonthly(builder, read, digest, run) {
   const changed = builder.readProgram(read, digest);
   const page = changed.get('Secretary.html');
   const panel = changed.get('test_sheet_panel.py');
-  check(digest(panel) === '8f4d86261e127b48ffeb677edca4c1e47382edb7749c88ae8aa817a61d601b5d', 'adapter source');
+  check(digest(panel) === '873a2fb9bd4da476ec381a5485054af127205e8f092a217b68ab1084d94ced11', 'adapter source');
   function extract(text, before, after) {
     const i = text.indexOf(before), j = text.indexOf(after, i + before.length);
     check(i !== -1 && j !== -1, 'monthly test boundaries');
@@ -182,8 +182,8 @@ async function main() {
     text => Buffer.from(text, 'utf8'));
   const read = name => fs.readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
   const direct = read('Secretary.html');
-  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.330'"), 'direct page');
-  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.330.html"'), 'local server version');
+  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.331'"), 'direct page');
+  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.331.html"'), 'local server version');
   check(read('Start.cmd').includes('start "" "%ROOT%Secretary.html"'), 'no-python fallback');
   check(read('tools/build-page.py').includes(info.html), 'python verifier');
   const [base, matrix] = await testReceipts(require('./build-trial.cjs'), read, hash,
@@ -206,10 +206,10 @@ async function main() {
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.330 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.331 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.330 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.331 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

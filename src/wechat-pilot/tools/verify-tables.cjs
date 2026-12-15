@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = 'e0a4b4c7494b7335b7577b4c7c8053341a9a20f684c42355c3dea0c04ac35f9b';
+const expected = 'd90780a734f8b312ea41dad493d409b24859fab474bce6b59a7bb99020bdbecf';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -12,7 +12,7 @@ function engine() {
   if (!core || crypto.createHash('sha256').update(core).digest('hex') !== expected)
     throw new Error('version');
   const context = vm.createContext({TextDecoder, TextEncoder}, {codeGeneration: {strings:false, wasm:false}});
-  return vm.runInContext(core + '\n({localSheetNames,csvInspect,joinLocalSheets,localSheetReceipt,SheetFault})', context);
+  return vm.runInContext(core + '\n({localSheetNames,csvInspect,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,SheetFault})', context);
 }
 
 function stamp(st) {
@@ -48,47 +48,93 @@ function openCsv(folder,name) {
   }});
   return {file:{name,size,slice},verify,close:()=>fs.closeSync(fd)};
 }
-async function verifyFolder(folder,notify=()=>{}) {
-  const api=engine(), files=new Map(), opened=[];
+class LocalCheckError extends Error {}
+function fileIssue(err) {
+  if (err?.code==='ENOENT') return '未找到文件';
+  if (['EPERM','EACCES','EBUSY'].includes(err?.code)) return '无法只读打开，请检查文件权限或占用';
+  if (err?.message==='file') return '不是可核对的独立普通文件，请排查链接';
+  if (err?.message==='changed'||err?.message==='short read') return '读取期间发生变化，请重新核对';
+  return '读取失败，请确认文件在本机可读';
+}
+async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
+  let api;
+  try {api=engine();} catch {throw new LocalCheckError('程序版本校验未通过，请使用同一版完整文件。');}
+  const files=new Map(),opened=[],problems=[];
   try {
     for (let here=path.resolve(folder);;here=path.dirname(here)) {
-      const st=fs.lstatSync(here);
-      if (!st.isDirectory() || st.isSymbolicLink()) throw new Error('folder');
+      let st;
+      try {st=fs.lstatSync(here);}
+      catch (error) {
+        throw new LocalCheckError(error.code==='ENOENT'?'未找到约定的本机整理目录。':'本机整理目录不可读。');
+      }
+      if (!st.isDirectory() || st.isSymbolicLink()) throw new LocalCheckError('请使用本机普通目录，不通过链接。');
       if (here===path.dirname(here)) break;
     }
     for (const [role,name] of Object.entries(api.localSheetNames)) {
+      try {
+        const src=openCsv(folder,name);
+        opened.push({role,src});
+        if (!src.file.size) problems.push(role+'表为空文件');
+      } catch (error) {problems.push(role+'表 · '+fileIssue(error));}
+    }
+    if (problems.length) throw new LocalCheckError(problems.join('。')+'。未读取表格内容。');
+    for (const {role,src} of opened) {
       notify(role+'表 · 核对表头');
-      const src=openCsv(folder,name);
-      opened.push(src);
-      files.set(role,await api.csvInspect(src.file));
+      try {files.set(role,await api.csvInspect(src.file));}
+      catch (error) {
+        // Never relay a decoder's exception message, path or value.
+        const why=error instanceof api.SheetFault?'列名重复、缺列或格式异常':'请检查编码或本机读取状态';
+        problems.push(role+'表 · '+why);
+      }
+    }
+    if (problems.length) throw new LocalCheckError(problems.join('。')+'。未进入查询。');
+    function stable() {
+      for (const {role,src} of opened) {
+        try {src.verify();} catch (err) {throw new LocalCheckError(role+'表 · '+fileIssue(err)+'。未输出部分结果。');}
+      }
     }
     let last='';
-    const data=await api.joinLocalSheets(files,()=>true,(role,pct)=>{
-      const step=role+'表 · '+Math.floor(pct/10)*10+'%';
+    const mark=(label,pct)=>{
+      const step=label+' · '+Math.floor(pct/10)*10+'%';
       if (step!==last) {notify(step);last=step;}
-    });
-    for (const f of opened) f.verify();
-    return api.localSheetReceipt(data);
+    };
+    const data=await api.joinLocalSheets(files,()=>true,(role,pct)=>mark(role+'表',pct));
+    stable();
+    const lines=api.localSheetReceipt(data);
+    if (!checkFlow) return {lines,passed:null};
+    const flow=await api.csvCheckFlow(files,data,()=>true,(label,pct)=>mark('查询抽查 · '+label,pct));
+    stable();
+    return {lines:[...lines,...api.csvFlowReceipt(flow)],passed:flow.passed};
   } catch (error) {
-    if (error instanceof api.SheetFault) throw new Error('CSV · '+error.message);
-    throw new Error('无法核对四表。请确认四份文件均在本机、未被替换、没有链接且可读。');
+    if (error instanceof LocalCheckError) throw error;
+    if (error instanceof api.SheetFault) {
+      const text=error.message;
+      const role=/^(月度表|人物表|群分类表|证据表|月报|跟进|找人|来源回查|群分类)/.exec(text)?.[1];
+      if (role) throw new LocalCheckError(role+'核对失败，请检查格式、数据行和文件状态。未输出部分结果。');
+      throw new LocalCheckError('四表格式、范围或总数核对失败。未输出部分结果。');
+    }
+    throw new LocalCheckError('无法核对四表。请确认四份文件可读且未被替换。');
   } finally {
-    for (const f of opened) f.close();
+    for (const {src} of opened) src.close();
   }
 }
-module.exports={verifyFolder};
+async function verifyFolder(folder,notify=()=>{}) {
+  return (await inspectFolder(folder,notify)).lines;
+}
+module.exports={verifyFolder,inspectFolder};
 if (require.main===module) {
   (async()=>{
     const root=process.env.LOCALAPPDATA||'';
-    if(process.argv.length!==3||process.argv[2]!=='--local'||process.platform!=='win32'||
-       !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
-    console.log('V0.330 · Windows 本机四表核对');
-    const lines=await verifyFolder(path.join(root,'WeChatSecretary'),msg=>console.log(msg));
-    for (const line of lines) console.log(line);
+    const flow=process.argv.length===4&&process.argv[3]==='--verify-flow';
+    if ((!flow&&process.argv.length!==3)||process.argv[2]!=='--local'||process.platform!=='win32'||
+        !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
+    console.log('V0.331 · Windows 本机四表核对');
+    const result=await inspectFolder(path.join(root,'WeChatSecretary'),msg=>console.log(msg),flow);
+    for (const line of result.lines) console.log(line);
+    if (flow&&result.passed!==5) process.exitCode=3;
     console.log('四表只读核对结束。请检查未匹配数和待核项，再在秘书页面查询。');
   })().catch(error=>{
-    console.error(/^CSV · |^无法核对四表/.test(error.message)?error.message:
-      '请在 Windows 本机使用同一版本的完整试用包运行。');
+    console.error(error instanceof LocalCheckError?error.message:'请在 Windows 本机使用同一版本的完整试用包运行。');
     process.exitCode=1;
   });
 }

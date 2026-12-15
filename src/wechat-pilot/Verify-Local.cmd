@@ -8,7 +8,7 @@ if not defined NODEEXE goto fallback
 if not exist "%ROOT%tools\verify-tables.cjs" goto fallback
 set "NODE_OPTIONS="
 set "NODE_PATH="
-"%NODEEXE%" "%ROOT%tools\verify-tables.cjs" --local
+"%NODEEXE%" "%ROOT%tools\verify-tables.cjs" --local --verify-flow
 set "EXITCODE=%ERRORLEVEL%"
 pause
 exit /b %EXITCODE%

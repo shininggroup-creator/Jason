@@ -43,7 +43,7 @@ REASONS = {
     'failure':'未完成核对，未生成部分结果。请检查完整试用包和两份目录。'
 }
 
-# The only input is the already checked copy directory. Nothing from a file or
+# The only inputs are the checked directory and output mode. Nothing from a file or
 # a directory name is interpolated into the command. No server or shell.
 QUERY = r"""
 const fs = require('node:fs');
@@ -55,7 +55,11 @@ async function run(){
   if (require('node:crypto').createHash('sha256').update(body).digest('hex') !== 'ENGINE_HASH'){
     process.exitCode = 19; return;
   }
-  const folder = JSON.parse(fs.readFileSync(0,'utf8'));
+  const [folder, diagnose] = JSON.parse(fs.readFileSync(0,'utf8'));
+  if (diagnose) {
+    await require(js).reportFolder(folder,'--receipt',line=>process.stdout.write(line));
+    return;
+  }
   const report = await require(js).inspectFolder(folder,()=>{},true);
   process.stdout.write(JSON.stringify(report.receipt));
 }
@@ -69,8 +73,15 @@ class CheckFault(ValueError):
         super().__init__(code)
 
 
-def read_queries(folder):
-    node = shutil.which('node.exe' if os.name == 'nt' else 'node')
+def read_queries(folder, *, diagnose=False):
+    if os.name == 'nt':
+        # Never look for an executable in the selected folder or the caller's cwd.
+        paths = (Path(p.strip('"')) for p in os.get_exec_path())
+        candidates = (p / 'node.exe' for p in paths if p.is_absolute()
+                      and not p.drive.startswith('\\') and 'windowsapps' not in str(p).lower())
+        node = next((shutil.which(str(p)) for p in candidates if p.is_file()), None)
+    else:
+        node = shutil.which('node')
     if not node or not Path(node).is_absolute():
         raise CheckFault('runtime')
     if not (HERE.parent / 'tools' / 'verify-tables.cjs').is_file():
@@ -78,7 +89,7 @@ def read_queries(folder):
     env = {key:os.environ[key] for key in ('SystemRoot','WINDIR') if key in os.environ}
     try:
         cmd = subprocess.run([node,'-e',QUERY],cwd=HERE,env=env,
-                             input=json.dumps(str(folder)).encode('ascii'),
+                             input=json.dumps([str(folder),diagnose]).encode('ascii'),
                              stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     except OSError:
         raise CheckFault('runtime') from None

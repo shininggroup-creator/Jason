@@ -45,10 +45,15 @@ def _diagnose(table, *, recheck=False):
     raise CopyFault("changed" if recheck else "file", table)
 
 
+# Reparse points, OFFLINE, RECALL_ON_OPEN and RECALL_ON_DATA_ACCESS.
+# Reject placeholders on ancestors as well as leaf files before a data read.
+_NOT_LOCAL = stat.FILE_ATTRIBUTE_REPARSE_POINT | 0x1000 | 0x40000 | 0x400000
+
+
 def _lstat(path, table):
     info = path.lstat()
     if (stat.S_ISLNK(info.st_mode)
-            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            or getattr(info, "st_file_attributes", 0) & _NOT_LOCAL):
         raise CopyFault("layout", table)
     return info
 

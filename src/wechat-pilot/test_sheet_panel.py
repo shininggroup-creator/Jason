@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.342',downloads=[];let lastNote='';
+const deviceVersion='V0.343',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -849,7 +849,7 @@ assert.equal(await reportFolder(dir,'--verify-flow',line=>verbose.push(line)),0)
 assert.deepEqual(compact,[result.summary]);
 assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.342 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.343 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);

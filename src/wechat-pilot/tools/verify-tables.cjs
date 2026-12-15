@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = 'bfff77026606a13d7e260d25166103b109d5a4e0f38c98ff79f49b1db3af83c0';
+const expected = '1839c44eac9d351606b04971ec428ccf4bec4563357b462640e76136673eb79e';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -12,7 +12,7 @@ function engine() {
   if (!core || crypto.createHash('sha256').update(core).digest('hex') !== expected)
     throw new Error('version');
   const context = vm.createContext({TextDecoder, TextEncoder}, {codeGeneration: {strings:false, wasm:false}});
-  return vm.runInContext(core + '\n({localSheetNames,csvInspect,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,SheetFault})', context);
+  return vm.runInContext(core + '\n({localSheetNames,csvInspect,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,csvHandoff,SheetFault})', context);
 }
 
 function stamp(st) {
@@ -104,7 +104,7 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
     if (!checkFlow) return {lines,passed:null};
     const flow=await api.csvCheckFlow(files,data,()=>true,(label,pct)=>mark('查询抽查 · '+label,pct));
     stable();
-    return {lines:[...lines,...api.csvFlowReceipt(flow)],passed:flow.passed};
+    return {lines:[...lines,...api.csvFlowReceipt(flow)],passed:flow.passed,summary:api.csvHandoff(data,flow,'命令行')};
   } catch (error) {
     if (error instanceof LocalCheckError) throw error;
     if (error instanceof api.SheetFault) {
@@ -121,18 +121,27 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
 async function verifyFolder(folder,notify=()=>{}) {
   return (await inspectFolder(folder,notify)).lines;
 }
-module.exports={verifyFolder,inspectFolder};
+// --summary uses the same file guards and query path, with no progress log.
+async function reportFolder(folder,mode,emit) {
+  if (!['--summary','--verify-flow',''].includes(mode)) throw new Error('mode');
+  const compact=mode==='--summary';
+  if (!compact) emit('V0.340 · Windows 本机四表核对');
+  const result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);
+  if (!compact) {
+    for (const line of result.lines) emit(line);
+    emit('四表只读核对结束。请检查未匹配数和待核项，再在秘书页面查询。');
+  }
+  if (mode) emit(result.summary);
+  return mode&&result.passed!==5?3:0;
+}
+module.exports={verifyFolder,inspectFolder,reportFolder};
 if (require.main===module) {
   (async()=>{
     const root=process.env.LOCALAPPDATA||'';
-    const flow=process.argv.length===4&&process.argv[3]==='--verify-flow';
-    if ((!flow&&process.argv.length!==3)||process.argv[2]!=='--local'||process.platform!=='win32'||
+    const mode=process.argv[3]??'';
+    if (process.argv.length!==(mode?4:3)||process.argv[2]!=='--local'||process.platform!=='win32'||
         !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
-    console.log('V0.339 · Windows 本机四表核对');
-    const result=await inspectFolder(path.join(root,'WeChatSecretary'),msg=>console.log(msg),flow);
-    for (const line of result.lines) console.log(line);
-    if (flow&&result.passed!==5) process.exitCode=3;
-    console.log('四表只读核对结束。请检查未匹配数和待核项，再在秘书页面查询。');
+    process.exitCode=await reportFolder(path.join(root,'WeChatSecretary'),mode,msg=>console.log(msg));
   })().catch(error=>{
     console.error(error instanceof LocalCheckError?error.message:'请在 Windows 本机使用同一版本的完整试用包运行。');
     process.exitCode=1;

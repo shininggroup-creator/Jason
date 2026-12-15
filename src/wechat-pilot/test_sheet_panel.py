@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.339',downloads=[];let lastNote='';
+const deviceVersion='V0.340',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -433,7 +433,20 @@ async function runSchema(){
  const exercise=await csvCheckFlow(flowSheets,checkedBatch,ok,(stage,n)=>ticks.push([stage,n]));
  assert.equal(exercise.passed,5);
  assert.deepEqual(exercise.steps.map(x=>x.stage),['月报','跟进','找人','来源回查','群分类']);
- const noLeak=csvFlowReceipt(exercise).join('\n')+JSON.stringify([exercise,ticks]);
+ const handoff=csvHandoff(checkedBatch,exercise,'本机页面');
+ assert(handoff.includes('查询 5/5')&&handoff.includes('证据 4')&&handoff.includes('媒体占位 1'));
+ assert(handoff.includes('私聊 3/3')&&handoff.includes('群聊 1/1')&&handoff.includes('未关联合计 0'));
+ assert(handoff.includes('未验证历史完整性')&&!handoff.includes('第 2 行'));
+ const altered={...exercise,steps:exercise.steps.map(x=>({...x,note:'原文不得导出'}))};
+ assert.equal(csvHandoff({...checkedBatch,note:'不公开'},altered,'本机页面'),handoff);
+ assert.throws(()=>csvHandoff(checkedBatch,exercise,'其他地址'),SheetFault);
+ assert.throws(()=>csvHandoff(checkedBatch,{...exercise,passed:4},'本机页面'),SheetFault);
+ assert.throws(()=>csvHandoff(checkedBatch,{...exercise,steps:exercise.steps.slice().reverse()},'本机页面'),SheetFault);
+ assert.throws(()=>csvHandoff({...checkedBatch,counts:{...checkedBatch.counts,月度:'私有名称'}},exercise,'本机页面'),SheetFault);
+ assert.throws(()=>csvHandoff({...checkedBatch,totals:{...checkedBatch.totals,blank:123}},exercise,'命令行'),SheetFault);
+ altered.steps[0].state='不应转出';
+ assert.throws(()=>csvHandoff(checkedBatch,altered,'命令行'),SheetFault);
+ const noLeak=handoff+csvFlowReceipt(exercise).join('\n')+JSON.stringify([exercise,ticks]);
  assert(!/2024|Q1|A1|M1|P1|样例档案|报价|测试群|另一个同名人|仅群有的词|conv_id|第 \d+ 行/.test(noLeak));
  assert(noLeak.includes('从跟进名单核对 1 条私聊提问')&&noLeak.includes('5/5'));
  let activeFlow=true;
@@ -444,7 +457,10 @@ async function runSchema(){
  await assert.rejects(csvCheckFlow(otherBatch,checkedBatch,ok,noop),SheetFault);
  const sparse=new Map(flowSheets);
  sparse.set('证据',await info('证据','conv_id,person_id,时间,is_me,chat_type,摘要\nA1,P1,2024-02-02,1,private,摘要内容'));
- const sparseCheck=await csvCheckFlow(sparse,await joinLocalSheets(sparse,ok,noop),ok,noop);
+ const sparseData=await joinLocalSheets(sparse,ok,noop);
+ const sparseCheck=await csvCheckFlow(sparse,sparseData,ok,noop);
+ const sparseSummary=csvHandoff(sparseData,sparseCheck,'命令行');
+ assert(sparseSummary.includes('查询 0/5')&&sparseSummary.includes('核实证据表有没有可查正文或文本')&&!sparseSummary.includes('摘要内容'));
  assert.equal(sparseCheck.passed,0);
  assert(sparseCheck.steps.every(x=>['无样本','缺条件'].includes(x.state)));
  const fallback=new Map(flowSheets);
@@ -706,7 +722,7 @@ def check_local_reader():
             subprocess.run([node,'-'],cwd=root,check=True,encoding='utf-8',
                 input="const dir="+json.dumps(str(base))+";\n"+r"""
 const assert=require('node:assert/strict');
-const {inspectFolder,verifyFolder}=require('./tools/verify-tables.cjs');
+const {inspectFolder,verifyFolder,reportFolder}=require('./tools/verify-tables.cjs');
 async function check(fn){
  try{await fn()}catch(e){assert(!/测试甲|A1|Z8|\.csv|报价|2024|未泄露/.test(e.message));assert(!e.message.includes(dir));return e.message}
  assert.fail('Expected a local read failure');
@@ -716,6 +732,9 @@ async function check(fn){
         invoke(r"""
 const note=await check(()=>verifyFolder(dir));
 assert(note.includes('群分类表')&&note.includes('证据表')&&note.includes('未找到文件'));
+const output=[];
+await check(()=>reportFolder(dir,'--summary',line=>output.push(line)));
+assert.deepEqual(output,[]);
 """)
         (base/files['群分类']).write_text('conv_id,群名\nG1,测试群',encoding='utf-8-sig')
         (base/files['证据']).write_text(
@@ -731,6 +750,16 @@ assert(result.lines.join('').includes('群聊可对应唯一分类行的正文 1
 assert(result.lines.join('').includes('未关联证据 0 行'));
 assert(!/测试甲|测试群|A1|Z8|G1|2024|报价|未泄露|\.csv/.test(JSON.stringify([result,messages])));
 assert(!(await verifyFolder(dir)).join('').includes('本批查询抽查'));
+const compact=[],verbose=[];
+assert.equal(await reportFolder(dir,'--summary',line=>compact.push(line)),0);
+assert.equal(await reportFolder(dir,'--verify-flow',line=>verbose.push(line)),0);
+assert.deepEqual(compact,[result.summary]);
+assert.equal(compact[0],verbose.at(-1));
+assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.340 · '));
+assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
+await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
+assert.equal(compact.length,1);
 """)
         assert before=={p.name:p.read_bytes() for p in base.iterdir()}
         invoke(r"""
@@ -743,6 +772,13 @@ const msg=await check(()=>inspectFolder(dir,label=>{
  }
 },true));
 assert(changed&&msg.includes('群分类表')&&msg.includes('变化'));
+""")
+        (base/files['证据']).write_text('conv_id,日期,方向,会话类型,摘要\nA1,2024-03-02,我,私聊,未泄露',encoding='utf-8')
+        invoke(r"""
+const partial=[];
+assert.equal(await reportFolder(dir,'--summary',line=>partial.push(line)),3);
+assert.equal(partial.length,1);
+assert(partial[0].includes('查询 0/5')&&partial[0].includes('摘要 1')&&!/未泄露|测试甲|2024/.test(partial[0]));
 """)
         (base/files['证据']).write_text('原文,原文\n未泄露,测试甲',encoding='utf-8')
         invoke("assert((await check(()=>verifyFolder(dir))).includes('证据表'));")
@@ -910,6 +946,11 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '2 / 3 行（66.6%）' in page.inner_text('#toolBody')
         press('抽查本批查询')
         page.get_by_text('本批查询抽查 · 已核对 2/5 项',exact=True).wait_for()
+        page.get_by_text('查看交接摘要',exact=True).click()
+        slim=page.get_by_label('四表交接摘要',exact=True).input_value()
+        assert '手动对齐 5 列' in slim and '查询 2/5' in slim and '媒体占位 1' in slim
+        assert not any(raw in slim for raw in ('样例私聊','样例群聊','C1','2024','样例档案','群标志','起始行'))
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
         assert '月报 · 无样本 · 没有能按日回顾的本人文字' in page.inner_text('#toolBody')
         assert '样例档案' not in page.inner_text('#toolBody')
         press('含媒体占位 · 1')
@@ -1106,13 +1147,46 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('群分类','conv_id,群名\nA1,合成群'),
             sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,[图片],V2')])
         press('查看核对结果')
+        assert page.locator('.deskHandoff textarea').count()==0
+        page.evaluate("""() => {
+          window.clipAttempts=[];window.allowHandoff=false;
+          Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+            readText(){throw Error('unexpected read')},
+            async writeText(value){clipAttempts.push(value);if(!allowHandoff)throw Error('denied')}
+          }});
+        }""")
         press('抽查本批查询')
         page.get_by_text('本批查询抽查 · 已核对 4/5 项',exact=True).wait_for()
         assert '群分类 · 无样本' in page.inner_text('#toolBody')
+        page.get_by_text('查看交接摘要',exact=True).click()
+        compact=page.get_by_label('四表交接摘要',exact=True)
+        clipped=compact.input_value()
+        assert '查询 4/5' in clipped and '群分类 无样本' in clipped and '原表头' in clipped
+        assert not any(raw in clipped for raw in ('合成群','Q1','A1','报价','[语音消息]','2024','合成档案'))
+        assert page.evaluate("clipAttempts.length===0")
+        press('复制交接摘要')
+        page.get_by_text('无法自动复制，已选中摘要，请手动复制。',exact=True).wait_for()
+        assert compact.evaluate('t=>t.readOnly && t.selectionStart===0 && t.selectionEnd===t.value.length')
+        page.evaluate("window.allowHandoff=true")
+        press('复制交接摘要')
+        page.get_by_text('已复制交接摘要，未发送。',exact=True).wait_for()
+        assert page.evaluate("clipAttempts")==[clipped,clipped]
         assert not any(x in page.inner_text('#toolBody') for x in ('合成档案','Q1','报价多少','[语音消息]','合成群'))
         page.click('#toolClose')
         press('查看核对结果')
         page.get_by_text('本批查询抽查 · 已核对 4/5 项',exact=True).wait_for()
+        assert page.locator('.deskHandoff textarea').input_value()==clipped
+        # A failed second scan must not leave the old handoff available.
+        page.evaluate("""() => {
+          window.savedFlow=csvCheckFlow;
+          csvCheckFlow=async()=>{throw Error('合成文件失败细节')};
+        }""")
+        press('重新抽查本批查询')
+        page.get_by_text('抽查中断，未保留部分结果。',exact=True).wait_for()
+        assert not page.locator('.deskHandoff textarea').count()
+        assert page.evaluate("!sheetDesk.handoff && !sheetDesk.flow && clipAttempts.length===2")
+        assert '合成文件失败细节' not in page.inner_text('#toolBody')
+        page.evaluate("() => {csvCheckFlow=window.savedFlow}")
         page.click('#toolClose')
         page.locator('.deskTabs button').nth(2).click()
         page.locator('.deskGrid button').first.click()

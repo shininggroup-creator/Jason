@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.365',downloads=[];let lastNote='';
+const deviceVersion='V0.366',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -588,6 +588,110 @@ async function runSchema(){
   await joinLocalSheets(files,ok,noop);
   await assert.rejects(csvVoiceProfile(files,rows[1],ok),SheetFault);
   console.log('PASS voice sources: exact kind, shared IDs, absent, conflicting or duplicate keys, masked label, stale batches');
+ }
+ {
+  // The follow-up is a pointer to two exact physical records. A transcript
+  // cannot change a reply state, create a reminder or leave a receipt.
+  const header='conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id,voice_transcript';
+  const voice='XA,PA,2024-02-03,0,private,,[语音消息],V1,"蓝盒\n先看样件"';
+  const ask='XA,PA,2024-02-02,1,private,单号 Q1 报价多少？,,M1,';
+  async function probe(data=[voice,ask],extra='',connected=true){
+   const t=await info('证据',[header,...data].join('\r\n'));
+   const files=map([t,await info('人物','conv_id,person_id,称呼\nXA,PA,合成甲\nXA,PB,合成甲'+extra),
+    await info('群分类','conv_id,群名\nXA,合成群'),await info('月度','月份,数量\n2024-02,2')]);
+   const batch=connected&&await joinLocalSheets(files,ok,noop);
+   const review=await csvReviewScan(t,null,ok,noop,null,true);
+   return {t,files,batch,review,item:review.rows[0]};
+  }
+  const {t,files,batch,review,item}=await probe();
+  // Duplicate at the opposite end of a full index page. Neither a later
+  // timestamp nor hiding the other row through a profile filter can fix it.
+  const ids=csvHintIds(t);
+  const record=(msg,chat='XA')=>[chat,'','','','','','',msg,''];
+  ids.add(record('V1'));
+  for(let n=1;n<262144;n++)ids.add(record('S'+n));
+  ids.add(record('V1'));ids.add(record('V1','XB'));
+  const unique=ids.finish();
+  assert(!unique(record('V1'))&&unique(record('V1','XB'))&&unique(record('S52'))&&!unique(record('unseen')));
+  assert.deepEqual(item.mediaHint,{line:2,date:'2024-02-03',kind:'语音'});
+  const read=(row=item,live=ok)=>csvHintRead(files,t,row,live,noop);
+  assert.equal(csvHintCanRead(files,t,item),true);
+  assert.equal(item.line,4);
+  const before=JSON.stringify(review);
+  const expected={line:2,date:'2024-02-03',side:'其他',value:'蓝盒\n先看样件'};
+  assert.deepEqual(await read(),expected);
+  assert.equal(await read(item,()=>false),null);
+  assert.equal(csvHintCanRead(files,t,{...item}),false);
+  await assert.rejects(read({...item}),SheetFault);
+  const hint=item.mediaHint;
+  item.mediaHint={...hint};
+  assert(!csvHintCanRead(files,t,item));
+  item.mediaHint=hint;
+  for(const [obj,key,bad] of [[hint,'date','2024-02-04'],[hint,'line',9],[item,'side','其他'],[item,'line',5]]){
+   const prev=obj[key];obj[key]=bad;
+   assert(!csvHintCanRead(files,t,item));
+   await assert.rejects(read(),SheetFault);
+   obj[key]=prev;
+  }
+  assert.equal(csvReminderPlan(item,true),null);
+  assert.equal(csvPocketSubject(item),'');
+  assert.equal(csvReplyState(item),'需手动核对');
+  assert.equal(JSON.stringify(review),before);
+  const circle=await csvCircleScan(t,null,ok,noop,'2024-02-05');
+  const ref=csvCircleFocus(t,circle,circle.entries[0],'手动核实').row;
+  const scope=circle.bindings.get(circle.entries[0]);
+  const contact=await csvContactScan(t,scope,ok,noop,'2024-02-05');
+  assert.deepEqual(await read(ref),expected);
+  assert.deepEqual(await read(contact.asks.rows[0]),expected);
+  const flow=await csvCheckFlow(files,batch,ok,noop);
+  assert(!/XA|PA|Q1|先看样件|蓝盒|V1|M1|合成甲/.test(JSON.stringify([review,circle,contact.asks,csvCheckDetails(batch,flow,'本机页面')])));
+  const reverse=await probe([ask.replace(',1,',',0,'),voice.replace(',0,',',1,')]);
+  assert.equal((await csvHintRead(reverse.files,reverse.t,reverse.item,ok,noop)).side,'本人');
+  const late=await probe([ask.replace('02-02','02-02 09:00'),voice.replace('02-03','02-02 10:00')]);
+  assert(csvHintCanRead(late.files,late.t,late.item));
+  const clip=(clock,id)=>voice.replace('02-03','02-03 '+clock).replace('V1',id);
+  const mixed=[clip('10:30','V1'),clip('10:30:10','V2'),clip('10:30:15','V3')];
+  for(const data of [[ask,voice.replace('V1','')],[ask.replace('M1',''),voice],
+     [ask,clip('10:30','V1'),clip('10:35','V1')],[ask,voice,voice.replace('private','group')],
+     [ask,voice,ask.replace('M1','V1').replace('单号 Q1 报价多少？','无关文字')],
+     [ask,...mixed],[ask,...mixed.slice().reverse()]]){
+   const x=await probe(data);
+   assert(!csvHintCanRead(x.files,x.t,x.item));
+  }
+  for(const records of [mixed,mixed.slice().reverse()]){
+   const x=await probe([ask,...records,clip('10:31:00','V4'),voice.replace('XA','XB').replace('V1','V4')]);
+   assert(csvHintCanRead(x.files,x.t,x.item));
+  }
+  for(const bad of [voice.replace('XA','XB'),voice.replace('PA','PB'),voice.replace('private','group'),
+    voice.replace('private','unknown'),voice.replace(',0,',',1,'),voice.replace(',0,',',?,'),
+    voice.replace('02-03','02-02'),voice.replace('V1','M1'),voice.replace('语音','图片'),voice.replace('蓝盒','验证码'),
+    voice.replace('蓝盒','+蓝盒'),voice.replace('蓝盒\n先看样件',''),voice.replace('蓝盒\n先看样件','[语音]')]){
+   const x=await probe([ask,bad]);
+   assert(!csvHintCanRead(x.files,x.t,x.item));
+   await assert.rejects(csvHintRead(x.files,x.t,x.item,ok,noop),SheetFault);
+  }
+  for(const x of [await probe(undefined,'\nXA,PA,合成乙'),await probe(undefined,'',false),
+    await probe([ask,voice,voice.replace('V1','V2')])])assert(!csvHintCanRead(x.files,x.t,x.item));
+  const disk=t.file,body=await disk.text();
+  for(const [a,b] of [['蓝盒','红盒'],['语音','图片'],['Q1','Q2'],['报价','单价'],['M1','M2'],['V1','V2'],
+    ['02-02','02-01'],['02-03','02-04'],['XA,PA','XA,PB'],[',0,',',1,'],[',1,',',0,']]){
+   const next=make('证据',body.replace(a,b));
+   assert.equal(next.size,disk.size);
+   disk.slice=(...args)=>next.slice(...args);
+   await assert.rejects(read(),SheetFault);
+  }
+  let bytes=0;
+  disk.slice=(a,b)=>{bytes+=b-a;return Blob.prototype.slice.call(disk,a,b)};
+  assert.deepEqual(await read(),expected);
+  assert.equal(bytes,new TextEncoder().encode(voice+ask).byteLength);
+  delete disk.slice;
+  const other=new Map(files).set('人物',reverse.files.get('人物'));
+  assert(!csvHintCanRead(other,t,item));
+  await assert.rejects(csvHintRead(other,t,item,ok,noop),SheetFault);
+  await joinLocalSheets(files,ok,noop);
+  assert(!csvHintCanRead(files,t,item));
+  await assert.rejects(read(),SheetFault);
+  console.log('PASS read-only question voice pointers, exact two-row reread, scope, chronology, cancellations and changes');
  }
  const scoped=csvRecapBinding(validRows[0],mediaFile,{会话编号:'CX',人物编号:'PX'});
  const contactMedia=await csvContactScan(mediaFile,scoped,ok,noop);
@@ -1538,7 +1642,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.365 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.366 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1622,7 +1726,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.365 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.366 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1923,6 +2027,81 @@ def check_voice_sources(page):
     assert page.evaluate("!sheetDesk && !document.querySelector('#localDesk').textContent")
     print('PASS browser voice links, direction, private photo, group label, ambiguity, back, collapse and clear')
 
+def check_followup_voice(page):
+    """One direct question with a nearby private recording and a group decoy."""
+    def sample(name,body):
+        return dict(name=api['FILES'][name],mimeType='text/csv',buffer=body.encode())
+    def press(name):
+        page.get_by_role('button',name=name,exact=True).click()
+    value='蓝色样品还要核对尺寸，明早给你报价。'
+    def connect(reverse=0):
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,3'),
+            sample('人物','conv_id,person_id,称呼\nA1,P1,示例小雨'),
+            sample('群分类','conv_id,群名\nA1,示例讨论群'),
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id,voice_transcript\n'
+                   'A1,P1,2024-02-03 10:32:00,'+str(reverse)+',private,[语音消息],V1,'+value+'\n'
+                   'A1,P1,2024-02-02 18:36:00,'+str(1-reverse)+',private,单号 Q1 报价多少？,M1,文字行旁注\n'
+                   'A1,P1,2024-02-03 10:33:00,0,group,[语音消息],V2,群聊旁注')])
+    connect()
+    def open_voice(side='对方'):
+        button=page.locator('.hintVoice button')
+        button.wait_for()
+        assert button.get_attribute('aria-expanded')=='false' and value not in page.locator('body').text_content()
+        press('核对语音转写')
+        box=page.locator('.hintVoice')
+        box.get_by_text(value,exact=True).wait_for()
+        assert side+' · 2024-02-03 · 证据表第 2 行' in box.inner_text()
+        assert '旁注' not in page.locator('#toolBody').text_content() and button.get_attribute('aria-expanded')=='true'
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        assert page.evaluate("s=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),task.value].some(x=>x.includes(s))",value)
+    press('查看核对结果')
+    press('抽查本批查询')
+    press('在本机核对这条跟进')
+    open_voice()
+    press('收起语音转写')
+    assert value not in page.locator('body').text_content()
+    page.get_by_text('查看交接摘要',exact=True).click()
+    assert value not in page.get_by_label('四表交接摘要',exact=True).input_value()
+    page.click('#toolClose')
+    page.locator('.deskTabs button').nth(2).click()
+    page.locator('.deskGrid button').first.click()
+    press('核对第 3 行及后续')
+    open_voice()
+    press('收起本条原句')
+    assert not page.locator('.hintVoice').count()
+    page.click('#toolClose')
+    page.locator('.deskGrid button').nth(1).click()
+    press('媒体待核 · 1')
+    press('查看第 3 行及后续')
+    open_voice()
+    assert '媒体待核 · 1' in page.inner_text('#toolBody') and '可选关联原句' not in page.inner_text('#toolBody')
+    press('收起语音转写')
+    # Closing and reopening must invalidate any earlier slow read.
+    page.evaluate("""() => {
+      window.savedHint=csvHintRead;
+      csvHintRead=()=>new Promise(resolve=>{window.lastRead=resolve});
+    }""")
+    press('核对语音转写')
+    press('收起语音转写')
+    page.evaluate("() => {csvHintRead=window.savedHint;lastRead({value:'过期结果',side:'本人',date:'2024-02-01',line:8})}")
+    assert '过期结果' not in page.locator('body').text_content()
+    open_voice()
+    page.click('#toolClose')
+    press('断开并返回')
+    assert value not in page.locator('body').text_content() and not page.locator('.hintVoice').count()
+    connect(1)
+    page.locator('.deskTabs button').nth(2).click()
+    page.locator('.deskGrid button').nth(1).click()
+    press('媒体待核 · 1')
+    press('查看第 3 行及后续')
+    open_voice('我')
+    assert '对方实际说了什么' not in page.inner_text('#toolBody')
+    page.click('#toolClose')
+    press('断开并返回')
+    print('PASS explicit local voice review, handoff, follow-up, question, late read and disconnect')
+
 if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys.argv):
     from contextlib import contextmanager
     from threading import Thread
@@ -1986,6 +2165,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         # Explicit opt-in, ordinary connection, cancellation and stale-result isolation.
         def press(name):page.get_by_role('button',name=name,exact=True).click()
         check_voice_sources(page)
+        check_followup_voice(page)
         # True four-file UI, synthetic inputs. A manual-review case must not
         # leak the missing-side record into drafts or the active reminder list.
         page.click('#deskStart')

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = '1e0e5a9ea1f6f188953e283e2b3bca8484fd18b4aecd755f7f69f69afc3ab012';
+const expected = '68d0c81a31a4c782c0e02927751f64e17a9af4b29278c3df2c13f603281de45a';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -12,7 +12,7 @@ function engine() {
   if (!core || crypto.createHash('sha256').update(core).digest('hex') !== expected)
     throw new Error('version');
   const context = vm.createContext({TextDecoder, TextEncoder}, {codeGeneration: {strings:false, wasm:false}});
-  return vm.runInContext(core + '\n({localSheetNames,csvBatchHeaders,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,csvHandoff,SheetFault,CsvBatchFault})', context);
+  return vm.runInContext(core + '\n({localSheetNames,csvBatchHeaders,joinLocalSheets,localSheetReceipt,csvCheckFlow,csvFlowReceipt,csvCheckDetails,SheetFault,CsvBatchFault})', context);
 }
 
 function stamp(st) {
@@ -95,7 +95,8 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
     if (!checkFlow) return {lines,passed:null};
     const flow=await api.csvCheckFlow(files,data,()=>true,(label,pct)=>mark('查询抽查 · '+label,pct));
     stable();
-    return {lines:[...lines,...api.csvFlowReceipt(flow)],passed:flow.passed,summary:api.csvHandoff(data,flow,'命令行')};
+    const details=api.csvCheckDetails(data,flow,'命令行');
+    return {lines:[...lines,...api.csvFlowReceipt(flow)],passed:flow.passed,summary:details.text,receipt:details.receipt};
   } catch (error) {
     if (error instanceof LocalCheckError) throw error;
     if (error instanceof api.CsvBatchFault) {
@@ -119,12 +120,16 @@ async function verifyFolder(folder,notify=()=>{}) {
 }
 // --summary uses the same file guards and query path, with no progress log.
 async function reportFolder(folder,mode,emit) {
-  if (!['--summary','--verify-flow',''].includes(mode)) throw new Error('mode');
-  const compact=mode==='--summary';
-  if (!compact) emit('V0.359 · Windows 本机四表核对');
+  if (!['--summary','--verify-flow','--receipt',''].includes(mode)) throw new Error('mode');
+  const compact=mode==='--summary'||mode==='--receipt';
+  if (!compact) emit('V0.360 · Windows 本机四表核对');
   let result;
   try {result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);}
   catch (error) {
+    if (mode==='--receipt') {
+      emit(JSON.stringify({schema:'WX-LOCAL-001/1',version:'0.360',exitCode:1,state:'核对中断',next:'请在本机运行 --summary 查看原因'}));
+      return 1;
+    }
     if (compact&&error instanceof LocalCheckError&&error.summary)
       throw new LocalCheckError(error.summary);
     throw error;
@@ -133,8 +138,10 @@ async function reportFolder(folder,mode,emit) {
     for (const line of result.lines) emit(line);
     emit('四表只读核对结束。请检查未匹配数和待核项，再在秘书页面查询。');
   }
-  if (mode) emit(result.summary);
-  return mode&&result.passed!==5?3:0;
+  const exitCode=mode&&result.passed!==5?3:0;
+  if (mode==='--receipt') emit(JSON.stringify({...result.receipt,exitCode}));
+  else if (mode) emit(result.summary);
+  return exitCode;
 }
 module.exports={verifyFolder,inspectFolder,reportFolder};
 if (require.main===module) {

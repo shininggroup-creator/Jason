@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.359',downloads=[];let lastNote='';
+const deviceVersion='V0.360',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -711,12 +711,57 @@ async function runSchema(){
  assert.equal(exercise.passed,5);
  assert.deepEqual(exercise.steps.map(x=>x.stage),['月报','跟进','找人','来源回查','群分类']);
  const handoff=csvHandoff(checkedBatch,exercise,'本机页面');
+ const preview=await csvWalkOpen(flowSheets,exercise.route,ok,noop);
+ assert.equal(preview.name,'样例档案');
+ assert.deepEqual(preview.rows.map(r=>r.line),[3]);
+ assert.deepEqual(preview.rows.map(r=>r.value),['单号 Q1 报价多少？']);
+ assert.equal(exercise.route.type,'manual');assert.equal(exercise.route.after,0);
+ assert.equal(await csvWalkOpen(flowSheets,exercise.route,()=>false,noop),null);
+ await assert.rejects(csvWalkOpen(flowSheets,{...exercise.route},ok,noop),SheetFault);
+ for(const route of [{type:'unknown',after:0},{type:'manual',after:0},{type:'linked',after:1},{type:'none',after:0},{type:'month',after:6}]){
+  assert.throws(()=>csvHandoff(checkedBatch,{...exercise,route},'命令行'),SheetFault);
+ }
+ {
+  const four=map([await info('月度','月份,数量\n2024-02,4'),
+   await info('人物','conv_id,person_id,称呼\nC1,P1,同名甲\nC2,P2,同名甲'),
+   await info('群分类','conv_id,群名\nG1,合成群'),
+   await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nC1,P1,2024-02-01,1,private,单号 S1 报价多少？运费多少？,M1\nC1,P1,2024-02-02,0,private,单号 S1 报价 AUD 20,M2\nC2,P2,2024-02-03,0,private,单号 S1 运费 AUD 60,M3\nG1,,2024-02-04,1,group,群样例,M4')]);
+  const batch=await joinLocalSheets(four,ok,noop);
+  const audit=await csvCheckFlow(four,batch,ok,noop);
+  assert.equal(audit.passed,5);assert.equal(audit.route.type,'linked');assert.equal(audit.route.after,1);
+  const sample=await csvWalkOpen(four,audit.route,ok,noop);
+  assert.equal(sample.name,'同名甲');
+  assert.deepEqual(sample.rows.map(r=>r.line),[2,3]);
+  assert.deepEqual(sample.rows.map(r=>r.value),['单号 S1 报价多少？运费多少？','单号 S1 报价 AUD 20']);
+  const details=csvCheckDetails(batch,audit,'命令行');
+  assert(!/同名甲|S1|AUD|报价|合成群|2024|C1|M1|P1|第 2 行/.test(JSON.stringify([details,audit])));
+  assert.equal(details.receipt.source.sameProfile,true);
+  let checks=0;
+  assert.equal(await csvWalkOpen(four,audit.route,()=>++checks<3,noop),null);
+  await assert.rejects(csvWalkOpen(flowSheets,audit.route,ok,noop),SheetFault);
+  await joinLocalSheets(four,ok,noop);
+  await assert.rejects(csvWalkOpen(four,audit.route,ok,noop),SheetFault);
+  console.log('PASS one profile across search, follow-up and source, namesakes, manual review, cancellation, redaction and stale batches');
+ }
  assert(handoff.includes('查询 5/5')&&handoff.includes('证据 4')&&handoff.includes('媒体占位 1'));
  assert(handoff.includes('私聊 3/3')&&handoff.includes('群聊 1/1')&&handoff.includes('未关联合计 0'));
  assert(handoff.includes('未验证历史完整性')&&!handoff.includes('第 2 行'));
  assert(handoff.includes('私聊档案 · 已关联 2 份 · 有正文 2 · 仅通用文本 0 · 无可查文字 0'));
  for(const change of [{matched:1},{full:0},{text:-1},{unlabeled:1},{none:'不可传递'},{full:1.5}]){
   assert.throws(()=>csvHandoff({...checkedBatch,roster:{...checkedBatch.roster,direct:{...checkedBatch.roster.direct,...change}}},exercise,'命令行'),SheetFault);
+ }
+ {
+  // The follow-up list has a long gap, but only the monthly review has a source.
+  const files=map([await info('月度','月份,数量\n2024-02,2\n2024-04,2'),
+    await info('人物','conv_id,person_id,称呼\nC1,P1,甲样例\nC2,P2,乙样例'),
+    await info('群分类','conv_id,群名\nG1,示例群'),
+    await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nC1,P1,2024-02-01,1,private,早上好,M1\nC1,P1,2024-02-02,0,private,早上好,M2\nC2,P2,2024-04-03,1,private,我在加班,M3\nG1,,2024-04-04,0,group,群样例,M4')]);
+  const data=await joinLocalSheets(files,ok,noop);
+  const flow=await csvCheckFlow(files,data,ok,noop);
+  assert.equal(flow.passed,5);assert.equal(flow.route.type,'month');
+  const report=csvCheckDetails(data,flow,'命令行');
+  assert(!report.receipt.source.sameProfile&&report.text.includes('仅从月报查回'));
+  await assert.rejects(csvWalkOpen(files,flow.route,ok,noop),SheetFault);
  }
  const altered={...exercise,steps:exercise.steps.map(x=>({...x,note:'原文不得导出'}))};
  assert.equal(csvHandoff({...checkedBatch,note:'不公开'},altered,'本机页面'),handoff);
@@ -742,13 +787,19 @@ async function runSchema(){
  const sparseCheck=await csvCheckFlow(sparse,sparseData,ok,noop);
  const sparseSummary=csvHandoff(sparseData,sparseCheck,'命令行');
  assert(sparseSummary.includes('查询 0/5')&&sparseSummary.includes('核实证据表有没有可查正文或文本')&&!sparseSummary.includes('摘要内容'));
- assert.equal(sparseCheck.passed,0);
+ assert.equal(sparseCheck.passed,0);assert.equal(sparseCheck.route.type,'none');
  assert(sparseCheck.steps.every(x=>['无样本','缺条件'].includes(x.state)));
  const fallback=new Map(flowSheets);
  fallback.set('证据',await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-02,1,private,我在加班,M1'));
  const partialFlow=await csvCheckFlow(fallback,await joinLocalSheets(fallback,ok,noop),ok,noop);
  assert.equal(partialFlow.passed,3);assert(partialFlow.steps[3].note.includes('月报线索'));
  assert.equal(partialFlow.steps[4].state,'无样本');
+ assert.equal(partialFlow.route.type,'month');
+ fallback.set('月度',await info('月度','月份,数量\n2024-01,4'));
+ const unmatched=await joinLocalSheets(fallback,ok,noop);
+ const orphan=await csvCheckFlow(fallback,unmatched,ok,noop);
+ assert.equal(orphan.steps[0].state,'无样本');assert.equal(orphan.route.type,'month');
+ assert(!csvCheckDetails(unmatched,orphan,'命令行').receipt.source.sameProfile);
  await assert.rejects(csvCheckFlow(flowSheets,checkedBatch,ok,noop),SheetFault);
 
  // A blank full-text cell must not hide usable text or a later cancellation.
@@ -1235,6 +1286,10 @@ assert(note.includes('群分类表')&&note.includes('证据表')&&note.includes(
 const output=[];
 await check(()=>reportFolder(dir,'--summary',line=>output.push(line)));
 assert.deepEqual(output,[]);
+assert.equal(await reportFolder(dir,'--receipt',line=>output.push(line)),1);
+assert.equal(output.length,1);
+const receipt=JSON.parse(output[0]);
+assert.equal(receipt.exitCode,1);assert(!receipt.rows&&!receipt.queries&&!output[0].includes(dir));
 """)
         (base/files['群分类']).write_text('conv_id,群名\nG1,测试群',encoding='utf-8-sig')
         (base/files['证据']).write_text(
@@ -1254,6 +1309,16 @@ const compact=[],verbose=[];
 assert.equal(await reportFolder(dir,'--summary',line=>compact.push(line)),0);
 assert.equal(await reportFolder(dir,'--verify-flow',line=>verbose.push(line)),0);
 assert.deepEqual(compact,[result.summary]);
+const packed=[];
+assert.equal(await reportFolder(dir,'--receipt',line=>packed.push(line)),0);
+assert.equal(packed.length,1);
+const receipt=JSON.parse(packed[0]);
+assert.deepEqual(receipt,JSON.parse(JSON.stringify({...result.receipt,exitCode:0})));
+assert.equal(receipt.schema,'WX-LOCAL-001/1');
+assert.deepEqual(receipt.rows,{monthly:1,people:1,groups:1,evidence:3});
+assert.equal(receipt.source.route,'manual');assert(receipt.source.sameProfile&&receipt.source.manual);
+assert.equal(receipt.queries.length,5);assert.equal(receipt.passed,5);
+assert([receipt.windowsInterface,receipt.iphoneRoundTrip,receipt.completeness].every(x=>x==='未验证'));
 assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
@@ -1264,7 +1329,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.359 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.360 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1286,6 +1351,13 @@ assert(changed&&msg.includes('群分类表')&&msg.includes('变化'));
 const partial=[];
 assert.equal(await reportFolder(dir,'--summary',line=>partial.push(line)),3);
 assert.equal(partial.length,1);
+const short=[];
+assert.equal(await reportFolder(dir,'--receipt',line=>short.push(line)),3);
+assert.equal(short.length,1);
+const receipt=JSON.parse(short[0]);
+assert.equal(receipt.exitCode,3);assert.equal(receipt.passed,0);
+assert.equal(receipt.source.route,'none');assert(!receipt.source.sameProfile);
+assert(!/未泄露|测试甲|2024/.test(short[0]));
 assert(partial[0].includes('查询 0/5')&&partial[0].includes('摘要 1')&&!/未泄露|测试甲|2024/.test(partial[0]));
 """)
         (base/files['证据']).write_text('原文,原文\n未泄露,测试甲',encoding='utf-8')
@@ -1310,7 +1382,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.359 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.360 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1772,6 +1844,33 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert not errors and not requests
         print('PASS exact-order cards, six-row pages, isolated profiles, scoped review and private return')
+        # Trace one real browser flow through namesakes and a partial answer.
+        page.click('#deskStart')
+        page.get_by_label('连接后抽查五项查询',exact=True).check()
+        page.set_input_files('.deskSetup input[type=file]',[
+           sample('月度','月份,数量\n2024-02,4'),
+           sample('人物','conv_id,person_id,称呼\nC1,P1,同名甲\nC2,P2,同名甲'),
+           sample('群分类','conv_id,群名\nG1,合成群'),
+           sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nC1,P1,2024-02-01,1,private,单号 S1 报价多少？运费多少？,M1\nC1,P1,2024-02-02,0,private,单号 S1 报价 AUD 20,M2\nC2,P2,2024-02-03,0,private,单号 S1 运费 AUD 60,M3\nG1,,2024-02-04,1,group,群样例,M4')])
+        checked(5)
+        walk=page.locator('.deskWalk')
+        assert '后续 1 行' in walk.inner_text() and '同名甲' not in page.inner_text('#toolBody')
+        press('在本机核对这条跟进')
+        walk.get_by_text('单号 S1 报价 AUD 20',exact=True).wait_for(timeout=5000)
+        assert '同名甲' in walk.inner_text() and '运费 AUD 60' not in walk.inner_text()
+        assert '第 2 行' in walk.inner_text() and '第 3 行' in walk.inner_text()
+        assert 'S1' not in page.locator('.deskHandoff').inner_text()
+        for width in (320,390,920):
+            page.set_viewport_size({'width':width,'height':830})
+            assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('收起跟进样本')
+        assert '同名甲' not in page.inner_text('#toolBody') and not walk.locator('p').count()
+        press('在本机核对这条跟进')
+        page.click('#toolClose')
+        press('断开并返回')
+        assert not errors and not requests
+        assert '同名甲' not in page.inner_text('body') and '报价 AUD 20' not in page.inner_text('body')
+        print('PASS five queries, opt-in source sample, namesake separation, close and disconnect')
         # Empty interior months are unknown. Explicit zero, group-only, and
         # repeated monthly rows must remain distinguishable on every screen.
         page.click('#deskStart')

@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.340',downloads=[];let lastNote='';
+const deviceVersion='V0.341',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -423,6 +423,99 @@ async function runSchema(){
  const markerButton=all(testArea).find(x=>String(x.textContent).includes('含媒体占位'));
  assert(markerButton);markerButton.onclick();
  assert(all(testArea).some(x=>String(x.textContent).includes('证据表起始行示例 4、5')));
+ // Cancellation by the other party holds the promise even when the
+ // conversation contains many unrelated orders or an identical group ID.
+ {
+  const check=async more=>{
+   const e=await info('证据',['conv_id,person_id,时间,is_me,chat_type,原文,msg_id',
+    'A,PA,2024-02-02 11:00,1,private,单号 Q7 我明天发货,X1',...more].join('\n'));
+   const set=map([e,await info('人物','conv_id,person_id,称呼\nA,PA,合成甲'),
+    await info('群分类','conv_id,群名\nA,合成群'),await info('月度','月份,数量\n2024-02,2')]);
+   await joinLocalSheets(set,ok,noop);
+   const data=await csvCircleScan(e,null,ok,noop,'2024-02-25');
+   const review=await csvScanPledges(e,null,ok,noop);
+   const r=review.rows.find(v=>v.line===2);
+   return {e,r,picks:csvCircleRecent(e,data).get('我这边')};
+  };
+  const stop='A,PA,2024-02-03,0,private,单号 Q7 订单取消了,X2';
+  const blocked=await check([stop]);
+  assert.equal(blocked.picks.length,0);
+  assert.equal(blocked.r.reason,'同单有取消表述，需核实');
+  assert.equal(csvReminderPlan(blocked.r,false),null);
+  const hits=await csvReviewSources(blocked.e,null,[blocked.r.cancelHint],ok,noop,true);
+  assert.deepEqual(hits.map(h=>h.line),[3]);
+  assert.equal(hits[0].value,'单号 Q7 订单取消了');
+  assert.equal(await csvReviewSources(blocked.e,null,[blocked.r.cancelHint],()=>false,noop,true),null);
+  const mixed=await check([stop.replace('Q7','q7')]);
+  assert.equal(mixed.picks.length,0);
+  assert.equal(mixed.r.reason,'单号大小写不一致，需核实');
+  assert.equal(csvReminderPlan(mixed.r,false),null);
+  assert.equal((await check([stop.replace('02-03','02-02')])).r.cancelHint.line,3);
+  assert.equal((await check([stop,stop.replace('02-03','02-01')])).r.cancelHint.line,3);
+  for(const line of [stop.replace('02-03','02-02 10:00'),stop.replace('PA','PB'),stop.replace('A,PA','B,PA'),
+   stop.replace('private','group'),stop.replace('Q7','Q8'),stop.replace('取消了','取消了吗？')]){
+   const x=await check([line,'A,PA,2024-02-04,0,private,合成问候,X3']);
+   assert(!x.r.reason);
+   assert.equal(x.picks.length,1);
+  }
+  await assert.rejects(csvReviewSources(mixed.e,null,[blocked.r.cancelHint],ok,noop,true),SheetFault);
+ }
+ // A dated shortlist uses verified, complete private joins. A mix of
+ // old and new orders in the same conversation cannot hide recent work.
+ {
+  const peeps=['conv_id,person_id,称呼',...Array.from('ABCDEFGHIJKLMN',k=>k+',P'+k+',合成同名'),'K,PK,冲突档案'];
+  const rows=['conv_id,person_id,时间,is_me,chat_type,原文,msg_id',
+   'A,PA,2019-01-02,0,private,单号 OLD9 报价多少？,S01',
+   'A,PA,2024-01-31,0,private,单号 A2 报价多少？,S02',
+   'A,PA,2024-02-08,1,private,单号 A2 我查一下,S03',
+   'B,PB,2024-01-30,0,private,单号 B2 报价多少？,S04',
+   'C,PC,2024-02-13,1,private,单号 C1 我改到明天发货,S05',
+   'C,PC,2024-01-10,1,private,单号 C1 我明天发货,S06',
+   'C,PC,2024-02-07,0,private,单号 C3 有库存吗？,S07',
+   'D,PD,2024-02-12,0,private,单号 D4 我明天发货,S08',
+   'E,PE,2024-02-19,1,private,单号 E5 有库存吗？,S09',
+   'F,PF,2024-02-20,1,private,单号 F6 我明天发货,S10',
+   'F,PF,2024-02-22,1,private,单号 F6 我已发货,S11',
+   'G,PG,2024-02-18,0,private,单号 G7 我明天发货,S12',
+   'G,PG,2024-02-19,0,private,单号 G7 我取消了发货,S13',
+   'H,PH,2024-02-18,0,private,单号 H8 报价多少？,S14',
+   'H,PH,2024-02-19,1,private,[语音消息],S15',
+   'I,PI,2024-02-04,0,private,什么时候发货？,S16',
+   'I,PI,2024-02-22,1,private,我明天发货,S17',
+   'J,PJ,2024-02-23,0,private,单号 J9 有库存吗？,S18',
+   'J,PJ,2024-02-23,1,private,单号 J9 有库存,S19',
+   'K,PK,2024-02-24,0,private,单号 K1 有库存吗？,S20',
+   'L,XX,2024-02-24,1,private,单号 L5 我明天发货,S21',
+   'L,PL,2024-02-26,0,group,单号 L7 有库存吗？,S22',
+   'M,PM,2024-02-24,0,private,单号 M1 什么时候发货？,S23',
+   'M,PM,2024-02-25,1,private,单号 M1 我2024-03-20发货,S24',
+   'N,PN,2024-02-29,1,private,单号 N2 我明天发货,S25',
+   'N,PN,2024-03-10,0,group,单号 N3 有库存吗？,S26'];
+  const e=await info('证据',rows.join('\n'));
+  const kit=map([e,await info('人物',peeps.join('\n')),await info('群分类','conv_id,群名\nL,示例群'),await info('月度','月份,数量\n2024-02,21')]);
+  await joinLocalSheets(kit,ok,noop);
+  const data=await csvCircleScan(e,null,ok,noop,'2025-02-28');
+  assert.equal(data.asOf,'2024-02-29');assert.equal(data.since,'2024-01-31');
+  const picks=csvCircleRecent(e,data);
+  const mine=picks.get('我这边'),other=picks.get('等对方'),manual=picks.get('无单号');
+  assert.deepEqual(mine.map(v=>[v.line,v.date,v.labels[0]]),[[7,'2024-02-14','我的约期'],[3,'2024-01-31','对方问过的']]);
+  assert.deepEqual(other.map(v=>v.line),[9,10]);
+  assert.deepEqual(manual.map(v=>v.line),[18]);
+  assert(!/PA|A2|OLD|S02|报价|合成/.test(JSON.stringify([...picks])));
+  const read=(item,on=ok)=>csvCircleRead(e,data,item.p,item.labels[0],on,noop);
+  assert.deepEqual((await read(mine[0])).hits.map(h=>h.line),[7,6]);
+  assert.deepEqual((await read(mine[1])).hits.map(h=>h.line),[3,4]);
+  assert.deepEqual((await read(other[0])).hits.map(h=>h.line),[9]);
+  assert.equal(await read(other[1],()=>false),null);
+  const hand=await read(manual[0]);
+  assert.equal(csvReminderPlan(hand.row,false),null);assert.equal(hand.hits.length,1);
+  assert.equal((await csvTrack(e,hand.hits[0],ok,noop)).before,'2024-02-04');
+  const expired=await info('证据',rows.join('\n'));
+  assert([...csvCircleRecent(expired,data).values()].every(v=>!v.length));
+  assert.equal(csvCircleFocus(e,data,mine[1].p,'需回看').row.line,2);
+  const bare=await csvCircleScan(expired,null,ok,noop,'2025-02-28');
+  assert([...csvCircleRecent(expired,bare).values()].every(v=>!v.length));
+ }
  // Exercise the actual five read paths, not just the header plan.
  const flowSheets=map([await info('月度','月份,数量\n2024-02,4'),
   await info('人物','conv_id,person_id,称呼\nA1,P1,样例档案\nA2,P2,样例档案'),
@@ -756,7 +849,7 @@ assert.equal(await reportFolder(dir,'--verify-flow',line=>verbose.push(line)),0)
 assert.deepEqual(compact,[result.summary]);
 assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.340 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.341 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -837,6 +930,15 @@ const assert=require('node:assert/strict');
  assert.equal(result.passed,5);
  assert(!/虚构|样例|末行|G1999|报价/.test([...localSheetReceipt(data),...csvFlowReceipt(result)].join('')));
  console.log('PASS 5/5 queries including final group row',Math.round(performance.now()-start),'ms');
+ bytes=0;
+ const evidence=files.get('证据');
+ const recent=await csvCircleScan(evidence,null,ok,nop,'2025-02-05');
+ assert.equal(bytes,size);
+ const picks=csvCircleRecent(evidence,recent);
+ assert.deepEqual([...picks.values()].map(list=>list.length),[0,1,0]);
+ assert.equal(picks.get('等对方')[0].line,2000000);
+ assert.equal(bytes,size);
+ console.log('PASS recent follow-up, 2M rows, one pass across all lanes');
  // Exercise the worst index width on a separate synthetic full-size batch.
  const positions=csvIssueIndex();
  for(let i=0;i<2000000;i++)positions.add('repeated',2+i*2,3,6);
@@ -1208,6 +1310,66 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
         assert '第 2 行有语音占位' in page.inner_text('#toolBody')
         assert '可选关联原句' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,10'),
+            sample('人物','conv_id,称呼\nA,样例同名\nB,样例同名\nC,虚拟三\nD,虚拟四\nE,虚拟五\nF,虚拟六'),
+            sample('群分类','conv_id,群名\nA,样例群'),
+            sample('证据','conv_id,时间,is_me,chat_type,原文,msg_id\nA,2018-02-01,0,private,单号 Q1 报价多少？,X0\nA,2024-02-02,0,private,单号 Q2 有库存吗？,X1\nB,2024-02-14,1,private,单号 Q3 我明天发货,X2\nB,2024-02-15,1,private,单号 Q3 我改到明天发货,X3\nC,2024-02-18,1,private,单号 Q4 报价多少？,X4\nD,2024-02-20,0,private,单号 Q5 什么时候发货？,X5\nE,2024-02-21,0,private,单号 Q6 有库存吗？,X6\nF,2024-02-22,1,private,我明天发货,X7\nF,2024-02-23,0,private,请核对进展,X8\nF,2024-02-23,0,group,群聊不应混入,X9\nC,2024-02-10,1,private,单号 U1 我明天发货,X10\nC,2024-02-12,0,private,单号 U1 订单取消了,X11')])
+        press('先看近期跟进')
+        short=page.locator('.circleBrief')
+        short.wait_for()
+        assert '我这边 · 4' in short.inner_text() and '等对方 · 1' in short.inner_text()
+        # The first action must fit the initial 375px layout without scrolling.
+        first_action=short.get_by_role('button',name='核对第 4 行及后续',exact=True)
+        assert first_action.evaluate('e=>e.getBoundingClientRect().bottom<=e.closest("dialog").getBoundingClientRect().bottom')
+        assert short.locator('.circlePerson').count()==3
+        assert '待核约期 2024-02-16' in short.locator('.circlePerson').first.inner_text()
+        assert '第 2 行及后续' not in short.inner_text()
+        assert not any(x in short.inner_text() for x in ('样例同名','Q2','有库存吗','我明天发货','请核对进展'))
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('显示本页称呼')
+        short.get_by_text('样例同名 · 同名 2 份',exact=True).first.wait_for()
+        press('核对第 4 行及后续')
+        short.get_by_text('单号 Q3 我改到明天发货',exact=True).wait_for()
+        assert '关联原句起草提醒' in short.inner_text()
+        press('核对第 3 行及后续')
+        short.get_by_text('单号 Q2 有库存吗？',exact=True).wait_for()
+        assert '我改到明天发货' not in short.inner_text()
+        press('下一页档案')
+        assert short.locator('.circlePerson').count()==1 and '样例同名' not in short.inner_text()
+        press('查看完整跟进名单')
+        press('查看近期跟进')
+        assert short.locator('.circlePerson').count()==1 and '第 2 / 2 页' in short.inner_text()
+        press('回顾档案 5')
+        press('返回上次查询')
+        short.get_by_text('第 2 / 2 页',exact=True).wait_for()
+        press('等对方 · 1')
+        assert '我问过的 · 报价' in short.inner_text()
+        press('无单号 · 1')
+        press('核对第 9 行及后续')
+        short.get_by_text('我明天发货',exact=True).wait_for()
+        assert '关联原句起草提醒' not in short.inner_text()
+        press('查看前后往来')
+        press('下次 2024-02-23')
+        page.get_by_text('请核对进展',exact=True).wait_for()
+        assert '群聊不应混入' not in page.inner_text('#toolBody')
+        press('返回上次查询')
+        press('返回上次查询')
+        assert '对方的' not in short.locator('.circlePerson').inner_text()
+        assert '我的承诺 · 发货' in short.inner_text() and '我明天发货' not in short.inner_text()
+        press('查看完整跟进名单')
+        press('查看近期跟进')
+        short.get_by_text('我的承诺 · 发货',exact=True).wait_for()
+        page.click('#toolClose')
+        page.locator('.deskTabs button').nth(2).click()
+        page.locator('.deskGrid button').filter(has_text='承诺复查').click()
+        press('查看第 12 行及后续')
+        page.get_by_text('同单取消线索 · 需核实范围与先后',exact=True).wait_for()
+        assert '单号 U1 订单取消了' in page.inner_text('#toolBody')
+        assert '关联原句起草提醒' not in page.inner_text('#toolBody')
         page.click('#toolClose')
         press('对齐列名')
         page.locator('#tool .quickPause').click()

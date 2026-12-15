@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.369',downloads=[];let lastNote='';
+const deviceVersion='V0.370',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1045,7 +1045,7 @@ async function runSchema(){
   await assert.rejects(csvWalkOpen(four,audit.route,ok,noop),SheetFault);
   console.log('PASS one profile across search, follow-up and source, namesakes, manual review, cancellation, redaction and stale batches');
  }
- // A second opening must read only the sampled physical records. Put them
+ // Both initial and repeated openings read only the selected records. Put them
  // beyond the first 128 KiB chunk and separate them with a namesake's row.
  for(const encoding of ['utf8','utf16le','utf16be']){
   const encode=s=>{
@@ -1068,9 +1068,18 @@ async function runSchema(){
   const {route}=await csvCheckFlow(four,joined,ok,noop);
   assert.deepEqual(route,{type:'linked',after:1});
   const file=evidence.file,open=(live=ok)=>csvWalkOpen(four,route,live,noop);
+  const scan=await csvCircleScan(evidence,null,ok,noop,'2024-02-05');
+  const person=scan.entries.find(p=>csvCircleFocus(evidence,scan,p,'等对方确认'));
+  assert(person);
+  const follow=(live=ok)=>csvCircleRead(evidence,scan,person,'等对方确认',live,noop,true);
   const ranges=[];
   file.slice=(a,b)=>{ranges.push([a,b]);return Blob.prototype.slice.call(file,a,b)};
   for(let n=0;n<2;n++){
+   ranges.length=0;
+   const review=await follow();
+   assert.deepEqual(review.hits.map(h=>[h.line,h.side,h.value]),[
+    [5,'本人','单号 S1 报价多少？运费多少？'],[8,'其他','单号 S1 报价 AUD 20']]);
+   assert.deepEqual(ranges.sort((a,b)=>a[0]-b[0]),[[first,first+bytes(ask)],[last,last+bytes(answer)]],'follow '+encoding);
    ranges.length=0;
    const sample=await open();
    assert.equal(csvWalkProfile(four,sample).line,3);
@@ -1082,6 +1091,9 @@ async function runSchema(){
   file.slice=(a,b)=>{active=false;return Blob.prototype.slice.call(file,a,b)};
   assert.equal(await open(()=>active),null);
   assert(!active);
+  active=true;
+  assert.equal(await follow(()=>active),null);
+  assert(!active);
   const malformed=encode(body);
   if(encoding==='utf8')malformed[first]=255;
   else new DataView(malformed.buffer).setUint16(first,0xdc00,encoding==='utf16le');
@@ -1092,9 +1104,35 @@ async function runSchema(){
    const alt=make('证据',data);
    file.slice=(a,b)=>alt.slice(a,b);
    await assert.rejects(open(),SheetFault);
+   await assert.rejects(follow(),SheetFault);
   }
   delete file.slice;
+  const pledge='C1,P1,2024-02-01,1,private,单号 S1 我明天发货,,P7,';
+  const revised='C1,P1,2024-02-02,1,private,,单号 S1 我改到明天发货,P8,改期';
+  const text=prefix+pledge+between+revised,endStart=bytes(prefix+pledge+between);
+  const t=await info('证据',encode(text)),set=new Map(four).set('证据',t);
+  await joinLocalSheets(set,ok,noop);
+  const data=await csvCircleScan(t,null,ok,noop,'2024-02-05');
+  const owner=data.entries.find(p=>csvCircleFocus(t,data,p,'有改期或取消'));
+  assert(owner);
+  const readChange=()=>csvCircleRead(t,data,owner,'有改期或取消',ok,noop,true);
+  const disk=t.file;
+  disk.slice=(a,b)=>{ranges.push([a,b]);return Blob.prototype.slice.call(disk,a,b)};
+  for(let n=0;n<2;n++){
+   ranges.length=0;
+   const found=await readChange();
+   assert.deepEqual(found.hits.map(h=>[h.line,h.side,h.value]),[
+    [5,'本人','单号 S1 我明天发货'],[7,'本人','单号 S1 我改到明天发货']]);
+   assert.deepEqual(ranges.sort((a,b)=>a[0]-b[0]),[[first,first+bytes(pledge)],[endStart,endStart+bytes(revised)]],'pledge '+encoding);
+  }
+  const tampered=make('证据',encode(text.replace('改到明天','改到后天')));
+  disk.slice=(a,b)=>tampered.slice(a,b);
+  await assert.rejects(readChange(),SheetFault);
+  delete disk.slice;
+  await joinLocalSheets(set,ok,noop);
+  await assert.rejects(readChange(),SheetFault);
  }
+ console.log('PASS bounded follow-up reads for first and repeated questions and revised promises');
  console.log('PASS bounded walk reread, UTF-8/16, multiline offsets, namesakes, cancellation, malformed and changed evidence');
  assert(handoff.includes('查询 5/5')&&handoff.includes('证据 4')&&handoff.includes('媒体占位 1'));
  assert(handoff.includes('私聊 3/3')&&handoff.includes('群聊 1/1')&&handoff.includes('未关联合计 0'));
@@ -1696,6 +1734,20 @@ try{
 }finally{fs.readFileSync=original}
 """)
         (base/files['群分类']).write_text('conv_id,群名\nG1,测试群',encoding='utf-8-sig')
+        # The local reader limits a single read to 128 KiB. A valid source
+        # row may span multiple chunks, including a split UTF-8 character.
+        (base/files['证据']).write_text(
+            'conv_id,日期,方向,会话类型,原文,附注\nA1,2024-03-02,我,私聊,单号 Z8 报价多少？,"'
+            + '🌱' * 65000 + '\n未泄露"\r\nA1,2024-03-03,对方,私聊,收到,\nG1,2024-03-04,对方,群聊,未泄露,',
+            encoding='utf-8-sig')
+        invoke(r"""
+const reports=[];
+const code=await reportFolder(dir,'--receipt',v=>reports.push(JSON.parse(v)));
+assert.equal(code,0);
+assert.equal(reports[0].passed,5);
+assert(reports[0].source.sameProfile);
+assert(!/测试甲|Z8|未泄露|🌱/.test(JSON.stringify(reports)));
+""")
         (base/files['证据']).write_text(
             'conv_id,日期,方向,会话类型,原文,voice_transcript\nA1,2024-03-02,我,私聊,单号 Z8 报价多少？,隐藏词\n'
             'A1,2024-03-03,对方,私聊,[语音消息],蓝盒样件\nG1,2024-03-04,对方,群聊,未泄露,',encoding='utf-8-sig')
@@ -1740,7 +1792,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.369 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.370 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1824,7 +1876,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.369 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.370 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2031,6 +2083,14 @@ const assert=require('node:assert/strict');
  assert.equal(picks.get('等对方')[0].line,2000000);
  assert.equal(bytes,size);
  console.log('PASS recent follow-up, 2M rows, one pass across all lanes');
+ const focus=picks.get('等对方')[0];
+ for(let i=0;i<2;i++){
+  bytes=0;
+  const preview=await csvCircleRead(evidence,recent,focus.p,focus.labels[0],ok,nop,true);
+  assert.deepEqual(preview.hits.map(h=>[h.line,h.value]),[[2000000,'单号 S1 报价多少？']]);
+  assert.equal(bytes,Buffer.byteLength('C0,2025-02-04,我,私聊,单号 S1 报价多少？'));
+ }
+ console.log('PASS recent follow-up preview and reopen, one source row each',bytes,'bytes');
  // Prove that preparing a reminder at the end of a large export needs
  // just one more pass including subsequent events, not a scan per reminder.
  if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
@@ -3513,9 +3573,16 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         short.get_by_text('样例同名 · 同名 2 份',exact=True).first.wait_for()
         press('核对第 4 行及后续')
         short.get_by_text('单号 Q3 我改到明天发货',exact=True).wait_for()
+        cards=short.locator('.circleSource .sourceLine')
+        assert cards.count()==2 and short.locator('.sourceLine.mine').count()==2
+        assert '第 4 行' in cards.first.locator('small').inner_text()
+        assert '改期' in cards.last.locator('strong').inner_text()
+        assert cards.last.locator('time').get_attribute('datetime')==cards.last.locator('time').inner_text()
         assert '关联原句起草提醒' in short.inner_text()
         press('核对第 3 行及后续')
         short.get_by_text('单号 Q2 有库存吗？',exact=True).wait_for()
+        assert cards.count()==1 and '对方' in cards.first.locator('strong').inner_text()
+        assert short.locator('.sourceLine.mine').count()==0
         assert '我改到明天发货' not in short.inner_text()
         press('下一页档案')
         assert short.locator('.circlePerson').count()==1 and '样例同名' not in short.inner_text()

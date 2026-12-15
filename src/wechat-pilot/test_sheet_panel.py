@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.345',downloads=[];let lastNote='';
+const deviceVersion='V0.346',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -217,6 +217,21 @@ async function runSchema(){
  assert.equal(month('07').comparison,'仅月度表');
  assert.equal(records.find(r=>r.month==='日期未知').total,1);assert.equal(records.length,8);
  assert(q.report.note.includes('无法识别 1 行'));
+ // Totals may agree across the two months while both months differ.
+ const summarySpan=csvSpan(q.report);
+ assert.deepEqual(summarySpan,{months:6,full:4,text:0,empty:2,unknown:1,unread:1,
+  both:3,lower:1,higher:1,onlyEvidence:2,onlyMonthly:1,invalid:1,zero:0,notCompared:0,diff:2});
+ const even=await csvQualityScan(await info('证据','时间,原文,文本,摘要\n2024-02-02,,文字,\n2024-04-02,[图片],图片另注,\n2024-04-12,,,【语音】\n2024-05-01,,,仅有摘要\n2024-05-04,验证码,不可回退,\n2024-05-05,\uFEFF,不可回退,\n2024-06-02,示例,通用,\n2024-06-03,,示例,\n不详,,示例,'),
+  await info('月度','月份,数量\n2024-01,0\n2024-02,2\n2024-04,1\n2024-05,3\n2024-06,2'),ok,noop);
+ assert.equal(even.report.records.find(r=>r.month==='2024-01').comparison,'月度为零');
+ assert.deepEqual(csvSpan(even.report),{months:4,full:1,text:1,empty:2,unknown:1,unread:0,
+  both:4,lower:1,higher:1,onlyEvidence:0,onlyMonthly:0,invalid:0,zero:1,notCompared:0,diff:2});
+ assert(!/图片另注|示例|不可回退|仅有摘要|验证码/.test(JSON.stringify(even)));
+ const noDates=await csvQualityScan(await info('证据','时间,文本\n日期缺失,演练'),null,ok,noop);
+ assert(!csvSpan(noDates.report).months&&csvSpan(noDates.report).unknown===1);
+ assert(csvSpanLines(csvSpan(noDates.report)).join('').includes('没有可比月份'));
+ assert.throws(()=>csvSpan({...even.report,records:even.report.records.slice(2)}),SheetFault);
+ assert.throws(()=>csvSpan({...even.report,rejected:'不可输出'}),SheetFault);
  const qc=async raw=>(await csvQualityScan(await info('证据',raw),null,ok,noop)).report.all;
  assert.deepEqual((await qc('时间,原文\n2024-01-02,HIDE')).counts,[0,0,0,0,1,0,0,0,0]);
  assert.equal((await qc('conv_id,日期,方向,摘要,是否群聊\nX,2024-02-29,我,HIDE,否')).counts[7],1);
@@ -241,6 +256,7 @@ async function runSchema(){
  await click('上一页月份');await click('数量待核 · 6');
  assert(has('2024-02 · 行数不同')&&has('证据少 1 行')&&!has('行数相同'));
  await click('含待核记录 · 7');assert(!has('仅月度表'));
+ await click('无可查文字 · 2');assert(has('2024-05 · 仅证据表')&&has('2024-04 · 行数不同')&&!has('2024-03 ·'));
  const pending=click('核对证据表与月度表');window.dispatchEvent(new Event('secretarypause'));await pending;
  assert(!has('可核私聊')&&!tool.open);
  const persons=await info('人物','conv_id,person_id,称呼\nCX,PX,SAME\nCY,PX,SAME\nCX,PZ,SAME\nCX,PZ,OTHER\nCZ,PW,NONE\n,N,EMPTY');
@@ -916,7 +932,8 @@ assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.345 · '));
+assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.346 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1197,6 +1214,38 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('去找人核对')
         assert page.locator('.deskFind input').evaluate('(el)=>el===document.activeElement')
         page.locator('.deskTabs button').first.click()
+        press('断开并返回')
+        page.click('#deskStart')
+        page.get_by_label('连接后抽查五项查询',exact=True).check()
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-01,0\n2024-02,2\n2024-03,1\n2024-04,1\n2024-06,8'),
+            sample('人物','conv_id,person_id,称呼\nA1,P1,验收示例联系人'),
+            sample('群分类','conv_id,群名\nG1,演练群'),
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,文本,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nG1,,2024-03-03,0,group,求购十箱产品,V2\nA1,P1,2024-04-05,1,private,[图片],V3')])
+        checked(5)
+        assert '没有可查正文或通用文本' in page.inner_text('.deskGuide')
+        page.get_by_text('查看交接摘要',exact=True).click()
+        proof=page.get_by_label('四表交接摘要',exact=True).input_value()
+        assert '两表可比 3 个月' in proof and '仅月度且数量大于零 1' in proof and '两者都无 1' in proof
+        assert not any(v in proof for v in ('2024','十箱','Q1','V2','演练','验收示例'))
+        press('查看无文字月份')
+        assert '2024-04 · 行数相同' in page.inner_text('.qualityRow')
+        assert '正文 0 行 · 通用文本 0 行 · 其他 1 行' in page.inner_text('.qualityRow')
+        page.click('#toolClose')
+        press('按月核对记录')
+        assert '有日期的月份 3 个' in page.inner_text('.monthScope')
+        assert page.locator('.monthStats b').all_text_contents()==['0','2','1']
+        page.get_by_text('月份和行数怎么算？',exact=True).click()
+        assert '差额不代表丢失消息' in page.inner_text('#toolBody')
+        assert '2024-01 · 月度为零' in page.inner_text('#toolBody')
+        assert '2024-06 · 仅月度表' in page.inner_text('#toolBody')
+        assert not any(v in page.inner_text('#toolBody') for v in ('求购十箱产品','报价多少','验收示例联系人','演练群'))
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('仅通用文本 · 2')
+        assert page.locator('.qualityRow').count()==2
+        press('数量待核 · 1')
+        assert '2024-06' in page.inner_text('.qualityRow')
+        page.click('#toolClose')
         press('断开并返回')
         connect_check(count=8)
         checked(5)

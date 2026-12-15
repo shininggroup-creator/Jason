@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.358',downloads=[];let lastNote='';
+const deviceVersion='V0.359',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1264,7 +1264,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.358 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.359 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1310,7 +1310,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.358 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.359 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1381,6 +1381,44 @@ const localStamp=d=>d.toISOString().slice(0,16);
   assert.equal(csvPocketRows(selected,items),null);Object.assign(items[0],prior);
   delete items[0].paused;delete items[0].done;
  }
+ const again=(file=null,chosen=selected,valid=yes,cb=nop)=>csvReceiptReview(t,chosen,items,valid,cb,file);
+ const updated=(add=[],transform=s=>s,name=localSheetNames['证据'])=>Object.assign(
+  new Blob([transform(body.concat(add).join('\n'))]),{name});
+ read=0;
+ assert.deepEqual(await again(),['','','']);assert.equal(read,total);
+ const later=updated(['CX,PX,2024-02-17,1,private,单号 Q1 已有库存,M16',
+  'CX,PX,2024-02-18,1,private,单号 Q1 有库存,M17',
+  'CX,PX,2024-02-19,1,private,单号 Q6 我改到明天发货,M18',
+  'CX,PX,2024-02-20,1,private,单号 Q7 订单取消了,M19']);
+ const notes=await again(later);
+ assert.deepEqual(notes,['有同题答复线索','提到改期，请核对新日期','提到取消整单，请核对原句']);
+ assert(!/CX|PX|单号|Q\d|M\d|自填|姓名|合成人物|2024|csv1|有库存/.test(JSON.stringify(notes)));
+ assert.deepEqual(await again(updated(['CX,PX,2024-02-17,1,private,单号 Q1 我查一下,M16'])),['同单后续已变化','','']);
+ assert.deepEqual(await again(updated(['CX,PR,2024-02-17,1,private,单号 Q1 有库存,M16',
+  'CX,PX,2024-02-18,1,group,单号 Q1 有库存,M17'])),['','','']);
+ assert.deepEqual(await again(updated([],s=>s.replace('有库存吗','有现货吗'))),['原行或提醒状态待核','','']);
+ assert.deepEqual(await again(updated([],s=>s.replace('Q1 有库存吗','Q1 有库存吗？运费多少'))),['原行或提醒状态待核','','']);
+ assert.deepEqual(await again(),['','','']);assert.equal(JSON.stringify(items),copy);
+ const scoped=updated(['CX,PX,2024-02-17,1,private,单号 Q1 收到,M16']);
+ const scopedTable=await csvInspect(scoped);
+ await joinLocalSheets(new Map([...files,['证据',scopedTable]]),yes,nop);
+ const scopeReceipt=await csvPocketCheck(scopedTable,await csvBatchVerify(scopedTable,items,yes,nop),items,yes,nop);
+ const kept=scopeReceipt.filter(s=>s.title);
+ assert.equal(kept.length,3);
+ const edited=updated(['CX,PX,2024-02-17,1,private,单号 Q1 好的,M16']);
+ assert.deepEqual(await csvReceiptReview(scopedTable,kept,items,yes,nop,edited),['同单后续已变化','','']);
+ assert.deepEqual(await csvReceiptReview(scopedTable,kept,items,yes,nop),['','','']);
+ deskLinks.delete(scopedTable);
+ await assert.rejects(csvReceiptReview(scopedTable,kept,items,yes,nop),SheetFault);
+ for(const bad of [updated([],s=>s.slice(0,100)),updated([],s=>s.replace('msg_id','message_id')),
+    updated([],s=>s,'other.csv'),updated(['"truncated'])])await assert.rejects(again(bad));
+ await assert.rejects(again(null,[{...selected[0]}]),SheetFault);
+ await assert.rejects(again(null,[selected[0],selected[0]]),SheetFault);
+ assert.equal(await again(null,selected,()=>false),null);
+ let active=true;
+ const cancelled=again(null,selected,()=>active);active=false;assert.equal(await cancelled,null);
+ const saved=t.file;
+ const race=again();t.file=updated();assert.equal(await race,null);t.file=saved;
  const ref=items[0].link;items[0].link=ref.slice(0,-1)+(ref.endsWith('0')?'1':'0');
  assert(!(await csvPocketCheck(t,batch,items,yes,nop))[0].title);items[0].link=ref;
  assert.equal(await csvPocketCheck(t,batch,items,()=>false,nop),null);
@@ -1485,6 +1523,10 @@ const assert=require('node:assert/strict');
  assert.equal(bytes,size);
  assert.equal(handoff[0].title,'核对对方答复 · 报价');
  console.log('PASS pocket source and later events in one pass, 2M rows');
+ bytes=0;
+ assert.deepEqual(await csvReceiptReview(evidence,handoff,alerts,ok,nop),['']);
+ assert.equal(bytes,size);
+ console.log('PASS receipt recheck across 2M rows, one pass');
  // Exercise the worst index width on a separate synthetic full-size batch.
  const positions=csvIssueIndex();
  for(let i=0;i<2000000;i++)positions.add('repeated',2+i*2,3,6);
@@ -2351,6 +2393,9 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             open_file(page,receipt,True)
             page.get_by_text('已核对 1 项 · 未核对 0 项',exact=True).wait_for()
             assert '本机对应证据表第 2 行' in page.inner_text('#toolBody')
+            press('只核对变化')
+            page.get_by_text('原行和已识别的后续与导出时一致',exact=True).wait_for()
+            assert page.evaluate('!reminders[0].done&&!reminders[0].paused')
             page.evaluate('reminders[0].paused=true')
             press('合并并继续核对')
             page.get_by_text('对应提醒已变化或暂停',exact=False).wait_for()
@@ -2360,7 +2405,40 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             assert page.evaluate('!reminders[0].done&&reminders[0].paused')
             page.evaluate('reminders[0].paused=false;tick()')
             page.click('#toolClose')
+            press('核对手机回执')
+            open_file(page,raw);open_file(page,receipt,True)
+            scan=page.get_by_label('另选更新后的证据表',exact=True)
+            scan.set_input_files(sample('人物','conv_id,称呼\nAQ,任意'))
+            press('合并并继续核对')
+            page.get_by_text('无法完整复核',exact=False).wait_for()
+            assert page.evaluate('!reminders[0].done&&!reminders[0].paused')
+            snapshot='conv_id,时间,方向,会话类型,原文,msg_id\nAQ,2024-02-01,对方,私聊,单号 G9 有库存吗？,T1\nAQ,2024-02-02,我,私聊,单号 G9 我查一下,T2\nAQ,2024-02-03,我,群聊,单号 G9 有库存,T3'
+            scan.set_input_files(sample('证据',snapshot+'\nAQ,2024-02-04,我,私聊,单号 G9 有现货,T4'))
+            press('合并并继续核对')
+            page.get_by_text('暂缓 · 有同题答复线索',exact=True).wait_for()
+            assert '本次未合并' in page.inner_text('.pocketRecheck')
+            assert '本次全部暂缓' in page.inner_text('.pocketReviewStatus')
+            assert '请选择要补入' not in page.inner_text('#toolBody')
+            assert page.get_by_role('button',name='合并并继续核对',exact=True).is_disabled()
+            assert page.get_by_role('checkbox',name='补入原第 1 项',exact=False).is_disabled()
+            assert all(word not in page.inner_text('#toolBody') for word in ['单号 G9','有现货','样例店','我查一下','T4'])
+            for width in (320,390,920):
+                page.set_viewport_size({'width':width,'height':830})
+                assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+            page.set_viewport_size({'width':320,'height':740})
+            scan.set_input_files(sample('证据',snapshot))
+            press('只核对变化')
+            page.get_by_text('原行和已识别的后续与导出时一致',exact=True).wait_for()
+            assert not page.get_by_text('暂缓 · 有同题答复线索',exact=True).count()
+            first=page.get_by_role('checkbox',name='补入原第 1 项',exact=False)
+            assert not first.is_checked() and first.is_enabled()
+            first.check()
+            press('合并并继续核对')
+            page.get_by_text('已核对 1 / 1',exact=True).wait_for()
+            assert page.evaluate('!reminders[0].done&&!reminders[0].paused&&reminders.length===1')
+            page.click('#toolClose')
             press('往日逾期 · 1 项')
+            print('PASS private receipt recheck, header mismatch, later answers, explicit reselection and original reminder')
             press('准备本页手机简报')
             toggle.check()
             phone.close()

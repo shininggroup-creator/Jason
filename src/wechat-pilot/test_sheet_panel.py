@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.333',downloads=[];let lastNote='';
+const deviceVersion='V0.334',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -459,6 +459,60 @@ async function runSchema(){
  assert.equal(dualTest.data.reach.group.full,2);
  assert.equal((await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,B2\nGA,二组,A2')).step.state,'无样本');
 
+ // The first six contacts lack eligible labels. Continue to the next
+ // verified ID and keep namesakes, groups, invalid IDs and duplicates separate.
+ const roster=['conv_id,称呼'];
+ const sampleRows=['conv_id,时间,方向,会话类型,原文'];
+ for(let i=0;i<6;i++){
+  roster.push('U'+i+','+['','NA','unknown','未知','@示例','https://test.invalid'][i]);
+  sampleRows.push('U'+i+',2024-02-01,对方,私聊,普通来往');
+ }
+ roster.push('R7,Ａ 档案','R8,a  档案','RD,a 档案','RD,重复档案','RM,a 档案','RX,a 档案');
+ sampleRows.push('R7,2024-02-23,对方,私聊,合成私聊七','R7,2024-02-05,我,私聊,早期记录',
+  'R7,2025-01-01,对方,群聊,不能当成最近私聊','R8,2024-02-11,我,私聊,合成私聊八',
+  'RD,2024-02-09,我,私聊,重复不得关联','RM,2024-02-14,我,群聊,只有群聊','RX,2024-02-14,我,未知,类型不明');
+ const profilesOnly=await info('人物',roster.join('\n'));
+ const chatsOnly=await info('证据',sampleRows.join('\n'));
+ const laterNames=map([await info('月度','月份,数量\n2024-02,12'),profilesOnly,chatsOnly,
+  await info('群分类','conv_id,群名\nR7,不同的群\nRM,同名群')]);
+ const roomData=await joinLocalSheets(laterNames,ok,noop);
+ assert.deepEqual(roomData.profiles.names,{usable:2,shared:2,sets:1,unavailable:6});
+ const tags=deskLinks.get(profilesOnly);
+ assert.deepEqual(tags.card({会话编号:'R7'}),{last:'2024-02-23',rows:2,namesakes:2});
+ for(const id of ['RD','RX','RM','missing']){
+  assert.equal(tags.card({会话编号:id}),null);
+  assert(!csvCardIdentity(profilesOnly,{会话编号:id},new Map()).photoKey);
+ }
+ const first=csvCardIdentity(profilesOnly,{会话编号:'R7'},new Map());
+ assert(first.photoKey&&first.photoKey!==csvCardIdentity(profilesOnly,{会话编号:'R8'},new Map()).photoKey);
+ assert(!csvCardIdentity(await info('人物',roster.join('\n')),{会话编号:'R7'},new Map()).photoKey);
+ const roomRun=await csvCheckFlow(laterNames,roomData,ok,noop);
+ assert.equal(roomRun.steps[2].state,'已核对');
+ const aliasProof=localSheetReceipt(roomData).join('\n');
+ assert(aliasProof.includes('同名 1 组，涉及 2 份档案'));
+ assert(!/U0|R7|R8|test.invalid|合成私聊|Ａ 档案|a  档案|2024-02-23/.test(aliasProof+JSON.stringify(roomRun)));
+ assert(!/合成私聊|Ａ 档案|a  档案|test.invalid/.test(JSON.stringify(roomData)));
+ const slim=map([await info('月度','月份,数量\n2024-02,6'),await info('人物',roster.slice(0,7).join('\n')),
+   await info('群分类','conv_id,群名\nR7,不同的群'),await info('证据',sampleRows.slice(0,7).join('\n'))]);
+ const slimFlow=await csvCheckFlow(slim,await joinLocalSheets(slim,ok,noop),ok,noop);
+ assert.equal(slimFlow.steps[2].state,'无样本');assert(slimFlow.steps[2].note.includes('称呼'));
+
+ const specificPeople=await info('人物','conv_id,person_id,evidence_id,称呼\nCZ,PZ,EZ1,甲样例\nCZ,PZ,EZ2,乙样例');
+ const specificRows=await info('证据','conv_id,person_id,evidence_id,时间,方向,会话类型,原文\nCZ,PZ,EZ1,2024-02-01,我,私聊,单行甲\nCZ,PZ,EZ2,2024-02-02,我,私聊,单行乙');
+ const specificSheets=map([specificPeople,specificRows,await info('月度','月份,数量\n2024-02,2'),await info('群分类','conv_id,群名\nG9,样例群')]);
+ const specificReport=await joinLocalSheets(specificSheets,ok,noop);
+ const specificIDs={会话编号:'CZ',人物编号:'PZ',证据编号:'EZ1'};
+ assert.equal(csvRecapBinding(specificPeople,specificRows,specificIDs),null);
+ assert.equal(csvCardIdentity(specificPeople,specificIDs,new Map()).photoKey,'');
+ const tight=csvBind(specificPeople,specificRows,specificIDs);
+ assert.equal(tight.length,3);
+ const oneRow=await rowsFor(specificRows,tight,'单行');
+ assert.deepEqual(oneRow.map(row=>row.value),['单行甲']);
+ assert.equal(csvTrackKeys(specificRows,oneRow[0]),null);
+ const specificTest=await csvCheckFlow(specificSheets,specificReport,ok,noop);
+ assert.equal(specificTest.steps[2].state,'缺条件');
+ assert(specificTest.steps[2].note.includes('共用证据编号'));
+
  const ky={会话编号:'CY',人物编号:'PX'};
  const privateOnly=csvBind(persons,talks,ky);
  assert(privateOnly);
@@ -648,6 +702,7 @@ const assert=require('node:assert/strict');
  assert.equal(data.reach.group.linkedFull,1);
  assert.equal(data.reach.group.media,1599999);
  assert.equal(data.profiles.people.linked,4000);
+ assert.deepEqual(data.profiles.names,{usable:4000,shared:4000,sets:1,unavailable:0});
  assert.equal(data.totals.uniqueGroups,2000);
  console.log('PASS single evidence pass, 2000000 rows, 4000 profiles and 2000 groups',Math.round(performance.now()-start),'ms');
  const seen=new Set();
@@ -774,7 +829,45 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('恢复自动识别')
         page.locator('#tool').wait_for(state='hidden')
         assert page.evaluate('sheetDesk.data.mapped===0 && !sheetDesk.data.profiles && !sheetDesk.flow')
+        # Two aliases, no separate person column. Never infer a group portrait.
         press('断开并返回')
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,4'),
+            sample('人物','conv_id,称呼\nRC1,同名样例\nRC2,同名样例'),
+            sample('群分类','conv_id,群名\nRC1,无关群'),
+            sample('证据','conv_id,时间,方向,会话类型,原文\nRC1,2024-02-04,我,私聊,合成记录甲\nRC2,2024-02-05,对方,私聊,合成记录乙\nRC1,2024-02-20,对方,群聊,群样例\nRC1,2024-02-03,我,私聊,旧记录甲')])
+        page.locator('.deskTabs button').nth(1).click()
+        assert '同名 1 组，涉及 2 份档案' in page.inner_text('#localDesk')
+        page.fill('.deskFind input','同名样例')
+        page.locator('.deskFind button').first.click()
+        cards=page.locator('.localSheet details summary').filter(has_text='同名样例')
+        cards.first.wait_for()
+        assert cards.count()==2
+        assert '同名 2 份 · 私聊 2 行 · 表内最近 2024-02-04' in cards.nth(0).inner_text()
+        assert '同名 2 份 · 私聊 1 行 · 表内最近 2024-02-05' in cards.nth(1).inner_text()
+        assert '2024-02-20' not in page.inner_text('#toolBody')
+        cards.first.click()
+        page.locator('.sheetPhoto summary').first.click()
+        page.locator('.sheetPhoto input[type=file]').first.evaluate("""async el=>{
+          const c=document.createElement('canvas');c.width=c.height=12;
+          const ctx=c.getContext('2d');ctx.fillStyle='#234567';ctx.fillRect(0,0,12,12);
+          const blob=await new Promise(done=>c.toBlob(done,'image/png'));
+          const transfer=new DataTransfer();transfer.items.add(new File([blob],'fixture.png',{type:'image/png'}));
+          el.files=transfer.files;el.dispatchEvent(new Event('change'));
+        }""")
+        press('确认这张头像')
+        cards.first.locator('canvas[data-photo=true]').wait_for()
+        assert not cards.nth(1).locator('canvas[data-photo=true]').count()
+        assert page.evaluate('sheetDesk.photos.size===1 && tool.scrollWidth<=tool.clientWidth')
+        press('查证据')
+        page.locator('#toolBody').get_by_text('合成记录甲',exact=True).wait_for()
+        page.locator('.localSheet summary canvas[data-photo=true]').first.wait_for()
+        assert '合成记录乙' not in page.inner_text('#toolBody') and '群样例' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        page.evaluate('window.syntheticOldPhotos=sheetDesk.photos')
+        press('断开并返回')
+        assert page.evaluate('!sheetDesk && !window.syntheticOldPhotos.size')
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[
             sample('月度','月份,数量\n2024-02,3'),

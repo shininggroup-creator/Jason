@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.347',downloads=[];let lastNote='';
+const deviceVersion='V0.348',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -601,6 +601,68 @@ async function runSchema(){
   assert.equal(item.line,3);assert.equal(item.value,'首行\n'+'跨'.repeat(49000)+'底行');
   assert(!JSON.stringify(sizeTest).includes('底行'));
  }
+ // A monthly sample must not widen a profile match, even for namesakes.
+ {
+  const header='conv_id,person_id,时间,is_me,chat_type,原文,msg_id';
+  const scans=async(people,body,group='conv_id,类别\nA1,演练商机',columns=header)=>{
+   const input=map([await info('月度','月份,数量\n2023-11,7'),
+    await info('人物',people),await info('群分类',group),await info('证据',columns+'\n'+body)]);
+   const report=await joinLocalSheets(input,ok,noop,true),e=input.get('证据');
+   const first=slot=>csvMonthPeek(e,report.report.records.find(r=>r.month==='2023-11'),slot,ok);
+   return {input,e,report,first};
+  };
+  const p='conv_id,person_id,称呼\nA1,P1,示例同名\nA1,P2,示例同名';
+  const body=[
+   'A1,P1,2023-11-02,1,private,单号 Q1 报价多少？,M1',
+   'A1,P2,2023-11-04,0,private,单号 Q1 报价 AUD 40,M2',
+   'A1,P1,2023-11-03,1,group,单号 Q1 报价 AUD 40,M3',
+   'A1,P1,2023-11-03,1,,单号 Q1 报价 AUD 40,M4',
+   'A1,P1,2023-12-21,1,private,单号 A1 我会发图纸,M5',
+   'A1,P1,2024-01-01,0,private,单号 T1 我明天发货,M6'].join('\n');
+  const {input,e,report,first}=await scans(p,body);
+  const sample=await first('direct-full');
+  assert.equal(csvMonthTarget(input,sample).issue,'');
+  assert(csvMonthTarget(input,{...sample}).issue);
+  assert.equal(await csvMonthProfile(input,sample,()=>false),null);
+  const profile=await csvMonthProfile(input,sample,ok);
+  assert.deepEqual(profile,{rows:3,last:'2024-01-01',namesakes:2,line:2,label:'示例同名',group:false,canReview:true});
+  assert(!/A1|P1|M1|报价/.test(JSON.stringify(profile)));
+  assert(!/示例同名|报价多少|演练商机/.test(JSON.stringify(report)+localSheetReceipt(report).join('')));
+  const identities=new Map(),contact=csvMonthContact(input,profile,identities);
+  assert.equal(contact.id.avatarName,'1·2');
+  assert.equal(contact.id.reference,'人物 1 · 会话 2');
+  assert.equal(csvMonthContact(input,profile,identities).id.avatarName,contact.id.avatarName);
+  assert.equal(csvMonthContact(input,{...profile},new Map()),null);
+  assert.deepEqual(contact.bound,[[0,'A1'],[1,'P1']]);
+  const view=await csvContactScan(e,contact.bound,ok,noop);
+  assert.equal(view.stats.total,3);
+  assert.equal(view.focus.minePromised,1);assert.equal(view.focus.theyPromised,1);
+  assert.equal(view.asks.rows.length,1);assert.equal(view.asks.rows[0].later?.length||0,0);
+  const room=await csvMonthProfile(input,await first('group-full'),ok);
+  assert.deepEqual(room,{group:true,label:'演练商机',line:2,canReview:false});
+  assert.equal(csvMonthContact(input,room,new Map()),null);
+  const repeated=await scans(p+'\nA1,P1,其他备注',body,'conv_id,类别\nA1,群一\nA1,群二');
+  for(const slot of ['direct-full','group-full']){
+   const row=await repeated.first(slot);
+   assert(csvMonthTarget(repeated.input,row).issue.includes('重复'));
+   await assert.rejects(csvMonthProfile(repeated.input,row,ok),SheetFault);
+  }
+  const missing=await scans('conv_id,称呼\nA1,示例同名',body);
+  assert(csvMonthTarget(missing.input,await missing.first('direct-full')).issue);
+  const exact=await scans('conv_id,person_id,evidence_id,称呼\nA1,P1,M1,示例档案',body,
+   'conv_id,类别\nA1,演练商机',header.replace('msg_id','evidence_id'));
+  const limited=await csvMonthProfile(exact.input,await exact.first('direct-full'),ok);
+  assert(!limited.canReview&&!csvMonthContact(exact.input,limited,new Map()));
+  const unsafe=await scans('conv_id,person_id,称呼\nA1,P1,不展示@地址',body);
+  assert.equal((await csvMonthProfile(unsafe.input,await unsafe.first('direct-full'),ok)).label,'');
+  const mixed=new Map(input);mixed.set('人物',repeated.input.get('人物'));
+  assert(csvMonthTarget(mixed,sample).issue);
+  assert.equal(csvMonthContact(mixed,profile,new Map()),null);
+  const inFlight=csvMonthProfile(input,sample,ok);
+  deskLinks.delete(e);
+  assert.equal(await inFlight,null);
+  assert.equal(csvMonthContact(input,profile,new Map()),null);
+ }
  const checkedBatch=await joinLocalSheets(flowSheets,ok,noop);
  await assert.rejects(csvMonthPeek(flowSheets.get('证据'),checkedBatch.report.records[0],'direct-full',ok),SheetFault);
  const ticks=[];
@@ -998,7 +1060,7 @@ assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.347 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.348 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1411,6 +1473,72 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert not requests and not errors,(requests,errors)
         print('PASS one selection, five queries, next steps, download, no auto-attestation and cancellation')
+        page.click('#deskStart')
+        months=['2023-11','2023-12']+['2024-%02d'%i for i in range(1,8)]
+        people='conv_id,person_id,称呼\nA1,P1,核对示例甲\nA1,P2,核对示例甲'
+        events=['conv_id,person_id,时间,is_me,chat_type,原文,msg_id',
+                'A1,P1,2023-11-02,1,private,单号 Q1 报价多少？,M1',
+                'A1,P2,2023-11-04,0,private,单号 Q1 报价 AUD 40,M2',
+                'A1,P1,2023-11-03,1,group,单号 Q1 报价 AUD 47,M3',
+                'A1,P1,2023-11-03,1,,单号 Q1 报价 AUD 82,M4',
+                'A1,P1,2023-12-21,1,private,单号 A1 我会发图纸,M5',
+                'A1,P1,2024-01-01,0,private,单号 T1 我明天发货,M6']
+        def contact_files(names):
+            return [sample('月度','月份,数量\n'+'\n'.join(m+',5' for m in months)),
+                    sample('人物',names),sample('群分类','conv_id,类别\nA1,示例采购群'),
+                    sample('证据','\n'.join(events))]
+        page.set_input_files('.deskSetup input[type=file]',contact_files(people))
+        page.locator('.deskGrid').wait_for()
+        press('按月核对记录')
+        press('数量待核 · 9')
+        press('下一页月份')
+        november=page.locator('.qualityRow').filter(has_text='2023-11')
+        november.get_by_role('button',name='私聊正文',exact=True).click()
+        assert '核对示例甲' not in page.inner_text('#toolBody')
+        press('核对联系人')
+        page.get_by_text('核对示例甲',exact=True).wait_for()
+        assert '同名档案 2 份' in page.inner_text('.monthPerson:not(:empty)')
+        assert '本次 · 人物 1 · 会话 2' in page.inner_text('.monthPerson:not(:empty)')
+        assert '匹配私聊 3 行' in page.inner_text('.monthPerson:not(:empty)')
+        assert '示例采购群' not in page.inner_text('#toolBody')
+        assert page.locator('.monthPerson canvas').count()==1
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('查看提问与承诺')
+        page.locator('.sheetRecap').wait_for()
+        assert '联系前回顾 · 可查 3 行' in page.inner_text('#toolBody')
+        assert '核对示例甲' in page.inner_text('.sheetRecap')
+        assert all(w not in page.inner_text('#toolBody') for w in ('P1','AUD','报价多少','图纸','发货'))
+        press('我答应过的 · 1')
+        press('查看第 6 行及后续')
+        page.locator('#toolBody').get_by_text('单号 A1 我会发图纸',exact=True).first.wait_for()
+        assert 'AUD' not in page.inner_text('#toolBody')
+        press('返回上次查询')
+        press('对方答应过的 · 1')
+        assert page.get_by_role('button',name='查看第 7 行及后续').count()==1
+        press('返回原月份')
+        assert '2023-11' in page.inner_text('.monthReturn')
+        assert '第 2 / 2 页' in page.inner_text('#toolBody')
+        assert page.get_by_role('button',name='数量待核 · 9').get_attribute('aria-pressed')=='true'
+        assert all(w not in page.inner_text('#toolBody') for w in ('核对示例甲','AUD','报价多少','图纸','发货'))
+        press('群聊正文')
+        press('核对群分类')
+        page.get_by_text('示例采购群',exact=True).wait_for()
+        assert '核对联系人' not in page.inner_text('#toolBody') and '查看提问与承诺' not in page.inner_text('#toolBody')
+        press('收起文字')
+        assert '示例采购群' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',contact_files(people+'\nA1,P1,重复档案'))
+        press('按月核对记录')
+        press('下一页月份')
+        november.get_by_role('button',name='私聊正文',exact=True).click()
+        november.get_by_text('人物表的编号组合重复。请核对原表。',exact=True).wait_for()
+        assert '核对联系人' not in page.inner_text('#toolBody') and '查看提问与承诺' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
+        assert not requests and not errors,(requests,errors)
+        print('PASS scoped monthly contact, questions, pledge proof, namesake and group separation, return to page two')
         page.set_viewport_size({'width':375,'height':800})
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[

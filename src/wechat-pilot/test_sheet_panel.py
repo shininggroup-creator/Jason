@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.329',downloads=[];let lastNote='';
+const deviceVersion='V0.330',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -583,6 +583,24 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('恢复自动识别')
         page.locator('#tool').wait_for(state='hidden')
         assert page.evaluate('sheetDesk.data.mapped===0 && !sheetDesk.data.profiles')
+        press('断开并返回')
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,3'),
+            sample('人物','conv_id,person_id,称呼\nA1,P1,合成档案'),
+            sample('群分类','conv_id,群名\nA1,合成群'),
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,[图片],V2')])
+        page.locator('.deskTabs button').nth(2).click()
+        page.locator('.deskGrid button').nth(1).click()
+        press('媒体待核 · 1')
+        assert '等对方确认的 · 0' in page.inner_text('#toolBody')
+        assert '语音 · 证据表第 2 行' in page.inner_text('#toolBody')
+        assert '报价多少' not in page.inner_text('#toolBody')
+        press('查看第 3 行及后续')
+        page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        assert '第 2 行有语音占位' in page.inner_text('#toolBody')
+        assert '可选关联原句' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
         press('对齐列名')
         page.locator('#tool .quickPause').click()
         assert page.evaluate('!sheetDesk') and not page.inner_text('#localDesk')

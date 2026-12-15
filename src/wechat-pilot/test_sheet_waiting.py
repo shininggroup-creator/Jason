@@ -90,6 +90,60 @@ async function run(){
  assert(stop.every(r=>!csvStillOpen(r)&&csvReplyState(r)==='有取消表述'));
  for(const bad of ['方向,时间,摘要','方向,原文','原文,时间','原文,正文,时间,方向'])
   await assert.rejects(scan(await csvInspect(file(bad+'\n'))),SheetFault);
+ // A nearby media token is a cue for manual review only. Reversed file
+ // order, same-day ambiguity and an intervening group must not invent a reply.
+ const msg='X,P,2025-01-02,0,private,[语音消息],V1';
+ const mediaTable=async rowList=>csvInspect(file([head,...rowList].join('\r\n')));
+ const mediaInput=await mediaTable([msg,ask]);
+ const check=await scan(mediaInput),candidate=check.rows[0];
+ assert.deepEqual(candidate.mediaHint,{line:2,date:'2025-01-02',kind:'语音'});
+ assert.equal(check.stats.media,1);assert.equal(check.stats.manual,1);assert.equal(check.stats.linked,0);
+ assert.equal(csvReplyState(candidate),'需手动核对');
+ assert(!csvStillOpen(candidate)&&!csvReminderPlan(candidate,true)&&!candidate.later);
+ assert(!/Q1|N1|V1|报价多少|语音消息/.test(JSON.stringify(check)));
+ const scope=[[0,'X'],[1,'P']];
+ const contact=await csvContactScan(mediaInput,scope,yes,nop);
+ assert.equal(contact.focus.theirs,0);assert.equal(contact.asks.stats.media,1);
+ const list=await csvCircleScan(mediaInput,null,yes,nop,'2025-01-04');
+ assert.equal(list.entries[0].theyPending,0);assert.equal(list.entries[0].manual,1);
+ assert.equal(csvCircleList(list,30,'手动核实').list.length,1);
+ assert.equal(csvCircleList(list,30,'等对方确认').list.length,0);
+ const readback=tab=>csvReviewSources(tab,null,[candidate],yes,nop,true);
+ assert.equal((await readback(mediaInput))[0].line,3);
+ await assert.rejects(readback(await mediaTable([msg,ask.replace('X,P','Y,P')])),SheetFault);
+ await assert.rejects(readback(await mediaTable([msg,ask.replace('Q1','Q9')])),SheetFault);
+ const flip=await trial([ask.replace(',1,',',0,'),msg.replace(',0,',',1,').replace('语音消息','图片')]);
+ assert.equal(flip[0].mediaHint.kind,'图片');assert(!csvStillOpen(flip[0]));
+ const noCode=await trial([ask.replace('单号 Q1 ',''),msg]);
+ assert.equal(noCode[0].mediaHint.line,3);
+ const precise=ask.replace('01-01','01-01 09:31:00');
+ const sample=stamp=>msg.replace('01-02',stamp);
+ for(const off of [msg.replace('X,P','Y,P'),msg.replace('X,P','X,F'),msg.replace('private','group'),
+  msg.replace('private',''),msg.replace(',0,',',1,'),msg.replace(',0,',',?,'),
+  msg.replace('[语音消息]','[语音消息] 有说明'),sample('01-03'),sample('01-01 09:30:59')]){
+   const [unrelated]=await trial([off,precise]);
+   assert(!unrelated.mediaHint&&csvStillOpen(unrelated),off);
+ }
+ for(const edge of [sample('01-01'),sample('01-01 09:31:00'),sample('01-01 09:31'),sample('01-01 11:04+10:00')]){
+  const [unclear]=await trial([precise,edge]);
+  assert(unclear.mediaHint.unclear&&!csvStillOpen(unclear));
+ }
+ const [timed]=await trial([sample('01-01 09:31:01'),precise,sample('01-01 09:30:59')]);
+ assert(!timed.mediaHint.unclear&&timed.mediaHint.line===2);
+ const [answered]=await trial([ask,msg,answer.replace('01-02','01-03')]);
+ assert.equal(csvReplyState(answered),'各项有同题表述');assert(!answered.mediaHint);
+ const [cancelled]=await trial([ask,msg,answer.replace('单价 USD 20','订单取消了')]);
+ assert(cancelled.cancel&&!cancelled.mediaHint);
+ const [leapMedia]=await trial([ask.replace('2025-01-01','2024-02-29'),msg.replace('2025-01-02','2024-03-01')]);
+ assert.equal(leapMedia.mediaHint.date,'2024-03-01');
+ const exact=await mediaTable([ask,msg]);
+ const tiedProfiles=await csvInspect(Object.assign(new Blob(['conv_id,person_id,称呼\nX,P,重复名\nX,P,重复名']),{name:localSheetNames.人物}));
+ const m=await csvInspect(Object.assign(new Blob(['月份,数量\n2025-01,2']),{name:localSheetNames.月度}));
+ const g=await csvInspect(Object.assign(new Blob(['conv_id,群名\nX,群']),{name:localSheetNames.群分类}));
+ await joinLocalSheets(new Map([exact,tiedProfiles,m,g].map(v=>[v.name,v])),yes,nop);
+ const [ambiguous]=(await scan(exact)).rows;
+ assert(!ambiguous.mediaHint&&!csvStillOpen(ambiguous)&&ambiguous.reason.includes('档案编号'));
+
  await ui();
 }
 """
@@ -128,6 +182,16 @@ async function ui(){
  localTablesGuide('questions');
  const picker=findEl('input');picker.files=[data];await picker.onchange();
  assert(has('提问候选 8 条'));
+ window.dispatchEvent(new Event('secretarypause'));
+ localTablesGuide('questions');
+ const mediaPick=findEl('input');
+ mediaPick.files=[file(head+'\nX,P,2025-01-01,1,private,单号 Q1 报价多少？,N1\nX,P,2025-01-02,0,private,[语音消息],V1')];
+ await mediaPick.onchange();
+ assert(has('媒体待核 · 1')&&has('等对方确认的 · 0'));
+ await click('媒体待核 · 1');
+ assert(has('语音 · 证据表第 3 行')&&!has('报价多少'));
+ await click('查看第 2 行及后续');
+ assert(has('第 3 行有语音占位')&&has('报价多少')&&!has('可选关联原句'));
  window.dispatchEvent(new Event('secretarypause'));
  localTablesGuide('promises');
  const another=findEl('input');another.files=[file('日期,方向,原文\n2024-01-01,本人,我明天发货')];await another.onchange();

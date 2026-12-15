@@ -8,7 +8,7 @@ if not defined NODEEXE goto python
 "%NODEEXE%" "%ROOT%tools\build-trial.cjs"
 if errorlevel 1 goto failed
 :launch
-start "" "%ROOT%Trial-329\Secretary-v0.329.html"
+start "" "%ROOT%Trial-330\Secretary-v0.330.html"
 exit /b 0
 :python
 set "PYEXE="

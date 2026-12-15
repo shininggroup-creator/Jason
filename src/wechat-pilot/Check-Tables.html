@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-ifSpgJ5VPDhmnR94lAvYbdyZ0zuvCLE7fcsMjr6e8+8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-lnQVyGOZ5GIBn8bnfB8HsK38ZifskHUkErOORoi8DTY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.343</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.344</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -192,7 +192,7 @@ function csvHeaderPlan(files){
   if(missing.length)problems.push('未识别 '+missing.join('、')+'。');
   if(k==='证据'){
    if(!col(t,'正文')&&!col(t,'文本'))problems.push(col(t,'摘要')?'只有摘要能用于检索，需另备唯一正文或文本列。':'需要唯一正文或文本列才能复盘。');
-   if(col(t,'正文')&&col(t,'文本'))problems.push('复盘优先使用正文。其他文字列仍可检索。');
+   if(col(t,'正文')&&col(t,'文本'))problems.push('逐行优先正文，空白时用通用文本。收支核对仍只取正文列。');
    if(!t.columns.some(i=>['chattype','conversationtype','isgroup','会话类型','聊天类型','是否群聊'].includes(csvHeading(t.headers[i]))))
     problems.push('未识别会话类型列。仅凭会话编号无法确认私聊日期。');
   }

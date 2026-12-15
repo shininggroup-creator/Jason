@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.343',downloads=[];let lastNote='';
+const deviceVersion='V0.344',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -563,6 +563,71 @@ async function runSchema(){
  assert.equal(partialFlow.steps[4].state,'无样本');
  await assert.rejects(csvCheckFlow(flowSheets,checkedBatch,ok,noop),SheetFault);
 
+ // A blank full-text cell must not hide usable text or a later cancellation.
+ // Never replace a restricted full cell, a marker, or a genuine statement.
+ {
+  const first='conv_id,person_id,时间,is_me,chat_type,原文,文本,摘要,msg_id';
+  const cases=[
+    'A1,P1,2024-02-02,1,private,  ,单号 Q1 报价多少？,例句不外传,M1',
+    'A1,P1,2024-02-03,1,private,,我在加班,,M2',
+    'A1,P1,2024-02-04,0,group,,求购十箱产品,,M3',
+    'A2,P2,2024-02-05,0,private,[语音消息],单号 Q3 我明天发货,,M4',
+    'A2,P2,2024-02-06,1,private,密码,单号 Q4 我明天发货,,M5',
+    'A2,P2,2024-02-07,1,private,,,单号 Q5 我明天发货,M6',
+    'A2,P2,2024-02-08,1,private,普通内容,单号 Q6 我明天发货,,M7',
+    'A2,P2,2024-02-09,1,private,,我已收款 AUD 10,,M8',
+    'A2,P2,2024-02-10,1,private,,我想开一家工作室,,M9'];
+  const sheet=await info('证据',[first,...cases].join('\n'));
+  const files=new Map(flowSheets);
+  files.set('证据',sheet);
+  files.set('月度',await info('月度','月份,数量\n2024-02,9'));
+  const batch=await joinLocalSheets(files,ok,noop);
+  const result=await csvCheckFlow(files,batch,ok,noop);
+  assert.equal(result.passed,5);
+  assert.equal(result.source,'通用文本列');
+  const lines=csvHandoff(batch,result,'本机页面');
+  assert(lines.includes('已关联可查 · 私聊正文 1 · 私聊文本 4 · 群聊正文 0 · 群聊文本 1'));
+  assert(lines.includes('来源抽查首条 · 通用文本列')&&lines.includes('确认通用文本是否保留原句'));
+  assert(!/例句|报价|内容|求购|AUD|M3|2024|A1|Q1|加班|工作室/.test(lines));
+  assert.throws(()=>csvHandoff(batch,{...result,source:'伪造列名'},'命令行'),SheetFault);
+  assert.throws(()=>csvHandoff(batch,{...result,source:'未回读'},'命令行'),SheetFault);
+  assert.throws(()=>csvHandoff({...batch,reach:{...batch.reach,direct:{...batch.reach.direct,linkedFull:9}}},result,'命令行'),SheetFault);
+  assert.equal(batch.report.all.counts[0],5);
+  const month=await csvMonthReview(sheet,files.get('月度'),null,false,ok,noop);
+  const review=month.months.get('2024-02');
+  assert.equal(review.usable,5);
+  assert.equal(month.cash.stats.count,0);
+  const topic=[...review.topics.values()].flat().find(x=>x.line===3);
+  const source=await csvMonthSources(sheet,null,[topic],false,ok,noop);
+  assert.deepEqual([source[0].column,source[0].value],['文本','我在加班']);
+  assert.equal((await csvScanPledges(sheet,null,ok,noop)).rows.length,0);
+  const qs=await csvReviewScan(sheet,null,ok,noop,null,true);
+  const [q]=await csvReviewSources(sheet,null,[qs.rows[0]],ok,noop,true);
+  assert.equal(q.column,'文本');
+  const proof=await csvReminderSource(sheet,null,q,ok,noop);
+  assert.equal((await csvReminderSource(sheet,null,proof.link,ok,noop)).hit.column,'文本');
+  await assert.rejects(csvReminderSource(sheet,null,{...q,column:'原文'},ok,noop),SheetFault);
+  const switched=await info('证据',[first,...cases].join('\n').replace('  ,单号 Q1 报价多少？','单号 Q1 报价多少？,'));
+  await assert.rejects(csvReminderSource(switched,null,proof.link,ok,noop),SheetFault);
+  const a=await csvIdeas(sheet,null,'',ok,noop);
+  const idea=await csvIdeaSources(sheet,null,a.groups[0].items,ok,noop);
+  assert.equal(idea[0].column,'文本');
+  const group=await csvRoomScan(sheet,null,ok,noop);
+  const [room]=group.rooms;
+  const items=await csvRoomSources(sheet,group,room,room.items,ok,noop,true);
+  assert.equal(items[0].column,'文本');
+  const changes=await info('证据',[first,
+   'A1,P1,2024-02-02 11:00,1,private,单号 Q7 我明天发货,单号 Q7 订单取消了,,B1',
+   'A1,P1,2024-02-03 11:00,1,private,,单号 Q7 我改到明天发货,,B2',
+   'A1,P1,2024-02-04 11:00,0,private,,单号 Q7 订单取消了,,B3'].join('\n'));
+  const {rows}=await csvScanPledges(changes,null,ok,noop);
+  assert.equal(rows.length,1);assert.equal(rows[0].reason,'同单有取消表述，需核实');
+  assert.equal(rows[0].later[0].line,3);
+  const original=await csvReviewSources(changes,null,[rows[0],rows[0].later[0]],ok,noop,false);
+  assert.deepEqual(original.map(x=>x.column),['原文','文本']);
+  const cancelled=await csvReviewSources(changes,null,[rows[0].cancelHint],ok,noop,true);
+  assert.equal(cancelled[0].column,'文本');assert.equal(cancelled[0].line,4);
+ }
  // A linked group can have no readable text. Find the later group, not a
  // private row with the same ID, a duplicate group, an empty label or a summary.
  const mixedRows=['conv_id,时间,方向,会话类型,原文,文本,摘要',
@@ -849,7 +914,9 @@ assert.equal(await reportFolder(dir,'--verify-flow',line=>verbose.push(line)),0)
 assert.deepEqual(compact,[result.summary]);
 assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.343 · '));
+assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
+assert(compact[0].includes('来源抽查首条 · 正文列'));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.344 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -882,7 +949,8 @@ assert(partial[0].includes('查询 0/5')&&partial[0].includes('摘要 1')&&!/未
 if __name__=='__main__':
     check_local_reader()
     run_checks(checks,adapter)
-    run_checks(adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
+    webcrypto="if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;\n"
+    run_checks(webcrypto+adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
 
 if __name__=='__main__':
     run_checks('',r"""
@@ -1423,7 +1491,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('月度','月份,数量\n2024-02,3'),
             sample('人物','conv_id,person_id,称呼\nA1,P1,合成档案'),
             sample('群分类','conv_id,群名\nA1,合成群'),
-            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,[图片],V2')])
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],虚构旁列,V1\nA1,P1,2024-02-02,1,private,,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,[图片],虚构群旁列,V2')])
         press('查看核对结果')
         assert page.locator('.deskHandoff textarea').count()==0
         page.evaluate("""() => {
@@ -1439,6 +1507,8 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.get_by_text('查看交接摘要',exact=True).click()
         compact=page.get_by_label('四表交接摘要',exact=True)
         clipped=compact.input_value()
+        assert '来源抽查首条 · 通用文本列' in clipped and '私聊正文 0 · 私聊文本 1' in clipped
+        assert '虚构旁列' not in clipped and '虚构群旁列' not in clipped
         assert '查询 4/5' in clipped and '群分类 无样本' in clipped and '原表头' in clipped
         assert not any(raw in clipped for raw in ('合成群','Q1','A1','报价','[语音消息]','2024','合成档案'))
         assert page.evaluate("clipAttempts.length===0")
@@ -1472,6 +1542,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '报价多少' not in page.inner_text('#toolBody')
         press('核对第 3 行及后续')
         page.locator('.circleSource .sheetCell').filter(has_text='报价多少').wait_for()
+        assert '通用文本列' in page.locator('.circleSource').inner_text()
         assert '第 2 行有语音占位' in page.inner_text('#toolBody') and '图片' not in page.locator('.circleSource').inner_text()
         assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
         press('收起本条原句')

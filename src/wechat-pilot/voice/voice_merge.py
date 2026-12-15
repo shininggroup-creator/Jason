@@ -4,6 +4,7 @@ The copy preserves original cells verbatim. Use the local CSV reader for it:
 spreadsheet applications may interpret existing source cells as formulas.
 """
 import argparse
+from contextlib import ExitStack
 import csv
 from dataclasses import dataclass
 import json
@@ -15,6 +16,7 @@ import sys
 import unicodedata
 
 
+MAX_FILES = 32
 RESULT_COLUMNS = ["conv_id", "msg_id", "transcript"]
 NEW_COLUMN = "voice_transcript"
 # Order of the final three roles matches the evidence reader in Secretary.html.
@@ -146,6 +148,9 @@ def _publish(partial, output):
 
 def _snapshot(stream):
     info = os.fstat(stream.fileno())
+    # A selected name can be redirected while its original handle stays open.
+    if not os.path.samestat(info, _checked_path(Path(stream.name)).stat()):
+        raise ValueError
     return info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
@@ -162,16 +167,55 @@ def _rows(stream, header):
 
 @dataclass(slots=True)
 class _Candidate:
+    voice_rows: int = 0
     occurrences: int = 0
     transcript: str | None = None
+    last_file: int = -1
+    results: int = 0
+    duplicate: bool = False
+    unsafe: bool = False
+    conflict: bool = False
+
+    def record(self, index, value):
+        # Each file is read once, in full. Only the most recent file index and
+        # one safe value are needed to distinguish overlap from duplication.
+        self.results += 1
+        if self.last_file == index:
+            self.duplicate = True
+        self.last_file = index
+        if self.duplicate or self.unsafe:
+            return
+        if not safe_text(value):
+            self.unsafe = True
+        elif self.transcript is None:
+            self.transcript = value
+        elif value != self.transcript:
+            self.conflict = True
+
+    def rejection(self):
+        # One reason per evidence voice row, independent of file order.
+        if self.occurrences != 1:
+            return "duplicate_evidence_rows"
+        if not self.results:
+            return "missing_transcript_rows"
+        if self.duplicate:
+            return "duplicate_transcript_rows"
+        if self.unsafe:
+            return "unsafe_transcript_rows"
+        if self.conflict:
+            return "conflicting_transcript_rows"
+        return None
 
 
 def _join(source, results, output):
-    baseline = _snapshot(source), _snapshot(results)
+    inputs = [source, *results]
+    baseline = list(map(_snapshot, inputs))
     header = next(csv.reader(source, strict=True), [])
     conv, msg, text = _columns(header)
     candidates = {}
-    total = voices = matched = transcript_rows = 0
+    total = voices = matched = transcript_rows = deduplicated = 0
+    gaps = dict(invalid_id_rows=0, duplicate_evidence_rows=0, missing_transcript_rows=0,
+                duplicate_transcript_rows=0, unsafe_transcript_rows=0, conflicting_transcript_rows=0)
     # Keep only voice keys. Ordinary rows can precede a duplicate voice key,
     # so count occurrences in a second pass across *all* evidence rows.
     for row in _rows(source, header):
@@ -180,20 +224,35 @@ def _join(source, results, output):
         if _marker(value) in ("语音", "语音消息"):
             voices += 1
             if _valid_id(row[conv], conversation=True) and _valid_id(row[msg]):
-                candidates[(row[conv], row[msg])] = _Candidate()
+                candidates.setdefault((row[conv], row[msg]), _Candidate()).voice_rows += 1
+            else:
+                gaps["invalid_id_rows"] += 1
     for row in _rows(source, header):
         candidate = candidates.get((row[conv], row[msg]))
         if candidate:
             candidate.occurrences += 1
-    for c, m, value in _rows(results, RESULT_COLUMNS):
-        transcript_rows += 1
-        candidate = candidates.get((c, m))
-        if candidate and candidate.occurrences == 1:
-            # Empty/restricted rows still consume the key. No last-write wins.
-            first = candidate.transcript is None
-            candidate.transcript = value if first and safe_text(value) else ""
+    orphan = ambiguous = rejected = 0
+    for index, stream in enumerate(results):
+        for c, m, value in _rows(stream, RESULT_COLUMNS):
+            transcript_rows += 1
+            candidate = candidates.get((c, m))
+            if candidate is None:
+                orphan += 1
+            elif candidate.occurrences != 1:
+                ambiguous += 1
+            else:
+                candidate.record(index, value)
 
-    if baseline != (_snapshot(source), _snapshot(results)):
+    for candidate in candidates.values():
+        reason = candidate.rejection()
+        if reason:
+            gaps[reason] += candidate.voice_rows
+            rejected += candidate.results
+            candidate.transcript = None
+        else:
+            deduplicated += candidate.results - 1
+
+    if baseline != list(map(_snapshot, inputs)):
         raise ValueError
     # A long scan can outlive a remount or a change to a destination ancestor.
     _checked_path(output, destination=True)
@@ -209,22 +268,36 @@ def _join(source, results, output):
         target.flush()
         os.fsync(target.fileno())
         written = os.fstat(target.fileno())
-    if baseline != (_snapshot(source), _snapshot(results)):
+    if baseline != list(map(_snapshot, inputs)):
         raise ValueError
     if not os.path.samestat(written, _checked_path(partial).stat()):
         raise ValueError
+    if (matched + sum(gaps.values()) != voices or
+            matched + deduplicated + orphan + ambiguous + rejected != transcript_rows):
+        raise ValueError
     _publish(partial, _checked_path(output, destination=True))
     return dict(rows=total, voice_rows=voices, matched_rows=matched,
-                unmatched_rows=voices - matched, transcript_rows=transcript_rows)
+                unmatched_rows=voices - matched, transcript_rows=transcript_rows,
+                transcript_files=len(results), deduplicated_rows=deduplicated,
+                orphan_result_rows=orphan, ambiguous_result_rows=ambiguous,
+                rejected_result_rows=rejected, **gaps)
 
 
-def merge(evidence: Path, transcripts: Path, output: Path) -> dict:
-    """Create a new BOM CSV. Return counts only and suppress private diagnostics."""
+def merge(evidence: Path, transcripts: Path | list[Path] | tuple[Path, ...], output: Path) -> dict:
+    """Join 1–32 explicitly selected same-source exports. Return counts only."""
     try:
+        paths = [transcripts] if isinstance(transcripts, Path) else transcripts
+        if (not isinstance(paths, (list, tuple)) or not 1 <= len(paths) <= MAX_FILES
+                or not all(isinstance(p, Path) for p in (evidence, output, *paths))):
+            raise ValueError
+        if any(p.name.rstrip(' .').casefold().endswith('.partial') for p in (evidence, *paths, output)):
+            raise ValueError
         target = _checked_path(output, destination=True)
-        with (open(_checked_path(evidence), encoding="utf-8-sig", newline="", opener=_opener) as source,
-              open(_checked_path(transcripts), encoding="utf-8-sig", newline="", opener=_opener) as results):
-            return _join(source, results, target)
+        with ExitStack() as stack:
+            inputs = [stack.enter_context(open(_checked_path(path), encoding="utf-8-sig",
+                                               newline="", opener=_opener))
+                      for path in (evidence, *paths)]
+            return _join(inputs[0], inputs[1:], target)
     except (OSError, ValueError, csv.Error):
         raise ValueError("Merge failed. Check inputs and choose an unused output path.") from None
 
@@ -237,8 +310,12 @@ class _Parser(argparse.ArgumentParser):
 def main():
     parser = _Parser(prog="voice_merge.py", allow_abbrev=False)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--transcripts", type=Path, required=True)
+    parser.add_argument("--transcripts", type=Path, required=True, action="append",
+                        help=f"Repeat for 1 to {MAX_FILES} exports from the same source.")
     parser.add_argument("--output", type=Path, required=True)
+    switches = [arg.partition('=')[0] for arg in sys.argv[1:]]
+    if any(switches.count(key) > 1 for key in ('--evidence', '--output')):
+        parser.error('repeated option')
     args = parser.parse_args()
     try:
         counts = merge(args.evidence, args.transcripts, args.output)

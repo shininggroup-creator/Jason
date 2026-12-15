@@ -12,10 +12,11 @@ import secrets
 import sqlite3
 import ssl
 import stat
+import sys
 import time
 from voice_merge import safe_text, _publish
 
-from voice_plan import plan, verified_bytes
+from voice_plan import plan, verified_bytes, _absolute, _regular, _read_only
 
 CAP = 50_000_000  # millionths of a US dollar, across runs, including attempts.
 STATE = Path(r'E:\WeChatSecretary\VoiceTranscribe')
@@ -94,6 +95,124 @@ def measure(items, statuses, spent):
                 cap_micro_usd=CAP)
 
 
+def ledger_totals(db):
+    """Read only state and counters. In-flight reservations may still settle."""
+    stats = dict(complete=0, retryable=0, unconfirmed=0, review=0,
+                 attempts=0, reserved_micro_usd=0, cap_micro_usd=CAP)
+    groups = {'done':'complete','review':'review','uncertain':'unconfirmed',
+              'rate':'retryable','model':'retryable','quota':'retryable','auth':'retryable'}
+    rows = db.execute('SELECT state,reserved,attempts FROM request')
+    for state, amount, tries in rows:
+        if (state not in groups or type(tries) is not int or tries<1 or
+                type(amount) is not int or amount%75 or not 750*tries <= amount <= 9000*tries):
+            raise ValueError('ledger counters')
+        stats[groups[state]]+=1
+        stats['attempts']+=tries
+        stats['reserved_micro_usd']+=amount
+    spent = stats['reserved_micro_usd']
+    if spent>CAP or db.execute("SELECT 1 FROM pilot WHERE held NOT IN (0,1) "
+                              "OR passed NOT IN (0,1) LIMIT 1").fetchone():
+        raise ValueError('invalid ledger state')
+    stats['available_micro_usd']=CAP-spent
+    stats['held_pilots']=db.execute('SELECT count(*) FROM pilot WHERE held=1').fetchone()[0]
+    if stats['held_pilots']>1:
+        raise ValueError('conflicting active batches')
+    return stats
+
+
+def status_report(path, items=None):
+    """Read one committed SQLite snapshot without taking the sender's lock."""
+    path = _absolute(path)
+    # Check each ancestor before stepping into it. Do not open or create the
+    # process lock. A running Windows writer locks its first byte exclusively.
+    for parent in (*reversed(path.parents),path):
+        info=parent.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or
+                getattr(info,'st_file_attributes',0)&stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError('state directory')
+    location = path/'voice.sqlite'
+    marker=path/'owner.lock'
+    if _regular(marker).st_size!=len(b'VOICE1') or _regular(location).st_size==0:
+        raise ValueError('missing ledger')
+    for sibling in path.iterdir():
+        if sibling.name.casefold() in ('voice.sqlite-wal','voice.sqlite-shm'):
+            raise ValueError('unexpected journal')
+        if sibling.name.casefold()=='voice.sqlite-journal':
+            _regular(sibling)
+    # WAL databases can recreate side files even on a read-only connection.
+    with _read_only(location) as stream:
+        if stream.read(20)[:16]!=b'SQLite format 3\x00':
+            raise ValueError('ledger header')
+        stream.seek(18)
+        if stream.read(2)!=b'\x01\x01':
+            raise ValueError('unsupported journal mode')
+    with closing(sqlite3.connect(location.as_uri()+'?mode=ro',uri=True,timeout=2,
+                                 isolation_level=None)) as db:
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('PRAGMA query_only=ON')
+        db.execute('PRAGMA temp_store=MEMORY')
+        db.execute('BEGIN')
+        if (db.execute('PRAGMA user_version').fetchone()!=(1,) or
+                db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('request','pilot')").fetchone()!=(2,)):
+            raise ValueError('ledger schema')
+        totals=ledger_totals(db)
+        result={'ledger':totals}
+        if items is None:
+            return result
+        known=observe(db)
+        key=batch_id(items)
+        entry=db.execute('SELECT passed,held FROM pilot WHERE batch=?',(key,)).fetchone()
+        batch=measure(items,known,totals['reserved_micro_usd'])
+        for name in ('cap_micro_usd','reserved_micro_usd'):
+            batch.pop(name)
+        batch.update(registered=bool(entry),
+                     pilot_returned=bool(entry and entry[0]),
+                     pilot_held=bool(entry and entry[1]),
+                     other_pilot_held=totals['held_pilots']>int(bool(entry and entry[1])),
+                     fits_estimate=batch['remaining_estimate_micro_usd']<=totals['available_micro_usd'],
+                     complete_rows=sum(len(j['refs']) for j in items
+                                       if entry and known.get(j['sha256'])=='done'))
+        result['batch']=batch
+        return result
+
+
+
+def progress_text(report):
+    def usd(micro):
+        return f'{micro//1_000_000}.{micro%1_000_000:06d}'
+    ledger=report['ledger']
+    lines=[
+        '微信语音转写 · 本机进度',
+        '同一账本的全部批次，按不同音频计算。',
+        f"已完成 {ledger['complete']} 段，发送中或结果待核 {ledger['unconfirmed']} 段。",
+        f"文字待核 {ledger['review']} 段，需排查后再提交 {ledger['retryable']} 段。",
+        f"累计尝试 {ledger['attempts']} 次，试转或待复核的批次 {ledger['held_pilots']} 个。",
+        f"累计预留 {usd(ledger['reserved_micro_usd'])} 美元，可用预算 {usd(ledger['available_micro_usd'])} 美元。",
+        '失败或中断也会保留预留额，实际费用以服务商账单为准。'
+    ]
+    if 'batch' in report:
+        batch=report['batch']
+        lines.extend([
+            '',
+            f"本次清单共 {batch['unique']} 段不同音频。已完成 {batch['complete']} 段，"
+            f"尚待提交 {batch['pending']} 段，待核 {batch['check']} 段。",
+            f"按每段再提交一次预估，还需 {usd(batch['remaining_estimate_micro_usd'])} 美元。"
+        ])
+        if not batch['fits_estimate']:
+            lines.append('按当前预算不能一次处理完，不要重置账本。')
+        if not batch['registered']:
+            lines.append('此清单尚未按当前顺序登记。相同音频已完成不代表可以直接导出。')
+        else:
+            lines.append(f"本批已完成的音频对应 {batch['complete_rows']} 条消息，尚需合并核对。")
+        if batch['other_pilot_held']:
+            lines.append('另有正在试转或待复核的批次，请先核对原批次。')
+        elif batch['pilot_held']:
+            lines.append('首批已返回，需在本机核对质量。' if batch['pilot_returned']
+                         else '首批结果未齐，请检查正在执行的任务和待核项。')
+    return '\n'.join(lines)
+
+
+
 def batch_id(items):
     proof = hashlib.sha256()
     for job in items:
@@ -128,6 +247,13 @@ def reserve(db, job):
         raise ValueError('duplicate')
 
 
+def close_pilot(db, items):
+    if not items:
+        return False
+    return db.execute("UPDATE pilot SET held=0 WHERE held=1 AND batch=?",
+                      (batch_id(items),)).rowcount==1
+
+
 def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=lambda x: None):
     if mode not in ('trial','continue') or not 1 <= workers <= 8:
         raise ValueError('mode')
@@ -146,7 +272,8 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
     if db.execute("SELECT 1 FROM pilot WHERE held=1 AND batch<>?", (batch,)).fetchone():
         return result('pilot_held')
     if mode=='trial':
-        db.execute("INSERT OR IGNORE INTO pilot(batch) VALUES (?)", (batch,))
+        db.execute("INSERT INTO pilot(batch) VALUES (?) "
+                   "ON CONFLICT(batch) DO UPDATE SET held=1 WHERE passed=0", (batch,))
     else:
         db.execute("UPDATE pilot SET held=0 WHERE batch=?", (batch,))
     selected = trial if mode=='trial' else items
@@ -213,7 +340,7 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
 
 
 @contextmanager
-def locked_state(path):
+def locked_state(path, *, existing=False):
     # All copies of this tool on the PC use the same ledger and advisory lock.
     if os.name != 'nt':
         raise ValueError('Windows required')
@@ -221,7 +348,7 @@ def locked_state(path):
     if __import__('ctypes').windll.kernel32.GetDriveTypeW(str(path.anchor)) != 3:
         raise ValueError('fixed drive required')
     for folder in [*reversed(path.parents), path]:
-        if folder != Path(path.anchor):
+        if not existing and folder != Path(path.anchor):
             folder.mkdir(exist_ok=True)
         if folder.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise ValueError('state path link')
@@ -230,9 +357,12 @@ def locked_state(path):
                 item.stat().st_nlink!=1 or not item.is_file()):
             raise ValueError('state link')
     mutex = path/'owner.lock'
+    if existing and (not mutex.is_file() or not (path/'voice.sqlite').is_file() or
+                     not mutex.stat().st_size or not (path/'voice.sqlite').stat().st_size):
+        raise ValueError('missing ledger')
     if not mutex.exists() and any(path.iterdir()):
         raise ValueError('ledger unavailable')
-    with mutex.open('a+b') as lock:
+    with mutex.open('r+b' if existing else 'a+b') as lock:
         lock.seek(0)
         msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
         try:
@@ -263,6 +393,7 @@ def local_ledger(path, lock):
                 db.execute('PRAGMA quick_check').fetchone()!=('ok',) or
                 db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('request','pilot')").fetchone()!=(2,)):
             raise ValueError('bad ledger')
+        ledger_totals(db)
         yield db
 
 
@@ -287,24 +418,50 @@ class Parser(argparse.ArgumentParser):
 
 def main():
     parser = Parser(allow_abbrev=False,description='Local preflight by default. See README.md before enabling a paid request.')
-    parser.add_argument('--root',type=Path,required=True)
-    parser.add_argument('--manifest',type=Path,required=True)
+    parser.add_argument('--root',type=Path)
+    parser.add_argument('--manifest',type=Path)
     parser.add_argument('--groups',type=Path)
-    parser.add_argument('--mode',choices=['check','trial','continue','export','close-pilot'],default='check')
+    parser.add_argument('--mode',choices=['check','status','trial','continue','export','close-pilot'],default='check')
     parser.add_argument('--workers',type=int,choices=range(1,9),default=4)
     parser.add_argument('--send-approved-audio',action='store_true')
     parser.add_argument('--pilot-reviewed',action='store_true')
+    parser.add_argument('--summary',action='store_true',help='Chinese read-only status, never used with paid modes')
+    # argparse normally uses the last value. Never turn a status query
+    # into a submission or change a selected manifest by repeating an option.
+    switches=[arg.partition('=')[0] for arg in sys.argv[1:] if arg.startswith('--')]
+    if len(switches)!=len(set(switches)):
+        raise ValueError('repeated option')
     opt = parser.parse_args()
+    if opt.summary and opt.mode!='status':
+        announce({'stop':'summary_requires_status'})
+        return 2
     paid = opt.mode in ('trial','continue')
     if paid!=opt.send_approved_audio or opt.pilot_reviewed!=(opt.mode in ('continue','close-pilot')):
         announce({'stop':'explicit_confirmation_required'})
         return 2
-    if opt.mode=='close-pilot':
-        # Deliberate local review to retire an incomplete pilot. Never sends audio.
-        with locked_state(STATE) as db:
-            db.execute("UPDATE pilot SET held=0 WHERE held=1")
-            announce({'stop':'pilot_closed'})
-        return 0
+    if not (opt.root and opt.manifest) and not (
+            opt.mode=='status' and not (opt.root or opt.manifest or opt.groups)):
+        announce({'stop':'incomplete_inputs'})
+        return 2
+    if opt.mode=='status':
+        try:
+            items = counts = None
+            if opt.manifest:
+                items,counts=plan(opt.root,opt.manifest,opt.groups)
+            report=status_report(STATE,items)
+            if counts is not None:
+                report['scan']=counts
+            if opt.summary:
+                print(progress_text(report))
+            else:
+                announce(report)
+            return 0
+        except (OSError,ValueError,sqlite3.Error):
+            if opt.summary:
+                print('无法读取本机进度。请核实清单、本机固定盘以及账本是否已创建或正忙。请勿重复启动付费任务。')
+            else:
+                announce({'stop':'ledger_unavailable'})
+            return 3
     items, counts = plan(opt.root,opt.manifest,opt.groups)
     gross = sum(cost(j['ms']) for j in items)
     announce({'scan':counts,'initial_estimate_micro_usd':gross,
@@ -313,9 +470,20 @@ def main():
     if not items:
         announce({'stop':'empty'})
         return 3
+    # A group picker must not also activate unrelated approved private
+    # rows. Keep earlier mixed ledgers readable, but never submit from them.
+    if opt.groups is not None and counts['private_rows'] and (paid or opt.mode=='check'):
+        announce({'stop':'separate_group_manifest'})
+        return 3
     if opt.mode=='check':
         return 0
-    with locked_state(STATE) as db:
+    with locked_state(STATE, existing=opt.mode!='trial') as db:
+        if opt.mode=='close-pilot':
+            if not close_pilot(db,items):
+                announce({'stop':'pilot_mismatch'})
+                return 3
+            announce({'stop':'pilot_closed'})
+            return 0
         if opt.mode=='export':
             name='transcripts-'+time.strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3)+'.csv'
             if not db.execute("SELECT 1 FROM pilot WHERE batch=?", (batch_id(items),)).fetchone():

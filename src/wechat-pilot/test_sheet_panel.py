@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.364',downloads=[];let lastNote='';
+const deviceVersion='V0.365',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -528,6 +528,66 @@ async function runSchema(){
   for(const voiceTranscripts of [-1,.5,'隐藏词',4+extra.length])
    assert.throws(()=>csvCheckDetails({...batch,totals:{...batch.totals,voiceTranscripts}},flow,'命令行'),SheetFault);
   console.log('PASS keyword-only voice transcripts, physical sources, protected columns, privacy, counts and analysis isolation');
+ }
+ {
+  // A conversation can occur on both sides of the desk. Only the row's
+  // explicit kind and complete common identifiers can select a destination.
+  const lines=['CA,PA,1,private','CA,PA,0,group','CB,PB,0,private','CA,,?,private',
+   'CA,PA,?,unknown','GC,PA,0,group','CA,PX,0,group','CA,PX,0,private','CD,PD,?,private'];
+  const source=await info('证据',['conv_id,person_id,is_me,chat_type,原文,voice_transcript',
+   ...lines.map((s,i)=>s+',[语音],合成语句'+i)].join('\n'));
+  const people=await info('人物','conv_id,person_id,称呼\nCA,PA,合成甲\nCB,PB,重复甲\nCB,PB,重复乙\nCD,PD,验证码');
+  const rooms=await info('群分类','conv_id,person_id,群名,分类\nGC,PA,重名甲,一\nGC,PA,重名乙,二\nCA,PA,合成群,合成分类');
+  const files=map([source,people,rooms,await info('月度','月份,数量\n2024-01,9')]);
+  const hits=async()=>{
+   const rows=[];
+   for await(const page of csvPages(source,'records','合成语句',null,ok,noop))rows.push(...page.batch);
+   return rows;
+  };
+  const [unlinked]=await hits();
+  const batch=await joinLocalSheets(files,ok,noop);
+  const rows=await hits();
+  assert(csvVoiceTarget(files,unlinked).issue);
+  assert.deepEqual(rows.slice(0,2).map(h=>[h.line,h.side]),[[2,'本人'],[3,'其他']]);
+  assert.deepEqual(await csvVoiceProfile(files,rows[0],ok),{line:2,label:'合成甲'});
+  assert.deepEqual(await csvVoiceProfile(files,rows[1],ok),{line:4,label:'合成群 · 合成分类'});
+  assert.deepEqual(await csvVoiceProfile(files,rows[8],ok),{line:5,label:''});
+  assert.equal(rows[8].side,'未知');
+  const targets=rows.map(hit=>csvVoiceTarget(files,hit));
+  assert.deepEqual(targets.map(t=>t.kind),['direct','group','direct','direct','unknown','group','group','direct','direct']);
+  assert(!/CA|PA|PB|GC|合成群|合成甲|合成分类/.test(JSON.stringify([rows,targets])));
+  const flow=await csvCheckFlow(files,batch,ok,noop);
+  const handoff=csvCheckDetails(batch,flow,'本机页面');
+  assert(!/\b(?:CA|PA|PB|GC)\b|合成|重复甲|第 \d+ 行/.test(JSON.stringify([handoff,localSheetReceipt(batch)])));
+  for(const hit of rows.slice(2,8)){
+   assert(csvVoiceTarget(files,hit).issue);
+   await assert.rejects(csvVoiceProfile(files,hit,ok),SheetFault);
+  }
+  assert.equal(await csvVoiceProfile(files,rows[0],()=>false),null);
+  await assert.rejects(csvVoiceProfile(files,{...rows[0]},ok),SheetFault);
+  const other=new Map(files).set('人物',await info('人物','conv_id,person_id,称呼\nCA,PA,另一批'));
+  await assert.rejects(csvVoiceProfile(other,rows[0],ok),SheetFault);
+  // A disk edit need not replace the File object. Revalidate only the
+  // matched record, including its direction and multi-byte source text.
+  const disk=source.file,old=await disk.text();
+  for(const [a,b] of [['CA,PA','CA,PX'],['PA,1','PA,0'],['语音','图片'],['语句0','语句9']]){
+   const next=make('证据',old.replace(a,b));
+   assert.equal(next.size,disk.size);
+   disk.slice=(...args)=>next.slice(...args);
+   await assert.rejects(csvVoiceProfile(files,rows[0],ok),SheetFault);
+  }
+  let touched=0;
+  disk.slice=(start,end)=>{touched+=end-start;return Blob.prototype.slice.call(disk,start,end)};
+  assert.equal((await csvVoiceProfile(files,rows[0],ok)).line,2);
+  assert(touched>0&&touched<disk.size);
+  delete disk.slice;
+  const previous=people.file,pending=csvVoiceProfile(files,rows[0],ok);
+  people.file=other.get('人物').file;
+  await assert.rejects(pending,SheetFault);
+  people.file=previous;
+  await joinLocalSheets(files,ok,noop);
+  await assert.rejects(csvVoiceProfile(files,rows[1],ok),SheetFault);
+  console.log('PASS voice sources: exact kind, shared IDs, absent, conflicting or duplicate keys, masked label, stale batches');
  }
  const scoped=csvRecapBinding(validRows[0],mediaFile,{会话编号:'CX',人物编号:'PX'});
  const contactMedia=await csvContactScan(mediaFile,scoped,ok,noop);
@@ -1478,7 +1538,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.364 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.365 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1562,7 +1622,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.364 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.365 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1792,6 +1852,77 @@ const assert=require('node:assert/strict');
 """
     subprocess.run([node,'--max-old-space-size=160','-'],input=panel+scale,encoding='utf-8',check=True)
 
+def check_voice_sources(page):
+    """Exercise only synthetic four-sheet inputs on an unconnected local desk."""
+    def sample(name,body):
+        return dict(name=api['FILES'][name],mimeType='text/csv',buffer=body.encode())
+    def press(name):
+        page.get_by_role('button',name=name,exact=True).click()
+    page.click('#deskStart')
+    page.set_input_files('.deskSetup input[type=file]',[
+        sample('月度','月份,数量\n2024-02,5'),
+        sample('人物','conv_id,person_id,称呼\nCA,PA,示例小雨\nCB,PB,重复甲\nCB,PB,重复乙'),
+        sample('群分类','conv_id,群名,分类\nGA,示例群甲,其他\nCA,蓝盒讨论群,样品讨论'),
+        sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id,voice_transcript\n'
+               'CA,PA,2024-02-01,1,private,[语音消息],V1,蓝盒请核对样件\n'
+               'CA,PA,2024-02-02,0,group,[语音],V2,蓝盒先看包装\n'
+               'CB,PB,2024-02-03,?,private,[语音],V3,蓝盒检查附件\n'
+               'CA,,2024-02-04,0,private,[语音],V4,蓝盒查看说明\n'
+               'CA,PA,2024-02-05,?,unknown,[语音],V5,蓝盒备选方案')])
+    page.locator('.deskTabs button').nth(1).click()
+    page.evaluate("""() => {
+      const id=csvCardIdentity(sheetDesk.files.get('人物'),{会话编号:'CA',人物编号:'PA'},sheetDesk.aliases);
+      const c=document.createElement('canvas');c.width=c.height=112;
+      const ctx=c.getContext('2d');const bg=ctx.createLinearGradient(0,0,112,112);
+      bg.addColorStop(0,'#137688');bg.addColorStop(1,'#064767');ctx.fillStyle=bg;ctx.fillRect(0,0,112,112);
+      ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 61px sans-serif';ctx.fillText('雨',56,57);
+      sheetDesk.photos.set(id.photoKey,c.toDataURL('image/jpeg').split(',')[1]);
+    }""")
+    page.fill('.deskFind input','蓝盒')
+    press('查记录')
+    local=page.locator('.localSheet')
+    local.get_by_text('命中 5 行',exact=False).wait_for()
+    cards=local.locator('details').filter(has=page.locator('summary').filter(has_text='语音转写 · 证据表第'))
+    assert cards.count()==5
+    assert not any(s in local.text_content() for s in ('请核对样件','先看包装','示例小雨','蓝盒讨论群','CA','PA','CB'))
+    a,b=cards.nth(0),cards.nth(1)
+    assert '私聊' in a.inner_text() and '本人发言' in a.inner_text()
+    assert '群聊' in b.inner_text() and '其他发言' in b.inner_text()
+    assert '方向未知' in cards.nth(2).inner_text()
+    a.locator('summary').click()
+    a.get_by_text('蓝盒请核对样件',exact=True).wait_for()
+    press('查看来源档案')
+    a.get_by_text('示例小雨',exact=True).wait_for()
+    a.locator('canvas[data-photo=true]').wait_for()
+    assert '人物表第 2 行' in a.inner_text() and '发言人' in a.inner_text()
+    assert '请核对样件' not in local.text_content() and not b.locator('canvas').count()
+    press('返回原检索')
+    a.get_by_text('蓝盒请核对样件',exact=True).wait_for()
+    assert '示例小雨' not in local.text_content() and local.locator('input[type=search]').input_value()=='蓝盒'
+    a.locator('summary').click()
+    a.locator('.sheetCell').wait_for(state='detached')
+    b.locator('summary').click()
+    b.get_by_text('蓝盒先看包装',exact=True).wait_for()
+    press('查看群分类')
+    b.get_by_text('蓝盒讨论群 · 样品讨论',exact=True).wait_for()
+    assert '群分类表第 3 行' in b.inner_text() and '发言人' in b.inner_text()
+    assert not b.locator('canvas').count() and not b.get_by_role('button',name='查看来源档案').count()
+    assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+    b.locator('summary').click()
+    b.get_by_text('蓝盒讨论群 · 样品讨论',exact=True).wait_for(state='detached')
+    for i,reason in enumerate(('编号组合重复','没有唯一且匹配的私聊档案','会话类型不明确'),2):
+        card=cards.nth(i)
+        card.locator('summary').click()
+        card.locator('.sheetCell').wait_for()
+        assert reason in card.inner_text() and not card.locator('button,canvas').count()
+    assert not any(s in local.text_content() for s in ('重复甲','起草跟进提醒','先看包装','请核对样件','示例小雨'))
+    press('停止并清空')
+    assert not cards.count() and '检查附件' not in local.text_content()
+    page.click('#toolClose')
+    press('断开并返回')
+    assert page.evaluate("!sheetDesk && !document.querySelector('#localDesk').textContent")
+    print('PASS browser voice links, direction, private photo, group label, ambiguity, back, collapse and clear')
+
 if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys.argv):
     from contextlib import contextmanager
     from threading import Thread
@@ -1854,6 +1985,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert not errors and not requests
         # Explicit opt-in, ordinary connection, cancellation and stale-result isolation.
         def press(name):page.get_by_role('button',name=name,exact=True).click()
+        check_voice_sources(page)
         # True four-file UI, synthetic inputs. A manual-review case must not
         # leak the missing-side record into drafts or the active reminder list.
         page.click('#deskStart')

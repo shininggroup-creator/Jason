@@ -2,6 +2,13 @@
 
 这是一套独立的 Windows 本机工具。主程序和选群页没有付费上传入口。命令行默认只做盘点。使用 Python 3.10 或以上版本的标准库，试用包内不含音频、服务账号或依赖环境。请只在可信本机、非系统固定盘、独立且不同步的目录中运行。数据和程序分开放，禁止把数据放进源码库。所有输入、输出及账本只限本人和获准的本机操作员访问。
 
+## 从哪里开始
+
+- 第一次使用时先盘点音频。如果只有 TXT 里的「语音消息」占位，请先补齐音频和对应消息的索引。
+- 需要精确控制群聊范围时，先单独处理私聊。群聊用单独的任务表和本人勾选的名单，两项都允许的音频才进入试转。
+- 已经跑过的批次，先双击本目录的 `Progress.cmd` 查看进度和预算。若另一窗口在处理，先让它执行完。
+- 手头已有转写 CSV 时，直接看「合并与查询」。可以合入多份同源结果，无需再次付费或手工拼表。
+
 ## 一次准备
 
 1. 核实本机已导出可播放的语音，保留原件。TXT 里的语音占位没有声音。只采用有可靠索引的记录，按会话编号和消息编号精确关联。不得从名称、时间近似或文件顺序猜测。没有匹配、只有占位、缺少消息编号时先补本机索引。
@@ -24,7 +31,7 @@ G1@chatroom,M2,group,clip-b.wav,no
 
 ## 群聊由本人单独选择
 
-在本机另做候选表，UTF-8 CSV 表头为 `conv_id,name,count`，只列群聊。只在本机打开 `Choose-Groups.html`，选择这份表，逐个勾选并下载 `groups.csv`。下载不收费，不发音频。名单只保留编号。候选表最多 5,000 行、2 MiB。按群名检索时注意同名群的编号。将下载位置选在不同步的本机目录。私聊清单和群聊清单建议分开跑，避免已批准的群混进私聊首批。群批次另加 `--groups` 参数，使用本人本次选择的名单。禁止用候选表直接代替手选名单。
+在本机另做候选表，UTF-8 CSV 表头为 `conv_id,name,count`，只列群聊。只在本机打开 `Choose-Groups.html`，选择这份表，逐个勾选并下载 `groups.csv`。下载不收费，不发音频。名单只保留编号。候选表最多 5,000 行、2 MiB。按群名检索时注意同名群的编号。将下载位置选在不同步的本机目录。私聊清单和群聊清单分开跑。提供选群名单时，若还有可提交的私聊录音，盘点和付费模式都会在打开账本前停止。群批次另加 `--groups` 参数，使用本人本次选择的名单。禁止用候选表直接代替手选名单。
 
 ## Windows 本机操作
 
@@ -62,6 +69,21 @@ python.exe -BS .\voice_run.py @inputs --mode export
 
 本机账本和导出文件位于 `E:\WeChatSecretary\VoiceTranscribe`，该盘须为不同步的本机固定盘。保护目录访问权限，内容为本机明文。保留原目录和所有账本，不要复制到别的电脑重复执行。无论重新启动还是换群，始终共享同一套预算。以每分钟 0.0045 美元预估，每段至少按 10 秒、其余向上取整至秒，在请求发出前按最多累计 50 美元限制提交。本机程序按公开单价保守预留，**不是服务商账单硬限额**，不计汇率、税费或其他程序的请求。每次尝试都计入预留，含失败和限流重试。`initial_estimate_usd` 是忽略历史进度的本批估算。所有 `micro_usd` 字段除以一百万即美元。
 
+## 查看进度和预算
+
+双击 `Progress.cmd` 可以在转写运行时查看已有账本的汇总。只读计数，不会打开音频、请求服务或新建账本。若首次使用尚无账本、账本暂时被占用或无法验证，则显示不可用。此时不能按零花费处理。
+
+以下命令都不调用 API。第一条只读累计数，第二条还会重新核对所选清单及音频，计算本次剩余预估。使用上文同一组 `$inputs`。省略 `--summary` 可以获得仅含统计的 JSON。
+
+```powershell
+python.exe -BS .\voice_run.py --mode status --summary
+python.exe -BS .\voice_run.py @inputs --mode status --summary
+```
+
+- `ledger` 按唯一音频计数。`attempts` 是尝试次数。`unconfirmed` 含发送中或结果不明，不能直接重发。`review` 需要本机核对返回内容。`retryable` 需先排查原原因。
+- `batch.complete` 是当前清单已有结果的不同音频数。只有按相同顺序和关联登记过的清单，才统计可导出的消息行 `complete_rows`。一个音频可以对应多行。`pilot_returned` 只说明首批已返回，仍需人工复核。
+- `remaining_estimate_micro_usd` 按待提交音频各再尝试一次计费估算。`fits_estimate` 只比较当前预算余额。若有失败、限流重试或价格变化，实际费用会有差异。
+
 ## 合并与查询
 
 用本次 `export` 输出的文件替换下面的示例文件。选择与语音索引同批的原证据表，目标文件必须尚不存在，父目录须已建好。证据表为 UTF-8 逗号分隔，必须有会话编号、消息编号及可识别的正文、文本或摘要列。语音占位只与唯一双键精确合并。合并工具先写 `.partial`，成功后生成新副本，失败时保留暂存文件，换新目录再试。
@@ -70,13 +92,22 @@ python.exe -BS .\voice_run.py @inputs --mode export
 python.exe -BS .\voice_merge.py --evidence 'E:\LocalVoice\original\老C-evidence.csv' --transcripts 'E:\WeChatSecretary\VoiceTranscribe\transcripts-example.csv' --output 'E:\LocalVoice\review\老C-evidence.csv'
 ```
 
-如果私聊和不同批群聊都要查，先在本机合并各**互不重叠**批次的最新转写 CSV，只保留一次表头 `conv_id,msg_id,transcript`。同批首轮和最终导出只用最终版本。禁止拼接原聊天表。重复双键无法安全回填。
+同一批原始证据的私聊、手选群等结果，可以重复指定 `--transcripts`，一次合并 1 到 32 份。只选本次要查的结果。三列转写表不含来源批号，工具无法识别不同账号或不同导出中偶然相同的编号，请先在本机核实同源。不要传入 `.partial` 文件。原件和输出各只指定一次。
 
-将同批其余三表的副本放到新目录。原有单元格按原值保留，不要用电子表格软件打开可能包含公式的原件或副本。用 V0.364 的 `Start.cmd`，连接同批四表，在简报查看可查转写数。在「找人」输入关键词，点「查记录」，展开「语音转写」核对源行和原录音。转写可能有错，不作为原文、承诺或收支依据。
+```powershell
+python.exe -BS .\voice_merge.py --evidence 'E:\LocalVoice\original\老C-evidence.csv' --transcripts 'E:\LocalVoice\private-final.csv' --transcripts 'E:\LocalVoice\selected-groups.csv' --output 'E:\LocalVoice\combined\老C-evidence.csv'
+```
+
+- 原证据的双键必须唯一。不同文件中同一双键的合规文字完全相同时，只写一次。同一个文件内重复、任何文字不一致或受限时，全都不填，文件顺序不影响结果。
+- 先核对 `voice_rows` 是否等于已填 `matched_rows` 加未填 `unmatched_rows`。未填分为编号无效、原表重复、缺转写、单表重复、文字受限、文字冲突。未选群也可能计入缺转写。
+- 再核对 `transcript_rows`。它等于已填行数加跨表去重 `deduplicated_rows`、无对应语音 `orphan_result_rows`、原表有歧义 `ambiguous_result_rows` 和受限或冲突等弃用行 `rejected_result_rows`。
+
+将同批其余三表的副本放到新目录。原有单元格按原值保留，不要用电子表格软件打开可能包含公式的原件或副本。用 V0.365 的 `Start.cmd`，连接同批四表，在简报查看可查转写数。在「找人」输入关键词，点「查记录」，展开「语音转写」核对源行和原录音。点「查看来源档案」或「查看群分类」时会重读命中行并核对关联。私聊头像代表会话对象，群聊分类不能证明谁在说话。点「返回原检索」继续查看。转写可能有错，不作为原文、承诺或收支依据。
 
 ## 发生中断时
 
-- `pilot_required` 或 `pilot_held` 提示需要完成当前首批复核。不要通过换序或切换名单跳过。仅在本机人工复核并决定结束旧试转时，运行 `python.exe -BS .\voice_run.py @inputs --mode close-pilot --pilot-reviewed` 关闭旧批次限制。该操作不发送、不清空账本，后续新清单仍从试转开始。
+- `separate_group_manifest` 表示使用选群名单时还有可提交的私聊录音。分开清单，私聊不要传入 `--groups`。群聊盘点应显示 `private_rows` 为 0。旧混合批次仍可查进度和导出已有结果。
+- `pilot_required` 或 `pilot_held` 提示需要完成当前首批复核。不要通过换序或切换名单跳过。仅在本机人工复核并决定结束旧试转时，运行 `python.exe -BS .\voice_run.py @inputs --mode close-pilot --pilot-reviewed` 关闭旧批次限制。需沿用原清单、音频、顺序和手选群名单。`pilot_mismatch` 表示不能据此关闭原试转，请核实原批次，不能改账本。该操作不发送、不清空账本，后续新清单仍从试转开始。
 - `rate` 降低并发。只有明确的限流会自动重试，最多两次。`uncertain` 代表请求可能已经送达，绝不自动重发。按同一批次恢复时跳过已完成和结果不明的音频。`review` 或 `check` 需在本机核实空返回或被过滤项目。
 - `auth`、`quota`、`model` 或 `api_configuration` 表示需核实账户、配额、当前模型或格式。停止新增请求，不自行购买或换服务。`budget` 表示下一次预留会超出预算。
 - `changed` 或 `manifest_changed` 表示音频或关联变化，先核对原清单。`check_files_state_or_lock` 请核对清单格式、固定盘、目录、账本和是否有另一实例。不要另建一套空账本重跑。

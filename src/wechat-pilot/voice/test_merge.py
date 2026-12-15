@@ -1,6 +1,7 @@
 """Synthetic CSV tests only. No recordings, external tools or network."""
 import codecs
 import csv
+from itertools import permutations
 import json
 from pathlib import Path
 import stat
@@ -104,6 +105,138 @@ class MergeTests(unittest.TestCase):
         stats = merge(self.source, self.result, self.output)
         self.assertEqual(stats["matched_rows"], 0)
         self.assertTrue(all(not r[-1] for r in self.read_copy()[1:]))
+
+    def test_multiple_results_are_order_independent_and_explain_every_gap(self):
+        text = '合成第一行,\n第二行"示例"'
+        keys = ["same", "new", "other", "dup", "conflict", "spaces", "unsafe",
+                "empty", "missing", "mixed", "doubled", "doubled", "unknown"]
+        records = [["C", k, "[语音]"] for k in keys] + [["C", "mixed", "普通行"]]
+        write_csv(self.source, [EVIDENCE, *records])
+        first = self.result
+        second = self.root / "second.csv"
+        third = self.root / "third.csv"
+        write_csv(first, [TRANSCRIPTS, ["C", "same", text], ["C", "dup", "x"],
+                          ["C", "conflict", "a"], ["C", "unsafe", "ok"],
+                          ["C", "spaces", "trim"], ["C", "empty", "ok"],
+                          ["C", "mixed", "x"], ["C", "doubled", "x"]])
+        write_csv(second, [TRANSCRIPTS, ["C", "same", text], ["C", "new", "b"],
+                           ["C", "dup", "x"], ["C", "dup", "x"], ["C", "conflict", "b"],
+                           ["C", "unsafe", "＝1"], ["C", "spaces", "trim "],
+                           ["C", "empty", ""]], "utf-8-sig")
+        write_csv(third, [TRANSCRIPTS, ["C", "same", text], ["C", "other", "c"],
+                          ["C", "conflict", "a"], ["C", "dup", "y"],
+                          ["C", "unsafe", "contradiction"], ["D", "missing", "unrelated"]])
+        files = [first, second, third]
+        before = [p.read_bytes() for p in [self.source, *files]]
+        counts = None
+        for i, paths in enumerate(permutations(files)):
+            self.output = self.root / f"copy-{i}.csv"
+            stats = merge(self.source, paths, self.output)
+            if counts is None:
+                counts = stats
+            self.assertEqual(stats, counts)
+            self.assertEqual([r[-1] for r in self.read_copy()[1:]], [text, "b", "c"] + [""] * 11)
+        self.assertEqual(before, [p.read_bytes() for p in [self.source, *files]])
+        self.assertEqual(counts["transcript_files"], 3)
+        self.assertEqual(counts["transcript_rows"], 22)
+        self.assertEqual(counts["deduplicated_rows"], 2)
+        self.assertEqual(counts["matched_rows"], 3)
+        self.assertEqual(counts["orphan_result_rows"],1)
+        self.assertEqual(counts["ambiguous_result_rows"],2)
+        self.assertEqual(counts["rejected_result_rows"],14)
+        self.assertEqual(counts["transcript_rows"],sum(counts[k] for k in (
+            "matched_rows","deduplicated_rows","orphan_result_rows",
+            "ambiguous_result_rows","rejected_result_rows")))
+        self.assertEqual(counts["unmatched_rows"], 10)
+        reasons = dict(invalid_id_rows=1, duplicate_evidence_rows=3, missing_transcript_rows=1,
+                       duplicate_transcript_rows=1, unsafe_transcript_rows=2,
+                       conflicting_transcript_rows=2)
+        for name, n in reasons.items():
+            self.assertEqual(counts[name], n)
+        self.assertEqual(sum(reasons.values()), counts["unmatched_rows"])
+        self.assertTrue(all(type(v) is int for v in counts.values()))
+
+    def test_repeat_selection_limits_and_single_path_compatibility(self):
+        for invalid in ([], [self.result] * 33, [self.result, None], str(self.result)):
+            with self.assertRaises(ValueError):
+                merge(self.source, invalid, self.output)
+            self.assertFalse(self.output.exists())
+        old = merge(self.source, self.result, self.output)
+        single = self.root / "one.csv"
+        self.assertEqual(old, merge(self.source, [self.result], single))
+        repeated = self.root / "many.csv"
+        stats = merge(self.source, [self.result] * 32, repeated)
+        self.assertEqual(stats["transcript_files"], 32)
+        self.assertEqual(stats["transcript_rows"], 32)
+        self.assertEqual(stats["matched_rows"], 1)
+        self.assertEqual(stats["deduplicated_rows"], 31)
+        self.assertEqual(self.output.read_bytes(), single.read_bytes())
+        self.assertEqual(self.output.read_bytes(), repeated.read_bytes())
+
+    def test_no_partial_is_valid_input_even_if_last_line_is_complete(self):
+        for i,(original,suffix) in enumerate(((self.result,'.PARTIAL'),(self.source,'.partial'))):
+            unfinished=self.root/f"unfinished-{i}.csv{suffix}"
+            unfinished.write_bytes(original.read_bytes())
+            with self.assertRaises(ValueError):
+                if original==self.result:
+                    merge(self.source,[self.result,unfinished],self.output)
+                else:
+                    merge(unfinished,self.result,self.output)
+            self.assertFalse(self.output.exists())
+
+    def test_cli_repeated_flags_and_earlier_bad_file(self):
+        other = self.root / "synthetic-other.csv"
+        write_csv(self.source, [EVIDENCE, ["C", "m", "[语音]"], ["C", "s", "[语音]"]])
+        write_csv(other, [TRANSCRIPTS, ["C", "s", "第二份"]], "utf-8-sig")
+        cmd = [sys.executable, "-BS", str(Path(__file__).with_name("voice_merge.py")),
+               "--evidence", str(self.source), "--output", str(self.output)]
+        args = ["--transcripts", str(self.result), "--transcripts", str(other)]
+        failed = subprocess.run(cmd + args * 17, capture_output=True)
+        self.assertEqual(failed.returncode, 2)
+        self.assertFalse(self.output.exists())
+        for data in (b"conv_id,msg_id,transcript\nC,m,\xff\n",
+                     b"conv_id,msg_id,wrong\nC,m,private-example\n",
+                     b"conv_id,msg_id,transcript\nC,m,extra,private-example\n"):
+            self.result.write_bytes(data)
+            failed = subprocess.run(cmd + args, capture_output=True)
+            self.assertEqual(failed.returncode, 2)
+            self.assertFalse(self.output.exists())
+            self.assertEqual(failed.stdout, b"")
+            for denied in [b"synthetic", b"private-example", b"Traceback"]:
+                self.assertNotIn(denied, failed.stderr)
+        write_csv(self.result, [TRANSCRIPTS, ["C", "m", "第一份"]])
+        ok = subprocess.run(cmd + args, capture_output=True)
+        self.assertEqual(ok.returncode, 0)
+        self.assertEqual(ok.stderr, b"")
+        self.assertEqual(json.loads(ok.stdout)["matched_rows"], 2)
+        self.assertEqual([r[-1] for r in self.read_copy()[1:]], ["第一份", "第二份"])
+
+    def test_no_last_value_wins_for_source_or_output(self):
+        command = [sys.executable, "-B", str(Path(__file__).with_name("voice_merge.py")),
+                   "--evidence", str(self.source), "--output", str(self.output),
+                   "--transcripts", str(self.result)]
+        for key, value in [("--evidence",self.source),("--output",self.output)]:
+            attempt = subprocess.run(command+[key+"="+str(value)], capture_output=True)
+            self.assertEqual(attempt.returncode, 2)
+            self.assertFalse(self.output.exists())
+            self.assertNotIn(b"synthetic",attempt.stderr)
+
+    def test_each_result_is_rechecked_after_output_flush(self):
+        other = self.root / "second.csv"
+        files = [self.result, other]
+        for i, changed in enumerate(files):
+            for path in files:
+                write_csv(path, [TRANSCRIPTS, ["C", "m", "示例"]])
+            self.output = self.root / f"changed-{i}.csv"
+
+            def change_at_flush(fd):
+                with changed.open("a", encoding="utf-8") as stream:
+                    stream.write("C,m,changed\n")
+
+            with patch.object(voice_merge.os, "fsync", change_at_flush), self.assertRaises(ValueError):
+                merge(self.source, files, self.output)
+            self.assertFalse(self.output.exists())
+            self.assertTrue(Path(str(self.output) + ".partial").exists())
 
     def test_text_policy_before_storage(self):
         for value in [None, 3, [], "私密", "敏 感", "机密", "证件", "家人", "财务", "日记",

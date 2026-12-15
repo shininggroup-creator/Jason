@@ -71,6 +71,32 @@ class Runner(unittest.TestCase):
         self.assertEqual(info['stop'],'review')
         self.assertFalse(self.db.execute("SELECT transcript FROM request").fetchone()[0])
 
+    def test_ambiguous_modes_are_not_charged(self):
+        basic=['test','--root','d','--manifest','m','--mode','trial','--send-approved-audio']
+        for values in [['--mode','status']+basic[1:], basic[1:]+['--mode=trial'],
+                       basic[1:]+['--root=r'], basic[1:]+['--manifest','a'],
+                       basic[1:]+['--groups','a','--groups=b']]:
+            with patch('sys.argv',['r']+values),patch.object(runner,'plan') as load, \
+                 patch.object(runner,'locked_state') as lock,patch.object(runner.os.environ,'get') as key:
+                with self.assertRaises(ValueError):
+                    runner.main()
+                load.assert_not_called()
+                lock.assert_not_called()
+                self.assertNotIn('OPENAI_API_KEY',[c.args[0] for c in key.call_args_list])
+
+    def test_close_and_retry_hold_exact_batch_only(self):
+        active=jobs(27)
+        other=active[::-1]
+        out=self.run_set(active,sender=lambda blob:('auth','',0),workers=1)
+        self.assertEqual(out['stop'],'auth')
+        self.assertFalse(runner.close_pilot(self.db,other))
+        self.assertEqual(self.run_set(other)['stop'],'pilot_held')
+        self.assertTrue(runner.close_pilot(self.db,active))
+        self.assertFalse(runner.close_pilot(self.db,active))
+        self.assertEqual(self.run_set(active)['stop'],'review_pilot')
+        self.assertEqual(self.run_set(other)['stop'],'pilot_held')
+        self.assertEqual(len(self.calls),20)
+
     def test_no_short_confirmation_switches(self):
         with patch('sys.argv',['run','--root','.','--manifest','x.csv','--mode','continue','--s','--p']), patch.object(runner,'plan') as method:
             with self.assertRaises(ValueError):
@@ -173,6 +199,187 @@ class Runner(unittest.TestCase):
             self.assertEqual(h.call_count,1)
             self.assertEqual(h.call_args.args[0],'api.openai.com')
             self.assertEqual(h.return_value.request.call_args.args[:2],('POST','/v1/audio/transcriptions'))
+
+
+
+class ReadOnlyStatus(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.location = self.folder/'voice.sqlite'
+        self.marker = self.folder/'owner.lock'
+        self.data = jobs(3)
+        self.data[0]['refs'].append(('q', 'also-private'))
+        self.cli = ['test','--mode','status']
+        self.batch = self.cli + ['--root','dummy','--manifest','dummy.csv']
+
+    def setup_ledger(self):
+        self.marker.write_bytes(b'VOICE1')
+        db=sqlite3.connect(self.location, isolation_level=None)
+        runner.initialize(db)
+        self.addCleanup(db.close)
+        return db
+
+    def command(self, argv, rc=0):
+        with (patch.object(runner,'STATE',self.folder),patch('sys.argv',argv),
+              patch.object(runner,'transcribe') as send,patch.object(runner,'locked_state') as writer,
+              patch.object(runner,'plan',return_value=(self.data,{'rows':4})) as audio,
+              patch('sys.stdout', new_callable=io.StringIO) as log):
+            self.assertEqual(runner.main(),rc)
+            writer.assert_not_called()
+            send.assert_not_called()
+            if argv==self.cli or rc==2:
+                audio.assert_not_called()
+            raw=log.getvalue()
+            for item in ['dummy','合成','also-private',str(self.location),self.data[0]['sha256']]:
+                self.assertNotIn(item, raw)
+            return json.loads(raw)
+
+    def test_no_state_is_not_a_new_budget(self):
+        report=self.command(self.cli,3)
+        self.assertEqual(report,{'stop':'ledger_unavailable'})
+        self.assertEqual(list(self.folder.iterdir()),[])
+        self.marker.write_bytes(b'VOICE1')
+        self.command(self.cli,3)
+        self.assertFalse(self.location.exists())
+        self.location.write_bytes(b'not a ledger')
+        self.command(self.batch,3)
+        self.assertEqual(self.location.read_bytes(),b'not a ledger')
+
+    def test_wal_snapshot_never_creates_side_files(self):
+        connection=self.setup_ledger()
+        self.assertEqual(connection.execute('PRAGMA journal_mode=WAL').fetchone(),('wal',))
+        connection.close()
+        before=list(self.folder.iterdir())
+        self.command(self.cli,3)
+        self.assertEqual(before,list(self.folder.iterdir()))
+
+    def test_status_never_accepts_paid_or_incomplete_selectors(self):
+        for tail in (['--send-approved-audio'],['--pilot-reviewed'],['--groups','g.csv'],
+                     ['--root','root'],['--manifest','m.csv']):
+            self.command(self.cli+tail,2)
+        self.assertEqual(list(self.folder.iterdir()),[])
+
+    def test_active_ledger_snapshot_does_not_read_transcripts(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        db.execute("UPDATE request SET state='done',transcript='合成内容'")
+        runner.reserve(db,self.data[1])
+        db.execute('INSERT INTO pilot(batch) VALUES (?)',(runner.batch_id(self.data),))
+        db.execute('BEGIN IMMEDIATE')
+        db.execute("UPDATE request SET state='done' WHERE state='uncertain'")
+        before={p.name:p.read_bytes() for p in self.folder.iterdir()}
+        full=self.command(self.cli)
+        self.assertEqual(full['ledger']['complete'],1)
+        self.assertEqual(full['ledger']['unconfirmed'],1)
+        self.assertNotIn('batch',full)
+        selected=self.command(self.batch)
+        self.assertTrue(selected['batch']['registered'])
+        self.assertEqual(selected['batch']['complete'],1)
+        self.assertEqual(selected['batch']['complete_rows'],2)
+        self.assertEqual(selected['batch']['check'],1)
+        self.assertEqual(selected['batch']['pending'],1)
+        self.assertEqual(selected['batch']['remaining_estimate_micro_usd'],runner.cost(15000))
+        self.assertEqual(selected['ledger']['reserved_micro_usd'],2*runner.cost(15000))
+        self.assertEqual({p.name:p.read_bytes() for p in self.folder.iterdir()},before)
+        db.execute('ROLLBACK')
+        # Verify the reporting SELECTs never ask SQLite for the transcript column.
+        db.set_authorizer(lambda op,table,col,*rest: sqlite3.SQLITE_DENY if
+                          op==sqlite3.SQLITE_READ and col=='transcript' else sqlite3.SQLITE_OK)
+        self.assertEqual(runner.ledger_totals(db)['complete'],1)
+
+    def test_retry_budget_and_held_other_pilot(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        db.execute("UPDATE request SET state='rate'")
+        runner.reserve(db,self.data[0])
+        db.execute("UPDATE request SET state='quota'")
+        db.execute('INSERT INTO pilot(batch) VALUES (?)',(runner.batch_id(self.data[::-1]),))
+        with patch.object(runner,'CAP',runner.cost(15000)*4):
+            report=self.command(self.batch)
+        self.assertEqual(report['ledger']['attempts'],2)
+        self.assertEqual(report['ledger']['retryable'],1)
+        self.assertEqual(report['ledger']['available_micro_usd'],2*runner.cost(15000))
+        self.assertEqual(report['batch']['pending'],3)
+        self.assertFalse(report['batch']['fits_estimate'])
+        self.assertTrue(report['batch']['other_pilot_held'])
+        self.assertFalse(report['batch']['registered'])
+
+    def test_progress_launcher_never_relays_pay_arguments(self):
+        script=Path(__file__).with_name('Progress.cmd').read_text(encoding='ascii')
+        self.assertIn('--mode status --summary',script)
+        self.assertNotIn('--send-approved-audio',script)
+        self.assertNotIn('%*',script)
+        self.setup_ledger()
+        with (patch('sys.argv',self.cli+['--summary']),patch.object(runner,'STATE',self.folder),
+              patch.object(runner,'plan') as scan,patch.object(runner,'transcribe') as api,
+              patch('sys.stdout',new_callable=io.StringIO) as out):
+            self.assertEqual(runner.main(),0)
+            self.assertIn('已完成 0 段',out.getvalue())
+            self.assertIn('预留',out.getvalue())
+            self.assertNotIn('voice.sqlite',out.getvalue())
+            scan.assert_not_called()
+            api.assert_not_called()
+        with (patch('sys.argv',['t','--mode','trial','--root','r','--manifest','j','--send-approved-audio','--summary']),
+              patch.object(runner,'plan') as scan,patch.object(runner,'transcribe') as api,
+              patch('sys.stdout',new_callable=io.StringIO)):
+            self.assertEqual(runner.main(),2)
+            scan.assert_not_called()
+            api.assert_not_called()
+
+    def test_human_summary_never_labels_reservation_as_charged(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        report=runner.status_report(self.folder,self.data)
+        text=runner.progress_text(report)
+        for piece in ('发送中或结果待核 1 段','尚待提交 2 段','0.001125','0.002250','以服务商账单为准'):
+            self.assertIn(piece,text)
+        self.assertNotIn('已扣费',text)
+        self.assertNotIn(self.data[0]['sha256'],text)
+
+    def test_invalid_or_unexpected_state_not_echoed(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        db.execute("UPDATE request SET state='合成状态'")
+        self.command(self.cli,3)
+        db.execute("UPDATE request SET state='done', attempts=-1")
+        self.command(self.cli,3)
+
+    def test_inconsistent_budget_or_pilot_is_not_reported(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        for tries,amount in [(100,1),(1,901),(1,9075),(2,750),(0,750)]:
+            db.execute('UPDATE request SET attempts=?,reserved=?',(tries,amount))
+            self.command(self.cli,3)
+        db.execute('UPDATE request SET attempts=1,reserved=900')
+        with patch.object(runner,'CAP',800):
+            self.command(self.cli,3)
+        db.execute('INSERT INTO pilot(batch,held,passed) VALUES (?,2,3)',(runner.batch_id(self.data),))
+        self.command(self.cli,3)
+        db.execute('UPDATE pilot SET held=1,passed=1')
+        db.execute('INSERT INTO pilot(batch) VALUES (?)',(runner.batch_id(self.data[::-1]),))
+        self.command(self.cli,3)
+
+    def test_corrupt_ledger_cannot_be_opened_for_writing(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        db.execute("UPDATE request SET attempts=4,reserved=1")
+        db.close()
+        with self.marker.open('r+b') as lock:
+            with self.assertRaises(ValueError), runner.local_ledger(self.folder,lock):
+                self.fail('corrupt ledger')
+
+    def test_changed_manifest_is_not_eligible_for_export(self):
+        db=self.setup_ledger()
+        runner.reserve(db,self.data[0])
+        db.execute("UPDATE request SET state='done',transcript='合成内容'")
+        db.execute('INSERT INTO pilot(batch) VALUES (?)',(runner.batch_id(self.data),))
+        self.data[0]['refs']=[('wrong', 'different')]
+        result=self.command(self.batch)
+        self.assertFalse(result['batch']['registered'])
+        self.assertEqual(result['batch']['complete_rows'],0)
+
 
 
 if __name__=='__main__':

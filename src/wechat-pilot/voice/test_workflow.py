@@ -74,6 +74,95 @@ class Workflow(unittest.TestCase):
                 expected='' if i in (23,26,27) else '合成测试第'+str(i if i!=24 else 1)+'段'
                 self.assertEqual(row['voice_transcript'],expected)
 
+    def test_split_batches_progress_and_merge_without_resubmitting(self):
+        private, _ = runner.plan(self.root, self.manifest)
+        lines = self.manifest.read_text(encoding='utf-8-sig').splitlines()
+        group_manifest = self.root / 'group-jobs.csv'
+        group_manifest.write_text('\n'.join([lines[0], *lines[-3:]]) + '\n', encoding='utf-8')
+        self.assertEqual(runner.plan(self.root, group_manifest)[0], [])
+        group, _ = runner.plan(self.root, group_manifest, self.groups)
+        self.assertEqual(len(group), 1)
+        first, final, chosen = [self.root / (k + '.csv') for k in ('first', 'final', 'chosen')]
+        (self.root / 'owner.lock').write_bytes(b'VOICE1')
+        db = sqlite3.connect(self.root / 'voice.sqlite', isolation_level=None)
+        self.addCleanup(db.close)
+        runner.initialize(db)
+
+        def save(path, items):
+            with path.open('x', encoding='utf-8-sig', newline='') as handle:
+                return runner.export_rows(db, items, handle)
+
+        runner.process(self.root, private, db, 'trial', self.stub)
+        count = save(first, private)
+        self.assertGreaterEqual(count, 20)
+        self.assertTrue(runner.status_report(self.root, group)['batch']['other_pilot_held'])
+        self.assertEqual(runner.process(self.root, group, db, 'trial', self.stub)['stop'], 'pilot_held')
+        self.assertEqual(len(self.sent), 20)
+        runner.process(self.root, private, db, 'continue', self.stub)
+        self.assertEqual(save(final, private), 24)
+        runner.process(self.root, group, db, 'trial', self.stub)
+        self.assertEqual(save(chosen, group), 1)
+        self.assertTrue(runner.close_pilot(db, group))
+        self.assertCountEqual(self.sent, [*range(23), 25])
+        take = runner.status_report(self.root, private)
+        self.assertEqual(take['ledger']['complete'], 24)
+        self.assertEqual(take['ledger']['attempts'], 24)
+        self.assertEqual(take['ledger']['held_pilots'], 0)
+        self.assertEqual(take['batch']['complete_rows'], 24)
+        self.assertEqual(take['batch']['remaining_estimate_micro_usd'], 0)
+        self.assertEqual(take['ledger']['reserved_micro_usd'], 24 * runner.cost(1000))
+        out = self.root / 'result.csv'
+        stats = merge(self.evidence, [chosen, first, final], out)
+        self.assertEqual(stats['matched_rows'], 25)
+        self.assertEqual(stats['deduplicated_rows'], count)
+        self.assertEqual(stats['missing_transcript_rows'], 3)
+        self.assertEqual(stats['unmatched_rows'], 3)
+        self.assertEqual(self.evidence.read_bytes(), self.original)
+        with out.open(encoding='utf-8-sig', newline='') as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual([i for i, row in enumerate(rows) if not row['voice_transcript']], [23, 26, 27])
+        self.assertEqual(rows[25]['voice_transcript'], '合成测试第25段')
+
+    def test_group_selector_cannot_submit_private_audio_by_mistake(self):
+        # A private file with the wrong --groups and a mixed manifest
+        # must both be stopped before even opening the shared ledger.
+        lines = self.manifest.read_text(encoding='utf-8-sig').splitlines()
+        private = self.root / 'private.csv'
+        private.write_text('\n'.join(lines[:-3]) + '\n', encoding='utf-8')
+        for manifest in (self.manifest, private):
+            args = ['voice_run', '--root', str(self.root), '--manifest', str(manifest),
+                    '--groups', str(self.groups)]
+            for mode, extra in [('check', []), ('trial', ['--send-approved-audio']),
+                                ('continue', ['--send-approved-audio', '--pilot-reviewed'])]:
+                with self.subTest(mode=mode, mixed=manifest==self.manifest), \
+                     patch('sys.argv', args + ['--mode', mode, *extra]), \
+                     patch.object(runner, 'locked_state') as writer, \
+                     patch.object(runner, 'transcribe') as send, \
+                     patch('sys.stdout', new_callable=io.StringIO) as log, \
+                     patch.object(runner.os, 'environ', {}):
+                    self.assertEqual(runner.main(), 3)
+                    self.assertIn('separate_group_manifest', log.getvalue())
+                    writer.assert_not_called()
+                    send.assert_not_called()
+
+    def test_group_only_trial_sends_only_selected_group(self):
+        lines = self.manifest.read_text(encoding='utf-8-sig').splitlines()
+        chosen = self.root / 'groups-only.csv'
+        chosen.write_text('\n'.join([lines[0], *lines[-3:]]) + '\n', encoding='utf-8')
+        args = ['voice_run', '--root', str(self.root), '--manifest', str(chosen),
+                '--groups', str(self.groups), '--mode', 'trial', '--send-approved-audio']
+        db = sqlite3.connect(self.ledger, isolation_level=None)
+        self.addCleanup(db.close)
+        runner.initialize(db)
+        with patch('sys.argv', args), patch.object(runner, 'locked_state') as writer, \
+             patch.object(runner, 'transcribe', side_effect=lambda data, _:self.stub(data)), \
+             patch('sys.stdout', new_callable=io.StringIO) as log, \
+             patch.object(runner.os, 'environ', {'OPENAI_API_KEY':'mock'}):
+            writer.return_value.__enter__.return_value = db
+            self.assertEqual(runner.main(), 0)
+            self.assertIn('review_pilot', log.getvalue())
+            self.assertEqual(self.sent, [25])
+
     def test_no_permission_or_key_access_during_default_check(self):
         argv=['test','--root',str(self.root),'--manifest',str(self.manifest)]
         with patch('sys.argv',argv), patch.object(runner,'locked_state') as locks, \

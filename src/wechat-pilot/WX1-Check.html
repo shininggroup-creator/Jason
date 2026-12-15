@@ -11,7 +11,7 @@ input{width:100%;margin:6px 0 16px}button{cursor:pointer;padding:10px 17px;margi
 #run{background:#0065c9;color:white;border-color:transparent}button:disabled{opacity:.55}
 pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}label{font-weight:600}
 </style>
-<main><strong>微信秘书　/　V0.364</strong><h1>本机核对微信记录</h1>
+<main><strong>微信秘书　/　V0.365</strong><h1>本机核对微信记录</h1>
 <p>只选 exchange 文件夹里的 wx1-0001.jsonl 等编号文件。不要选原件、密钥或对照表。请先确保文件已下载到本机。</p>
 <label>预计文件份数<input id="expected" type="number" min="1" max="100" value="21"></label>
 <label>导出消息总数（选填）<input id="total" inputmode="numeric" placeholder="按导出摘要填写" autocomplete="off"></label>
@@ -196,7 +196,7 @@ run.onclick=async()=>{
   const counts=[ledger.types.size-groups,groups,...kinds.map(k=>tally[k])];
   const names=['私聊','群聊',...labels];
   const deviations=target.flatMap((n,i)=>n===counts[i]?[]:[names[i]+' '+(counts[i]>n?'+':'')+(counts[i]-n)]);
-  summary.textContent=['WX1 V0.364 · '+(gaps||diff||deviations.length?'需复核':'所选文件结构通过'),
+  summary.textContent=['WX1 V0.365 · '+(gaps||diff||deviations.length?'需复核':'所选文件结构通过'),
    batch+' 份 · '+rows+' 条 · 私聊 '+(ledger.types.size-groups)+' 个 · 群聊 '+groups+' 个',
    diff===null?'未填写导出总数':'与导出总数差额 '+diff,
    !parts?'未对照会话和分类':deviations.length?'差额 '+deviations.join('、'):'会话与七类数量相符',

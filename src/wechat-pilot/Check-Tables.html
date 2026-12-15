@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-LsHr7ArBkh8vM5Z5S08oIKZW8VSBZ7TvTFM96aFtG7I='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-ifSpgJ5VPDhmnR94lAvYbdyZ0zuvCLE7fcsMjr6e8+8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.338</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.339</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -453,17 +453,19 @@ async function* csvPages(t,col,query,bound,live,progress,step=131072,period='',a
 // text, identifiers, or conversation names. Samples are physical line numbers.
 // Explicit identity check. Only aggregate counts and example line numbers
 // leave this scan. Do not read labels or use them for matching.
-async function csvProfileCheck(t,p,live,progress){
+function profileCounter(t,p,record=null){
  const roles=csvCommon(t,p);
  if(t.name!=='证据'||p.name!=='人物'||!roles.includes('会话编号'))
   throw new SheetFault('两表需要同名且唯一的会话编号。如果有一表提供人物编号，两表都须提供同名且唯一的人物编号。请先核实编号体系。');
  const index=new Map(),dual=roles.includes('人物编号');
+ // A room-only match is useful for diagnostics, never for a join.
+ const rooms=roles.length>1?new Map():null;
  const room=t.roles['会话编号'];
  const type=t.columns.map(i=>[i,csvHeading(t.headers[i])]).filter(([,h])=>
   ['chattype','conversationtype','isgroup','会话类型','聊天类型','是否群聊'].includes(h));
  const chat={room,type,group:/^(groupid|roomid|群id|群代号)$/.test(csvHeading(t.headers[room]))};
  const people={total:0,bad:0,repeated:0,single:0,linked:0,unused:0};
- const evidence={total:0,group:0,unknown:0,bad:0,repeated:0,missing:0,matched:0};
+ const evidence={total:0,group:0,unknown:0,bad:0,repeated:0,missing:0,conflict:0,matched:0};
  const examples={};
  function note(code,line){
   const lines=examples[code]??=[];
@@ -476,14 +478,25 @@ async function csvProfileCheck(t,p,live,progress){
  function person(row,line){
   people.total++;
   const id=identity(p,row);
+  const roomId=row[p.roles['会话编号']];
+  if(rooms&&csvStable(roomId)){
+   const found=rooms.get(roomId);
+   if(found){if(!found.second)found.second=line}
+   else{
+    if(rooms.size>=50000)throw new SheetFault('人物表会话编号超过五万组，请分批核对。');
+    rooms.set(roomId,{first:line,second:0});
+   }
+  }
   if(!id){people.bad++;note('badPerson',line);return}
   const found=index.get(id);
   if(found){
-   if(found.count===1){note('repeatedPerson',found.line);people.repeated++}
+   if(found.count===1){found.second=line;note('repeatedPerson',found.line);people.repeated++}
    found.count++;people.repeated++;note('repeatedPerson',line);return;
   }
   if(index.size>=50000)throw new SheetFault('人物编号组合超过五万组，未展示不完整的核对结果。');
-  index.set(id,{count:1,line,seen:false});
+  const item={count:1,line,seen:false,rows:0,last:'',namesakes:0};
+  index.set(id,item);
+  return item;
  }
  function entry(row,line){
   evidence.total++;
@@ -491,12 +504,49 @@ async function csvProfileCheck(t,p,live,progress){
   if(kind==='group'){evidence.group++;return}
   if(kind!=='direct'){evidence.unknown++;note('unknown',line);return}
   const id=identity(t,row);
-  if(!id){evidence.bad++;note('badEntry',line);return}
+  if(!id){evidence.bad++;note('badEntry',line);record?.('badEntry',line);return}
   const found=index.get(id);
-  if(!found){evidence.missing++;note('missing',line);return}
-  if(found.count!==1){evidence.repeated++;note('repeated',line);return}
-  found.seen=true;evidence.matched++;
+  if(!found){
+   const other=rooms?.get(row[room]);
+   if(other){
+    evidence.conflict++;note('conflict',line);record?.('conflict',line,other.first,other.second);
+   }else{
+    evidence.missing++;note('missing',line);record?.('missing',line);
+   }
+   return;
+  }
+  if(found.count!==1){
+   evidence.repeated++;note('repeated',line);record?.('repeated',line,found.line,found.second);return;
+  }
+  found.seen=true;evidence.matched++;return found;
  }
+ function finish(){
+  for(const item of index.values())if(item.count===1){
+   people.single++;
+   if(item.seen)people.linked++;else{people.unused++;note('unused',item.line)}
+  }
+  if(people.total!==people.bad+people.repeated+people.single||
+     evidence.total!==evidence.group+evidence.unknown+evidence.bad+evidence.repeated+evidence.missing+evidence.conflict+evidence.matched)
+   throw new SheetFault('核对数量不一致，请重新选表。');
+  return {roles,dual,people,evidence,examples};
+ }
+ function lookup(keys){
+  const parts=roles.map(k=>keys[k]);
+  return parts.every(csvStable)?index.get(JSON.stringify(parts)):null;
+ }
+ function status(keys){
+  const item=lookup(keys);
+  return !item?0:item.count>1?2:item.seen?3:1;
+ }
+ function card(keys){
+  const item=lookup(keys);
+  if(!item?.seen||item.count!==1)return null;
+  return {rows:item.rows,last:item.last,namesakes:item.namesakes};
+ }
+ return {person,entry,finish,status,card};
+}
+async function csvProfileCheck(t,p,live,progress){
+ const {person,entry,finish}=profileCounter(t,p);
  for(const [table,visit] of [[p,person],[t,entry]]){
   if(!live())return null;
   let done=false;
@@ -506,14 +556,7 @@ async function csvProfileCheck(t,p,live,progress){
   }
   if(!done||!live())return null;
  }
- for(const item of index.values())if(item.count===1){
-  people.single++;
-  if(item.seen)people.linked++;else{people.unused++;note('unused',item.line)}
- }
- if(people.total!==people.bad+people.repeated+people.single||
-    evidence.total!==evidence.group+evidence.unknown+evidence.bad+evidence.repeated+evidence.missing+evidence.matched)
-  throw new SheetFault('核对数量不一致，请重新选表。');
- return {roles,dual,people,evidence,examples};
+ return finish();
 }
 function csvProfileView(host,data,make){
  const {roles,dual,people:p,evidence:e,examples}=data;
@@ -535,7 +578,9 @@ function csvProfileView(host,data,make){
  make(area,'h3','证据表 · '+fmt(e.total)+' 行');
  make(area,'small','群聊另列 '+fmt(e.group)+' 行，不参与私聊档案核对。');
  line('类型不明或冲突',e.unknown,'unknown');line('私聊编号待核',e.bad,'badEntry');
- line('私聊找不到档案',e.missing,'missing');line('私聊对应多份档案',e.repeated,'repeated');
+ line('私聊找不到同会话档案',e.missing,'missing');
+ line('私聊会话相同，其他编号缺失或不一致',e.conflict,'conflict');
+ line('私聊对应多份档案',e.repeated,'repeated');
  make(area,'p','每类最多列三处物理行号，含表头和单元格内的换行。请在本机副本中检查原编号。未匹配可能是导出范围不同，不能据此认定没有来往。');
 }
 function csvQualityIndex(t,reference){

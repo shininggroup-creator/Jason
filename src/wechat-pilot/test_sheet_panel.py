@@ -12,7 +12,11 @@ api=runpy.run_path(str(root/'tools'/'local_tables.py'))
 # A header that cannot be used in the desk must not pass the standalone checker.
 def header_checks(source):
     return source[source.index('function csvIdentityColumns('):source.index('function csvShowPlan(')]
-assert header_checks((root/'Check-Tables.html').read_text(encoding='utf-8'))==header_checks(html)
+standalone=(root/'Check-Tables.html').read_text(encoding='utf-8')
+def profile_checks(source):
+    return source[source.index('function profileCounter('):source.index('function csvQualityIndex(')]
+assert header_checks(standalone)==header_checks(html)
+assert profile_checks(standalone)==profile_checks(html)
 
 panel=html.split('// LOCAL_CSV_CORE\n')[1].split('// END_LOCAL_CSV_PANEL')[0]
 assert 'const localSheetNames='+json.dumps(api['FILES'],ensure_ascii=False)+';' in panel
@@ -141,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.338',downloads=[];let lastNote='';
+const deviceVersion='V0.339',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -243,8 +247,8 @@ async function runSchema(){
  const talks=await info('证据','person_id,conv_id,chat_type,原文\nPX,CX,private,"HIDE\nNEXT"\nPX,CY,private,HIDE\nPZ,CX,private,HIDE\nPA,CX,private,HIDE\nPQ,,private,HIDE\nPX,CY,group,HIDE\nPX,CY,,HIDE\nPX,CX,private,HIDE');
  const match=await csvProfileCheck(talks,persons,ok,noop);
  assert.deepEqual(match.people,{total:6,bad:1,repeated:2,single:3,linked:2,unused:1});
- assert.deepEqual(match.evidence,{total:8,group:1,unknown:1,bad:1,repeated:1,missing:1,matched:3});
- assert.deepEqual(match.examples.repeated,[5]);assert.deepEqual(match.examples.missing,[6]);
+ assert.deepEqual(match.evidence,{total:8,group:1,unknown:1,bad:1,repeated:1,missing:0,conflict:1,matched:3});
+ assert.deepEqual(match.examples.repeated,[5]);assert.deepEqual(match.examples.conflict,[6]);
  assert.deepEqual(match.examples.repeatedPerson,[4,5]);
  assert(!/SAME|OTHER|PX|CX|HIDE|NEXT|NONE/.test(JSON.stringify(match)));
  for(const line of ['conv_id,称呼','person_id,称呼','conv_id,peer_id,称呼','conv_id,person_id,peer_id,称呼']){
@@ -281,7 +285,38 @@ async function runSchema(){
   await info('群分类','conv_id,分类\nGX,SECRETGROUP')];
  // Reuse the cross-type collision already in talks (CY/PX is both a group and a private conversation).
  const rooms=await info('群分类','conv_id,分类\nCY,SECRETGROUP');
- const checked=await joinLocalSheets(map([persons,talks,validRows[2],rooms]),ok,noop);
+ const checked=await joinLocalSheets(map([persons,talks,validRows[2],rooms]),ok,noop,true);
+ const view=deskLinks.get(talks).positions;
+ assert.deepEqual(view.read('conflict',0).rows,[{line:6,related:[2,4]}]);
+ assert.deepEqual(view.read('repeated',0).rows,[{line:5,related:[4,5]}]);
+ assert.deepEqual(view.read('unknown',0).rows,[{line:9,related:[]}]);
+ assert.deepEqual(view.read('badEntry',0).rows,[{line:7,related:[]}]);
+ assert.deepEqual(csvLinkIssues(checked).list.map(x=>x.code).sort(),['badEntry','conflict','repeated','unknown']);
+ assert.equal(view.read('missing',0),null);
+ assert.equal(view.locate('unknown',8),-1);
+ assert.equal(view.locate('conflict',6),0);
+ assert.equal(view.locate('repeated','5'),-1);
+ assert(!/起始行|第 [0-9]+ 行|第[0-9]+行/.test(localSheetReceipt(checked).join('')));
+ assert(localSheetReceipt(checked).join('').includes('会话相同但其他编号缺失或不一致 1 行'));
+ const limited=csvIssueIndex(512);
+ for(let i=2;i<521;i++)limited.add('unknown',i);
+ assert.equal(limited.read('unknown',63).size,512);
+ assert.equal(limited.locate('unknown',513),63);
+ assert.equal(limited.read('unknown',64),null);
+ assert.equal(limited.locate('unknown',514),-1);
+ limited.clear();assert.equal(limited.read('unknown',0),null);
+ const firstBatch=map([await info('人物','conv_id,person_id,称呼\nPX,,藏名'),
+  await info('群分类','group_id,分类\nGX,分类甲'),validRows[2],
+  await info('证据','conv_id,person_id,时间,会话类型,原文\nPX,Y1,2024-01-03,私聊,藏文\nGX,Y2,2024-01-04,群聊,其他')]);
+ const partialId=await joinLocalSheets(firstBatch,ok,noop,true);
+ const partialPositions=deskLinks.get(firstBatch.get('证据')).positions;
+ assert.deepEqual(partialPositions.read('conflict',0).rows,[{line:2,related:[2]}]);
+ assert.deepEqual(partialPositions.read('groupHeaders',0).rows,[{line:3,related:[]}]);
+ assert.equal(csvLinkIssues(partialId).total,2);
+ firstBatch.set('人物',await info('人物','chat_id,称呼\nPX,藏名'));
+ const missingIds=await joinLocalSheets(firstBatch,ok,noop,true);
+ assert.equal(deskLinks.get(firstBatch.get('证据')).positions.locate('personHeaders',2),0);
+ assert.equal(csvLinkIssues(missingIds).total,2);
  assert.equal(checked.profiles.evidence.matched,3);
  assert.equal(checked.totals.groupMatch,1);
  assert.equal(checked.totals.unclear,1);
@@ -474,7 +509,15 @@ async function runSchema(){
   'C7,2024-02-05,我,私聊,私聊线索,B1','C8,2024-02-05,我,不明,不明线索,B2'].join('\r\n'));
  const classes=await info('群分类','conv_id,分类,evidence_id\nGR,合成标签,B2\nGD,合成标签,B1\nGD,合成标签,B2');
  const connected=map([mixedKeys,classes,await info('人物','conv_id,称呼\nNA,示例好友'),validRows[2]]);
- const checkData=await joinLocalSheets(connected,ok,noop);
+ const checkData=await joinLocalSheets(connected,ok,noop,true);
+ const located=deskLinks.get(mixedKeys).positions;
+ assert.deepEqual(located.read('groupConflict',0).rows.map(x=>x.line),[2,4,5,6]);
+ assert(located.read('groupConflict',0).rows.every(x=>x.related.join()==='2'));
+ assert.deepEqual(located.read('groupAmbiguous',0).rows,[{line:9,related:[3,4]}]);
+ for(const [key,line] of [['groupMissing',7],['groupBad',8],['missing',10],['unknown',11]]){
+  assert.deepEqual(located.read(key,0).rows,[{line,related:[]}]);
+ }
+ assert.equal(located.locate('groupConflict',3),-1);
  const problemRows=csvLinkIssues(checkData);
  assert.equal(problemRows.total,9);
  assert.deepEqual(problemRows.list.map(x=>x.count),[4,1,1,1,1,1]);
@@ -586,6 +629,7 @@ async function runSchema(){
  assert.equal(csvBind(rooms,talks,{会话编号:'CY'}),null);
  assert(!/SAME|HIDE|SECRETGROUP|PX|CY/.test(localSheetReceipt(second).join('')));
  const firstConnection=await joinLocalSheets(map(validRows),ok,noop);
+ assert.equal(deskLinks.get(validRows[1]).positions,null);
  assert.equal(firstConnection.profiles.people.linked,1);
  const keysOk={会话编号:'CX',人物编号:'PX'};
  const recap=csvRecapBinding(validRows[0],validRows[1],keysOk);
@@ -757,6 +801,15 @@ const assert=require('node:assert/strict');
  assert.equal(result.passed,5);
  assert(!/虚构|样例|末行|G1999|报价/.test([...localSheetReceipt(data),...csvFlowReceipt(result)].join('')));
  console.log('PASS 5/5 queries including final group row',Math.round(performance.now()-start),'ms');
+ // Exercise the worst index width on a separate synthetic full-size batch.
+ const positions=csvIssueIndex();
+ for(let i=0;i<2000000;i++)positions.add('repeated',2+i*2,3,6);
+ assert.equal(positions.locate('repeated',4000000),249999);
+ assert.equal(positions.locate('repeated',3999999),-1);
+ assert.equal(positions.read('repeated',250000),null);
+ assert.deepEqual(positions.read('repeated',249999).rows.at(-1),{line:4000000,related:[3,6]});
+ positions.clear();assert.equal(positions.locate('repeated',2),-1);
+ console.log('PASS 2M issue positions, sparse physical lines, last page, mismatched lookup and clear');
 })().catch(e=>{console.error(e);process.exitCode=1})
 """
     subprocess.run([node,'--max-old-space-size=160','-'],input=panel+scale,encoding='utf-8',check=True)
@@ -987,6 +1040,30 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('核对来源 · 第 2 行')
         assert page.locator('.localSheet input[type=file]').count()==1
         page.click('#toolClose')
+        # No body or ID should be needed to check a duplicate or a conflict.
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,12'),
+            sample('人物','conv_id,person_id,称呼\nRA,PA,"虚构\n称呼"\n\nRA,PA,同号\nRB,PB,另一个'),
+            sample('群分类','conv_id,群名\nGG,合成群'),
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文\nRA,PA,2024-02-01,0,private,"虚构\n正文"\n\n'+'RA,PA,2024-02-01,0,private,核对专用\n'*10+'RB,PA,2024-02-01,0,private,保密样本')])
+        press('查看未关联原因 · 12 行')
+        page.set_viewport_size({'width':320,'height':735})
+        page.get_by_text('查看行号',exact=True).first.click()
+        assert page.locator('.issueLine').count()==8
+        assert page.locator('.issueLine').first.inner_text()=='证据表第 2 行 · 对照人物表第 2、5 行'
+        page.locator('.issuePages').get_by_text('下一页',exact=True).click()
+        assert page.locator('.issueLine').count()==3
+        page.get_by_placeholder('证据表起始行').fill('15')
+        press('定位行号')
+        assert page.locator('.issueLine[aria-current]').inner_text()=='证据表第 15 行 · 对照人物表第 6 行'
+        assert not any(x in page.inner_text('#toolBody') for x in ('核对专用','虚构','保密样本','另一个','RA','PA'))
+        assert page.evaluate("tool.scrollWidth<=tool.clientWidth")
+        page.evaluate("window.oldIndex=deskLinks.get(sheetDesk.files.get('证据')).positions")
+        page.click('#toolClose')
+        press('断开并返回')
+        assert page.evaluate("window.oldIndex.read('repeated',0)===null && !sheetDesk")
+        page.set_viewport_size({'width':375,'height':812})
         # One group has cues with incompatible evidence keys. It must not
         # inherit the other cue's classification or pass the row coverage test.
         page.click('#deskStart')
@@ -1001,6 +1078,16 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '其他共同编号缺失或不一致 · 1 行' in page.inner_text('#toolBody')
         assert page.evaluate('tool.scrollWidth<=tool.clientWidth && sheetDesk.data.totals.groupMatch===2')
         assert not any(x in page.inner_text('#toolBody') for x in ('错误群名','正确群名','求购','临时称呼','未配私聊','X1'))
+        query=page.get_by_placeholder('证据表起始行')
+        query.fill('3')
+        press('定位行号')
+        assert page.locator('.issueLine[aria-current]').inner_text()=='证据表第 3 行 · 对照群分类表第 2 行'
+        query.fill('2')
+        query.press('Enter')
+        assert not page.locator('.issueLine').count() and '未在本批未关联记录中找到' in page.inner_text('#toolBody')
+        query.fill('1')
+        press('定位行号')
+        assert '从 2 开始' in page.inner_text('#toolBody')
         page.get_by_text('查看表头与缺列',exact=True).click()
         page.get_by_text('逐表核对',exact=True).wait_for()
         press('对齐未识别的列')

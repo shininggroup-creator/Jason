@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-7DdaHp0uIoEzEfSlZMSUJmVLRKuVjv2MY3/lRyvKiM8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-rhaLNl6riEq1C6QppJplRFALAd3lUFs+q/uvgG6SlUY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.363</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.364</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -172,14 +172,18 @@ async function csvInspect(file,headerOnly=false){
  if(best.length<2||tie)throw new CsvDataFault('delimiter');
  if(labels.includes(''))throw new CsvDataFault('noHeading');
  if(new Set(labels).size!==best.length)throw new CsvDataFault('sameHeading');
- const columns=best.map((h,i)=>i).filter(i=>!csvPrivateHeader(best[i])&&!csvPrivateCell(best[i]));
+ // Reserve the transcript on every sheet, including manual column mapping.
+ const voiceIndex=labels.indexOf('voicetranscript');
+ const columns=best.map((h,i)=>i).filter(i=>i!==voiceIndex&&!csvPrivateHeader(best[i])&&!csvPrivateCell(best[i]));
  if(!columns.length)throw new CsvDataFault('noColumns');
  const roles={};
+ let voice=name==='证据'&&best[voiceIndex]==='voice_transcript';
  for(const [role,list] of Object.entries(localSheetAliases)){
   const allowed=list.split(' ').map(csvHeading),ids=columns.filter(i=>allowed.includes(labels[i]));
   if(ids.length===1)roles[role]=ids[0];
+  if(ids.length>1&&csvTextRoles.includes(role))voice=false;
  }
- return {file,name,encoding,sep,headers:best,columns,roles};
+ return {file,name,encoding,sep,headers:best,columns,roles,...(voice?{voiceIndex}:{})};
 }
 function csvIdentityColumns(t,key){
  const accepted=localSheetAliases[key].split(' ').map(csvHeading);

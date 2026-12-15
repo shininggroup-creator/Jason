@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.363',downloads=[];let lastNote='';
+const deviceVersion='V0.364',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -474,6 +474,61 @@ async function runSchema(){
  assert(csvCoverageLines({totals:{full:0,text:0},counts:{证据:0}})[0].includes('没有'));
  const hitsMedia=await rowsFor(mediaFile,null,'[语音消息]');
  assert.deepEqual(hitsMedia.map(h=>h.line),[4]);
+ {
+  // A transcript is a keyword-only hit tied to the first occupied cell.
+  // Include a multiline transcript to check subsequent physical line numbers.
+  const extra=['=隐藏词',' ＋隐藏词',' -隐藏词','＠隐藏词','\t隐藏词','验 证 码隐藏词',
+   '隐藏词\u200b','隐藏词账户','隐藏词'+'字'.repeat(4000),'隐藏词'+'\u0660'.repeat(10),'[视频]','【语音】',''];
+  const data=['[语音消息],附注,,"蓝盒\n样件"',' ,［语音］,,我明天发货',', ,【语音】,我已收到货款 AUD 50',
+   '普通原句,[语音],,隐藏词',',[图片],[语音],隐藏词','验证码,[语音],,隐藏词','\ufeff,[语音],,隐藏词',
+   '[语音] 说明,,,隐藏词',',,,隐藏词',...extra.map(v=>'[语音],,,'+v)];
+  const voice=await info('证据',[header+',文本,摘要,voice_transcript,msg_id',
+   ...data.map((row,i)=>'CX,PX,2024-01-02,1,private,'+row+',V'+i)].join('\r\n'));
+  const files=map([voice,await info('人物','conv_id,person_id,称呼\nCX,PX,合成人物'),
+   await info('月度','月份,数量\n2024-01,'+data.length),await info('群分类','conv_id,分类\nGX,合成分类')]);
+  const search=async(t,col,term)=>{
+   const rows=[];
+   for await(const pg of csvPages(t,col,term,null,ok,noop,7))rows.push(...pg.batch);
+   return rows;
+  };
+  assert(!voice.columns.includes(8)&&!deskChoices(voice).includes(8));
+  await assert.rejects(search(voice,'8','隐藏词'),SheetFault);
+  for(const name of Object.keys(localSheetNames)){
+   const reserved=await info(name,'自定义,voice_transcript\n[语音],隐藏词');
+   assert.deepEqual(deskChoices(reserved),[0]);
+   await assert.rejects(search(reserved,'1','隐藏词'),SheetFault);
+   if(name==='证据'){
+    const tables=new Map(files).set(name,reserved);
+    for(const role of ['文本','摘要','会话编号','人物编号'])
+     assert.throws(()=>deskMapTables(tables,[edit(name,role,1)],true),SheetFault);
+   }
+  }
+  const batch=await joinLocalSheets(files,ok,noop);
+  const stats=await csvAudit(voice,ok,noop);
+  assert.deepEqual([stats.voiceTranscripts,batch.totals.voiceTranscripts,batch.totals.media.voice],[3,3,3+extra.length]);
+  assert.deepEqual([stats.full,stats.text,stats.summary,stats.visible],[2,0,0,2]);
+  const row=await search(voice,'records','样件 蓝盒');
+  assert.deepEqual(row.map(h=>[h.line,h.voiceMarker,h.value]),[[2,'[语音消息]','蓝盒\n样件']]);
+  assert.deepEqual((await search(voice,'records','发货')).map(h=>h.line),[4]);
+  assert.deepEqual((await search(voice,'records','货款')).map(h=>h.line),[5]);
+  assert.deepEqual((await search(voice,'records','普通原句')).map(h=>h.line),[6]);
+  assert.deepEqual((await search(voice,'records','[语音消息]')).map(h=>h.line),[2]);
+  assert.deepEqual(await search(voice,'records','隐藏词'),[]);
+  assert.deepEqual(await search(voice,'records','蓝盒 附注'),[]);
+  assert.deepEqual(await rowsFor(voice,null,'蓝盒'),[]);
+  assert.equal((await csvTopicStats(voice,'texts','蓝盒',null,ok,noop)).total,0);
+  assert.equal((await csvScanPledges(voice,null,ok,noop)).rows.length,0);
+  assert.equal((await csvScanCash(voice,null,ok,noop)).stats.count,0);
+  const flow=await csvCheckFlow(files,batch,ok,noop);
+  const details=csvCheckDetails(batch,flow,'命令行');
+  assert.equal(details.receipt.coverage.voiceMarkers,3+extra.length);
+  assert.equal(details.receipt.coverage.voiceTranscripts,3);
+  assert(details.text.includes('可查语音转写 3 / '+(3+extra.length)+' 行'));
+  assert(!/蓝盒|样件|发货|货款|CX|PX|隐藏词|voice_transcript|第 2 行/.test(JSON.stringify([details,localSheetReceipt(batch)])));
+  for(const voiceTranscripts of [-1,.5,'隐藏词',4+extra.length])
+   assert.throws(()=>csvCheckDetails({...batch,totals:{...batch.totals,voiceTranscripts}},flow,'命令行'),SheetFault);
+  console.log('PASS keyword-only voice transcripts, physical sources, protected columns, privacy, counts and analysis isolation');
+ }
  const scoped=csvRecapBinding(validRows[0],mediaFile,{会话编号:'CX',人物编号:'PX'});
  const contactMedia=await csvContactScan(mediaFile,scoped,ok,noop);
  assert.equal(contactMedia.stats.usable,1);
@@ -1380,8 +1435,8 @@ try{
 """)
         (base/files['群分类']).write_text('conv_id,群名\nG1,测试群',encoding='utf-8-sig')
         (base/files['证据']).write_text(
-            'conv_id,日期,方向,会话类型,原文\nA1,2024-03-02,我,私聊,单号 Z8 报价多少？\n'
-            'A1,2024-03-03,对方,私聊,[语音消息]\nG1,2024-03-04,对方,群聊,未泄露',encoding='utf-8-sig')
+            'conv_id,日期,方向,会话类型,原文,voice_transcript\nA1,2024-03-02,我,私聊,单号 Z8 报价多少？,隐藏词\n'
+            'A1,2024-03-03,对方,私聊,[语音消息],蓝盒样件\nG1,2024-03-04,对方,群聊,未泄露,',encoding='utf-8-sig')
         before={p.name:p.read_bytes() for p in base.iterdir()}
         invoke(r"""
 const messages=[];
@@ -1402,6 +1457,10 @@ assert.equal(packed.length,1);
 const receipt=JSON.parse(packed[0]);
 assert.deepEqual(receipt,JSON.parse(JSON.stringify({...result.receipt,exitCode:0})));
 assert.equal(receipt.schema,'WX-LOCAL-001/1');
+assert.equal(receipt.coverage.voiceMarkers,1);
+assert.equal(receipt.coverage.voiceTranscripts,1);
+assert(compact[0].includes('可查语音转写 1 / 1 行'));
+assert(!/蓝盒样件|隐藏词|voice_transcript/.test(JSON.stringify([result,packed,compact,verbose])));
 assert.equal(receipt.months.equal,1);assert.equal(receipt.months.different,0);
 assert(!receipt.months.oppositeDifferences);assert.equal(receipt.months.undatedEvidence,0);
 assert.equal(receipt.phase,'checked');assert.deepEqual(receipt.diagnostics,[]);
@@ -1419,7 +1478,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.363 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.364 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1503,7 +1562,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.363 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.364 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2874,7 +2933,23 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('月度','月份,数量\n2024-02,3'),
             sample('人物','conv_id,person_id,称呼\nA1,P1,合成档案'),
             sample('群分类','conv_id,群名\nA1,合成群'),
-            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],虚构旁列,V1\nA1,P1,2024-02-02,1,private,,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,[图片],虚构群旁列,V2')])
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id,voice_transcript\nA1,P1,2024-02-03,0,private,[语音消息],虚构旁列,V1,请核对蓝盒样件\nA1,P1,2024-02-02,1,private,,单号 Q1 报价多少？,M1,蓝盒样件错误旁注\nA1,P1,2024-02-03,0,group,[图片],虚构群旁列,V2,蓝盒样件图片旁注')])
+        page.locator('#localDesk').get_by_text('可查语音转写 1 / 1 行',exact=False).wait_for()
+        assert '蓝盒' not in page.inner_text('#localDesk')
+        page.locator('.deskTabs button').nth(1).click()
+        page.fill('.deskFind input','蓝盒 样件')
+        press('查记录')
+        local=page.locator('.localSheet')
+        local.get_by_text('命中 1 行',exact=False).wait_for()
+        assert 'voice_transcript' not in local.locator('.sheetPick').text_content()
+        assert '请核对蓝盒样件' not in local.inner_text()
+        local.locator('summary').filter(has_text='语音转写 · 证据表第 2 行').click()
+        local.get_by_text('请核对蓝盒样件',exact=True).wait_for()
+        assert '原占位 [语音消息]' in local.inner_text() and '不能当作原话' in local.inner_text()
+        assert not any(x in local.inner_text() for x in ('旁注','起草跟进提醒','核对同单记录'))
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        page.click('#toolClose')
+        page.locator('.deskTabs button').first.click()
         press('查看核对结果')
         assert page.locator('.deskHandoff textarea').count()==0
         page.evaluate("""() => {
@@ -2893,6 +2968,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         clipped=compact.input_value()
         assert '来源抽查首条 · 通用文本列' in clipped and '私聊正文 0 · 私聊文本 1' in clipped
         assert '虚构旁列' not in clipped and '虚构群旁列' not in clipped
+        assert '可查语音转写 1 / 1 行' in clipped and '蓝盒' not in clipped
         assert '查询 4/5' in clipped and '群分类 无样本' in clipped and '原表头' in clipped
         assert not any(raw in clipped for raw in ('合成群','Q1','A1','报价','[语音消息]','2024','合成档案'))
         assert page.evaluate("clipAttempts.length===0")

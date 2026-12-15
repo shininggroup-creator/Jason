@@ -46,6 +46,10 @@ def norm(s):
 def heading(s):
     return re.sub(r'[\s_./-]+','',norm(s))
 
+def hidden_column(name):
+    return heading(name)=='voicetranscript' or SENSITIVE_HEADER.search(norm(name))
+
+
 
 def available(p):
     metadata=p.lstat()
@@ -111,7 +115,7 @@ def inspect(folder,name):
     roles={}
     for key,choices in ALIASES.items():
         acceptable=set(map(heading,choices.split()))
-        hits=[i for i,h in enumerate(headers) if heading(h) in acceptable and not SENSITIVE_HEADER.search(norm(h))]
+        hits=[i for i,h in enumerate(headers) if heading(h) in acceptable and not hidden_column(h)]
         if len(hits)==1:roles[key]=hits[0]
     if available(path)!=signature:raise ValueError('文件正在变化')
     return Table(name,path,encoding,sep,headers,roles,signature)
@@ -326,7 +330,7 @@ def search(table,column,term,stop,emit,exact=False,display=None,scope=None,progr
         candidates=text_columns(table)
         if not candidates or exact or display is not None:
             raise ValueError('没有可联合搜索的证据文本列。')
-    elif not 0<=column<len(table.headers) or SENSITIVE_HEADER.search(norm(table.headers[column])):
+    elif not 0<=column<len(table.headers) or hidden_column(table.headers[column]):
         raise ValueError('不可查找该列')
     if display is not None and (not exact or display!=evidence_column(table)):
         raise ValueError('未确认可显示的证据列')
@@ -509,7 +513,7 @@ def desktop(folder):
         back.config(state='normal' if history else 'disabled')
         clear()
         table=tables[selector.get()]
-        fields[:]=[i for i,h in enumerate(table.headers) if not SENSITIVE_HEADER.search(norm(h))]
+        fields[:]=[i for i,h in enumerate(table.headers) if not hidden_column(h)]
         labels=[]
         for i in fields:
             role=next((k for k,v in table.roles.items() if v==i),'手选')

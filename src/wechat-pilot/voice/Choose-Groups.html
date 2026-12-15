@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选择群聊 · 语音转写</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f5f5f7; color:#1d1d1f; font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+main {width:min(100% - 36px,620px); margin:clamp(24px,5vh,56px) auto}
+header, .line, label, .actions {display:flex; align-items:center; justify-content:space-between; gap:10px}
+header {font-size:13px; color:#585862}
+header span {display:flex; align-items:center; gap:6px; color:#207452}
+header span::before {content:""; width:7px; height:7px; border-radius:50%; background:#2aa674}
+h1 {font-size:30px; margin:8px 0 4px; letter-spacing:-.5px}
+p {margin:0; font-size:14px; color:#60616a}
+section, footer {background:white; padding:16px; border-radius:20px; box-shadow:0 2px 10px #00000008}
+section {margin:20px 0 12px}
+button, input {font:inherit}
+button {border:0; padding:10px 14px; border-radius:12px; color:#0064cc; background:#eaf3ff; cursor:pointer; font-weight:600}
+button:disabled {color:#767680; background:#eeeef2; cursor:default}
+button:enabled:hover {filter:brightness(.96)}
+#save:enabled {background:#006ce0; color:white}
+#clear {background:none; padding-inline:0}
+#info, small {font-size:13px; color:#64646e}
+input[type=search] {width:100%; border:0; font-size:16px; padding:10px 12px; border-radius:12px; background:#f3f4f7; margin:14px 0 4px}
+label {padding:12px 2px; cursor:pointer; border-bottom:1px solid #ebebee}
+label:last-child {border-bottom:0; padding-bottom:2px}
+label span {flex:1; min-width:0; overflow-wrap:anywhere}
+label small {display:block; direction:ltr; unicode-bidi:isolate}
+input[type=checkbox] {width:21px; height:21px; margin:0; flex:none; accent-color:#006ce0}
+#empty {text-align:center; margin:20px 0 12px}
+[role=alert] {color:#ad2e22; margin-top:12px}
+[role=alert]:empty {display:none}
+footer {position:sticky; bottom:8px; box-shadow:0 4px 18px #0000000d}
+.actions {margin-top:10px; flex-wrap:wrap}
+#save {flex:1}
+.note {margin:12px 6px; font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header>语音转写<span>仅在本机</span></header>
+<h1>选择群聊</h1>
+<p>默认不含任何群。请核对群名和编号，逐个勾选。换表会清空选择。</p>
+<section aria-label="群聊候选">
+  <div class="line">
+    <button id="choose">选择候选表</button>
+    <input id="file" type="file" accept=".csv" hidden autocomplete="off">
+    <small id="info" role="status"></small>
+  </div>
+  <p role="alert" id="error"></p>
+  <input id="search" type="search" placeholder="按群名筛选" aria-label="按群名筛选" autocomplete="off" spellcheck="false" disabled>
+  <div id="list"></div>
+  <p id="empty"></p>
+</section>
+<footer>
+  <strong id="summary" role="status"></strong>
+  <div class="actions">
+    <button id="clear" disabled>清空选择</button>
+    <button id="save" disabled>下载 groups.csv</button>
+  </div>
+</footer>
+<p class="note">下载包含筛选条件外已勾选的群。仅保存编号，不上传、不启动转写。关闭页面后不保留选择。请将名单留在本机。</p>
+<p class="note">候选表须由本机操作员仅从群聊生成。使用 UTF-8 CSV，表头为 <code>conv_id,name,count</code>，最多 2 MiB、5,000 个群。</p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let groups = [], generation = 0;
+const chosen = new Set();
+
+// Keep group identifiers compatible with voice_plan._identifier.
+function validId(id) {
+  const base = id.replace(/@chatroom$/, "");
+  return id.length <= 200 && [...id].length <= 100 && id === id.normalize("NFKC") &&
+    /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(base) &&
+    !/^(unknown|null|none|nan|na|0|未知|未确定|self|我)$/i.test(base) &&
+    !/密码|密钥|验证码|银行卡|身份证|证件|护照|登录凭证|账号|账户|令牌|私密|机密|敏感|家人|日记|财务|健康|password|secret|token|authorization|api.?key|credential|bank|passport|confidential|sensitive|(?:\d[ -]*){10}/i.test(id);
+}
+
+function parse(text) {
+  // Match exactly three CSV fields per record, including doubled quotes.
+  const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
+  const rows = [], ids = new Set();
+  let pos = 0, header = true;
+  while (pos < text.length) {
+    const record = [];
+    for (let column = 0; column < 3; column++) {
+      field.lastIndex = pos;
+      const match = field.exec(text);
+      if (!match || (match[3] === ",") !== (column < 2)) throw Error();
+      record.push(match[1] === undefined ? match[2] : match[1].replaceAll('""', '"'));
+      pos = field.lastIndex;
+    }
+    if (header) {
+      if (record.join(",") !== "conv_id,name,count") throw Error();
+      header = false;
+      continue;
+    }
+    const [id, name, count] = record;
+    if (rows.length >= 5000 || !validId(id) || ids.has(id) ||
+        !name.trim() || name.length > 256 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name) ||
+        !/^(0|[1-9]\d{0,8})$/.test(count)) throw Error();
+    ids.add(id);
+    rows.push({id, name, count:Number(count)});
+  }
+  if (!rows.length) throw Error();
+  return rows;
+}
+
+function update() {
+  let total = 0;
+  for (const group of chosen) total += group.count;
+  $("summary").textContent = "已选 " + chosen.size + " 个群 · " + total + " 条语音";
+  $("save").disabled = $("clear").disabled = !chosen.size;
+}
+
+function render() {
+  const query = $("search").value.trim().toLowerCase();
+  const list = document.createDocumentFragment();
+  let shown = 0;
+  for (const group of groups) {
+    if (!group.name.toLowerCase().includes(query)) continue;
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.autocomplete = "off";
+    box.checked = chosen.has(group);
+    box.onchange = () => {
+      if (box.checked) chosen.add(group);
+      else chosen.delete(group);
+      update();
+    };
+    const name = document.createElement("span");
+    name.textContent = group.name;
+    const id = document.createElement("small");
+    id.textContent = group.id;
+    name.append(id);
+    const count = document.createElement("small");
+    count.textContent = group.count + " 条";
+    label.append(box, name, count);
+    list.append(label);
+    shown++;
+  }
+  $("list").replaceChildren(list);
+  $("info").textContent = groups.length ? "显示 " + shown + " / " + groups.length + " 个群" : "UTF-8 CSV";
+  $("empty").textContent = groups.length ? "未找到匹配的群聊" : "选择本机候选表后，在这里勾选群聊";
+  $("empty").hidden = shown > 0 || !!$("error").textContent;
+  $("search").disabled = !groups.length;
+  update();
+}
+
+function reset() {
+  generation++;
+  groups = [];
+  chosen.clear();
+  $("search").value = $("error").textContent = $("file").value = "";
+  render();
+}
+
+$("choose").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  reset();
+  const current = generation;
+  if (!file) return;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw Error();
+    const data = await file.arrayBuffer();
+    if (current !== generation) return;
+    groups = parse(new TextDecoder("utf-8", {fatal:true}).decode(data));
+  } catch {
+    if (current !== generation) return;
+    $("error").textContent = "未载入。请检查文件大小、编码、表头、群名和条数，确保编号有效且不重复。";
+  }
+  render();
+};
+$("search").oninput = render;
+$("clear").onclick = () => { chosen.clear(); render(); };
+$("save").onclick = () => {
+  if (!chosen.size) return;
+  const ids = groups.filter(g => chosen.has(g)).map(g => g.id);
+  const csv = ["conv_id", ...ids, ""].join("\r\n");
+  const link = document.createElement("a");
+  link.download = "groups.csv";
+  link.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+window.addEventListener("pagehide", reset);
+reset();
+</script>
+</body>
+</html>

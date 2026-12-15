@@ -49,6 +49,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert find(t,'摘要','计划')[1]==[]
     reject(lambda:api['search'](t,5,'x',threading.Event(),print))
     reject(lambda:find(t,'正文','密码'))
+    for column in ('voice_transcript','Voice-Transcript','Voice Transcript'):
+        make('证据',[['原文',column],['[图片]','不可直查']])
+        check=api['inspect'](base,'证据')
+        reject(lambda:api['search'](check,1,'不可直查',threading.Event(),lambda hit:True))
     make('证据',[['id','摘要'],['p','仅有片段']])
     reject(lambda:find(t,'正文','交付'))
     changed=api['inspect'](base,'证据')

@@ -9,6 +9,11 @@ from pathlib import Path
 root=Path(__file__).resolve().parent
 html=(root/'Secretary.html').read_text(encoding='utf-8')
 api=runpy.run_path(str(root/'tools'/'local_tables.py'))
+# A header that cannot be used in the desk must not pass the standalone checker.
+def header_checks(source):
+    return source[source.index('function csvIdentityColumns('):source.index('function csvShowPlan(')]
+assert header_checks((root/'Check-Tables.html').read_text(encoding='utf-8'))==header_checks(html)
+
 panel=html.split('// LOCAL_CSV_CORE\n')[1].split('// END_LOCAL_CSV_PANEL')[0]
 assert 'const localSheetNames='+json.dumps(api['FILES'],ensure_ascii=False)+';' in panel
 assert 'const localSheetAliases='+json.dumps(api['ALIASES'],ensure_ascii=False,indent=1)+';' in panel
@@ -136,7 +141,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.337',downloads=[];let lastNote='';
+const deviceVersion='V0.338',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -457,6 +462,45 @@ async function runSchema(){
  assert.equal(dualTest.step.state,'已核对');
  assert.equal(dualTest.data.reach.group.linkedFull,1);
  assert.equal(dualTest.data.reach.group.full,2);
+ assert.equal(dualTest.data.totals.groupMatch,1);
+ assert.equal(dualTest.data.totals.uniqueGroups,1);
+ assert.equal(dualTest.data.totals.groupConflict,1);
+ assert.deepEqual(dualTest.data.groupIssues.conflict,[2]);
+ const mixedKeys=await info('证据',[dualRows[0],
+  'GR,2024-02-01,我,群聊,合成线索一,B1','GR,2024-02-02,我,群聊,合成线索二,B2',
+  'GR,2024-02-03,我,群聊,合成线索三,','GR,2024-02-04,我,群聊,合成线索四,unknown',
+  'GR,2024-02-05,我,群聊,合成线索五,B3','GZ,2024-02-05,我,群聊,合成线索六,B1',
+  ',2024-02-05,我,群聊,合成线索七,B1','GD,2024-02-05,我,群聊,合成线索八,B1',
+  'C7,2024-02-05,我,私聊,私聊线索,B1','C8,2024-02-05,我,不明,不明线索,B2'].join('\r\n'));
+ const classes=await info('群分类','conv_id,分类,evidence_id\nGR,合成标签,B2\nGD,合成标签,B1\nGD,合成标签,B2');
+ const connected=map([mixedKeys,classes,await info('人物','conv_id,称呼\nNA,示例好友'),validRows[2]]);
+ const checkData=await joinLocalSheets(connected,ok,noop);
+ const problemRows=csvLinkIssues(checkData);
+ assert.equal(problemRows.total,9);
+ assert.deepEqual(problemRows.list.map(x=>x.count),[4,1,1,1,1,1]);
+ assert.deepEqual(problemRows.list[0].lines,[2,4,5]);
+ assert.deepEqual(checkData.groupIssues,{missing:[7],repeated:[3,4],ambiguous:[9],bad:[8],conflict:[2,4,5]});
+ assert.equal(checkData.totals.groupMatch,1);
+ const auditLines=localSheetReceipt(checkData).join('\n');
+ assert(auditLines.includes('未关联证据 9 行')&&auditLines.includes('缺失或不一致 4 行'));
+ assert(!/合成|标签|示例好友|GR|B1|B2|C7|起始行|第 \d+ 行/.test(auditLines+JSON.stringify(checkData)));
+ const mixedHits=await rowsFor(mixedKeys,null,'合成线索');
+ assert.deepEqual(mixedHits.filter(hit=>deskMatch(mixedKeys,hit.keys)?.ok).map(hit=>hit.line),[3]);
+ const correctKeys=mixedHits[1].keys;
+ const mixedBound=csvBind(mixedKeys,classes,correctKeys);
+ assert.deepEqual((await rowsFor(classes,mixedBound)).map(h=>h.line),[2]);
+ assert.deepEqual((await rowsFor(mixedKeys,csvBind(classes,mixedKeys,correctKeys))).map(h=>h.line),[3]);
+ for(const h of mixedHits.filter(x=>x.line!==3)){
+  assert.equal(csvBind(mixedKeys,classes,h.keys),null);
+  assert.equal(csvCardIdentity(mixedKeys,h.keys,new Map()).label,'群分类待核');
+ }
+ const unpaired=await inspectGroups(dualRows,'conv_id,分类,证据编号\nGR,一组,B1\nGA,二组,A1');
+ assert(!unpaired.data.groupsChecked&&!unpaired.data.plan.checks[4].ok);
+ assert.equal(csvLinkIssues(unpaired.data).total,2);
+ const blankKey=await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,\nGA,二组,unknown');
+ assert.equal(blankKey.data.totals.groupConflict,2);
+ assert.equal(blankKey.step.state,'无样本');
+ assert.equal((await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,https://domain.invalid,B1')).step.state,'无样本');
  assert.equal((await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,B2\nGA,二组,A2')).step.state,'无样本');
 
  // The first six contacts lack eligible labels. Continue to the next
@@ -537,7 +581,7 @@ async function runSchema(){
  }
  const twice=await info('群分类','conv_id,分类\nCY,SECRETGROUP\nCY,SECRETGROUP');
  const second=await joinLocalSheets(map([persons,talks,validRows[2],twice]),ok,noop);
- assert.deepEqual(second.groupIssues,{missing:[],repeated:[2,3],ambiguous:[8]});
+ assert.deepEqual(second.groupIssues,{missing:[],repeated:[2,3],ambiguous:[8],bad:[],conflict:[]});
  assert.equal(csvBind(twice,talks,{会话编号:'CY'}),null);
  assert.equal(csvBind(rooms,talks,{会话编号:'CY'}),null);
  assert(!/SAME|HIDE|SECRETGROUP|PX|CY/.test(localSheetReceipt(second).join('')));
@@ -640,6 +684,7 @@ const result=await inspectFolder(dir,v=>messages.push(v),true);
 assert.equal(result.passed,5);assert(result.lines.join('').includes('5/5'));
 assert(result.lines.join('').includes('私聊可对应唯一档案的正文 1 行'));
 assert(result.lines.join('').includes('群聊可对应唯一分类行的正文 1 行'));
+assert(result.lines.join('').includes('未关联证据 0 行'));
 assert(!/测试甲|测试群|A1|Z8|G1|2024|报价|未泄露|\.csv/.test(JSON.stringify([result,messages])));
 assert(!(await verifyFolder(dir)).join('').includes('本批查询抽查'));
 """)
@@ -942,6 +987,31 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('核对来源 · 第 2 行')
         assert page.locator('.localSheet input[type=file]').count()==1
         page.click('#toolClose')
+        # One group has cues with incompatible evidence keys. It must not
+        # inherit the other cue's classification or pass the row coverage test.
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,5'),
+            sample('人物','conv_id,称呼\nAC,临时称呼'),
+            sample('群分类','conv_id,群名,evidence_id\nAG,错误群名,E1\nBG,正确群名,E2'),
+            sample('证据','conv_id,时间,is_me,chat_type,原文,evidence_id\nAG,2024-02-01,0,group,求购十箱产品,E1\nAG,2024-02-02,0,group,求购十张桌子,X1\nBG,2024-02-03,0,group,求购十套窗帘,E2\nXX,2024-02-04,0,private,未配私聊,P1\nXX,2024-02-05,0,private,未配私聊,P2')])
+        press('查看未关联原因 · 3 行')
+        assert '私聊没有对应档案 · 2 行' in page.inner_text('#toolBody')
+        assert '证据表示例起始行 3' in page.inner_text('#toolBody')
+        assert '其他共同编号缺失或不一致 · 1 行' in page.inner_text('#toolBody')
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth && sheetDesk.data.totals.groupMatch===2')
+        assert not any(x in page.inner_text('#toolBody') for x in ('错误群名','正确群名','求购','临时称呼','未配私聊','X1'))
+        page.get_by_text('查看表头与缺列',exact=True).click()
+        page.get_by_text('逐表核对',exact=True).wait_for()
+        press('对齐未识别的列')
+        page.locator('.deskAlign').wait_for()
+        page.click('#toolClose')
+        page.locator('.deskGrid button').nth(3).click()
+        press('显示本页群名和分类')
+        page.get_by_text('正确群名',exact=True).wait_for()
+        assert '群名待核' in page.inner_text('#toolBody') and '错误群名' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[
             sample('月度','月份,数量\n2024-02,3'),

@@ -55,6 +55,21 @@ async function run(){
  assert.deepEqual(names,['示例同名 · 供货','示例同名 · 报价','','']);
  const other=await csvInspect(file(['group_id,群名','A,示例同名'],'群分类'));
  await assert.rejects(csvRoomLabels(t,other,[bindings.get(a)],yes,nop),SheetFault);
+ // Do not assign the label from one matching cue to an entire mixed room.
+ const composite=await csvInspect(file(['conv_id,时间,is_me,chat_type,原文,evidence_id,person_id',
+  'A,2025-01-30,0,group,求购十箱产品,M1,P1','A,2025-01-31,0,group,求购十箱产品,M2,P1',
+  'B,2025-01-31,0,group,求购十箱产品,M1,P1','C,2025-01-31,0,group,求购十箱产品,,P1',
+  'D,2025-01-31,0,group,求购十箱产品,M1,P2']));
+ const relevant=await csvRoomScan(composite,null,yes,nop,day);
+ const links=relevant.rooms.map(r=>relevant.bindings.get(r));
+ const cats=await csvInspect(file(['conv_id,群名,person_id,evidence_id','A,一组,P1,M1','B,二组,P1,M1','C,三组,P1,M1','D,四组,P1,M1'],'群分类'));
+ assert.deepEqual(await csvRoomLabels(composite,cats,links,yes,nop),['','二组','','']);
+ assert.deepEqual(await csvRoomLabels(composite,cats,[links[1].slice()],yes,nop),['']);
+ assert(!/M1|M2|P1|P2|十箱产品/.test(JSON.stringify(relevant)));
+ const noExtra=await csvInspect(file(['conv_id,群名','A,同名组','B,同名组'],'群分类'));
+ assert.deepEqual(await csvRoomLabels(composite,noExtra,links,yes,nop),['同名组','同名组','','']);
+ const clash=await csvInspect(file(['conv_id,群名,person_id,peer_id','B,二组,P1,P1'],'群分类'));
+ await assert.rejects(csvRoomLabels(composite,clash,links,yes,nop),SheetFault);
  assert.equal(csvRoomList(data,'2025-02','我提过的承诺').visible.length,1);
  assert.equal(csvRoomList(data,'2025-01','求购或寻源').visible.length,1);
  assert.equal(csvRoomList(data,'','业务提问').counts.get('顺序待核'),4);

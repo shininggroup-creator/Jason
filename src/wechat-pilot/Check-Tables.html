@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-iX5vZA2A+DCbdhm/iN1Qpj6Dd2FHvWJ+so9TuSuktFE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-LsHr7ArBkh8vM5Z5S08oIKZW8VSBZ7TvTFM96aFtG7I='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.337</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.338</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -47,7 +47,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 <div role="status" id="feedback">正在检查运行环境…</div><noscript>需在本机浏览器中启用脚本才能检查。</noscript></section>
 <section id="actions"></section><section id="counts"></section>
 <section id="report"></section>
-<footer><small>继续查记录时，打开同目录的 Try-Latest.cmd 或 Try-Latest.html，进入 V0.337 后输入“检查四表”。不要向他人发送这些文件。</small></footer>
+<footer><small>继续查记录时，打开同目录的 Secretary.html，点“连接本机记录”。不要向他人发送这些文件。</small></footer>
 </main>
 <script>'use strict';
 const localSheetNames={"月度": "老C-monthly.csv", "人物": "老C-relations-v2.csv", "群分类": "老C-群分类清单.csv", "证据": "老C-evidence.csv"};
@@ -227,8 +227,8 @@ function csvHeaderPlan(files){
  add('用称呼找人并回顾',review&&bindable&&shared.includes('会话编号')&&!problem.length,
   !e?noEvidence:!p?'还需人物表。':problem.length?problem.join('。')+'。先确认编号含义相同，不能依靠同名匹配。':need,
   '选择“本机人物回顾”。还需核实编号确实对应同一个人。');
- add('群名与分类',groupReady&&same(e,g,'会话编号')&&(col(g,'称呼')||col(g,'类别')),
-  !g?'还需群分类表。':!e?noEvidence:!groupReady?'先核对群聊线索缺列。':'两表要有同名且唯一的会话编号，群分类表还需唯一的群名或分类列。',
+ add('群名与分类',groupReady&&g&&csvCommon(e,g).includes('会话编号')&&(col(g,'称呼')||col(g,'类别')),
+  !g?'还需群分类表。':!e?noEvidence:!groupReady?'先核对群聊线索缺列。':'请检查会话编号和其他共有编号列是否同名且唯一，群分类表还需唯一的群名或分类列。',
   '可核对群编号，群名不作为关联依据。');
  add('月度数量对照',review&&col(m,'时间')&&col(m,'数量'),!m?'还需月度表。':!review?need:'月度表需要唯一的月份列和数量列。',
   '对照还要求一月一行、条数为非负整数。');

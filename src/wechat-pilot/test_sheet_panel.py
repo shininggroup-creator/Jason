@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.355',downloads=[];let lastNote='';
+const deviceVersion='V0.356',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -560,6 +560,10 @@ async function runSchema(){
    assert.deepEqual(await csvMonthPeek(table,period,'direct-full',ok),
     {date:'2024-02-01',side:'其他',line:6,value:'跨行🌱\r\n"甲"'});
    assert.equal((await csvMonthPeek(table,period,'direct-text',ok)).value,'私聊文字');
+   const own=await csvMonthPeek(table,period,'linked-mine',ok);
+   assert.equal(own.value,'私聊文字');assert.equal(own.side,'本人');assert.equal(own.line,8);
+   assert.equal(csvMonthTarget(input,own).issue,'');
+   await assert.rejects(csvMonthPeek(table,{...period},'linked-mine',ok),SheetFault);
    assert.equal((await csvMonthPeek(table,period,'group-full',ok)).value,'群首条');
    const last=await csvMonthPeek(table,period,'group-text',ok);
    assert.equal(last.value,'群文字');assert.equal(last.line,11);
@@ -662,6 +666,43 @@ async function runSchema(){
   deskLinks.delete(e);
   assert.equal(await inFlight,null);
   assert.equal(csvMonthContact(input,profile,new Map()),null);
+ }
+ // When a first row is unlinked, never present it as the verified speaker.
+ {
+  const cards=await info('人物','conv_id,称呼\nA,核对对象\nR,重号\nR,重号');
+  const group=await info('群分类','conv_id,群名\nA,群示例');
+  const list=await info('月度','月份,数量\n2022-12,0\n2023-03,5\n2023-09,5\n2024-01,1\n2024-01,1\n2025-01,0');
+  const raw=await info('证据',['conv_id,时间,is_me,chat_type,原文,文本',
+    'R,2023-03-02,1,private,重号排除,','A,2023-03-02,1,group,群示例,',
+    'A,2023-03,1,private,日期不够,','A,2023-03-04,0,private,对方示例,',
+    'A,2023-03-05,1,private,,"本人\n合成跨行"',
+    'A,2023-09-02,?,private,方向待核,','A,2023-09-02,1,private,[语音消息],不能取',
+    'A,2023-09-03,1,private,验证码,过滤','A,2023-09-04,0,private,其他,',
+    'A,2023-09-05,1,group,群话题,','A,,1,private,未知日期,'].join('\r\n'));
+  const files=map([cards,group,raw,list]),batch=await joinLocalSheets(files,ok,noop,true);
+  const index=csvYearIndex(batch);
+  assert.deepEqual(index.summary,{dated:2,mine:1,other:2,group:2,unlisted:21});
+  const mar=index.byMonth.get('2023-03'),sep=index.byMonth.get('2023-09');
+  assert.deepEqual(mar.checked,{mine:1,other:1,group:1});
+  assert.deepEqual(sep.checked,{mine:0,other:1,group:1});
+  assert.equal(index.byMonth.get('2022-12').reference,0);
+  assert.equal(index.byMonth.get('2024-01').reference,null);
+  assert(!index.byMonth.has('2024-02')&&!index.byMonth.has('日期未知'));
+  const own=await csvMonthPeek(raw,mar,'linked-mine',ok);
+  assert.equal(own.line,6);assert(own.value.includes('合成跨行'));
+  assert.equal(csvMonthTarget(files,own).issue,'');
+  await assert.rejects(csvMonthPeek(raw,sep,'linked-mine',ok),SheetFault);
+  assert(!/合成跨行|2023|第 6 行|重号排除/.test(csvYearLine(batch)));
+  assert(csvYearLine(batch).includes('有本人私聊 1 · 有对方私聊 2 · 有群聊 2'));
+  for(const change of [{mine:2},{group:-1},{other:'私密'}]){
+   const records=batch.report.records.map(r=>r===mar?{...r,checked:{...r.checked,...change}}:r);
+   assert.throws(()=>csvYearIndex({...batch,report:{...batch.report,records}}),SheetFault);
+  }
+  const copy=await joinLocalSheets(files,ok,noop,false);
+  assert.deepEqual(csvYearIndex(copy).summary,index.summary);
+  assert(csvMonthTarget(files,own).issue);
+  await assert.rejects(csvMonthPeek(raw,mar,'linked-mine',ok),SheetFault);
+  console.log('PASS monthly attribution counts, calendar holes, explicit zeroes, unique first-person row, redaction and stale lookup');
  }
  const checkedBatch=await joinLocalSheets(flowSheets,ok,noop);
  await assert.rejects(csvMonthPeek(flowSheets.get('证据'),checkedBatch.report.records[0],'direct-full',ok),SheetFault);
@@ -1223,7 +1264,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.355 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.356 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1269,7 +1310,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.355 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.356 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1393,12 +1434,21 @@ const assert=require('node:assert/strict');
  assert.deepEqual(data.rowChecks.group,{dated:1,noWords:1599999,noDay:0});
  const gaps=deskLinks.get(files.get('证据')).rowExamples;
  assert.equal(gaps.size,1);assert.deepEqual(gaps.get('group-noWords'),[2,3,4]);
+ const annual=csvYearIndex(data);
+ assert.deepEqual(annual.summary,{dated:1,mine:1,other:1,group:1,unlisted:0});
+ const feb=annual.byMonth.get('2025-02');
+ assert.deepEqual(feb.checked,{mine:1,other:399999,group:1});
  const samplesIndex=deskLinks.get(files.get('证据')).rosterPages;
  assert.equal(samplesIndex.read('directions-both',0).rows[0].related[0],2000000);
  assert.equal(samplesIndex.read('directions-theirs',499).rows.at(-1).line,4001);
  assert.equal(samplesIndex.read('group-none',249).rows.at(-1).line,2000);
  assert.equal(samplesIndex.read('group-full',0).rows[0].related[0],2000001);
  console.log('PASS single evidence pass, 2000000 rows, 4000 profiles and 2000 groups',Math.round(performance.now()-start),'ms');
+ bytes=0;
+ const personal=await csvMonthPeek(files.get('证据'),feb,'linked-mine',ok);
+ assert.equal(personal.line,2000000);assert.equal(personal.side,'本人');
+ assert.equal(bytes,Buffer.byteLength('C0,2025-02-04,我,私聊,单号 S1 报价多少？'));
+ console.log('PASS 2M attributable month sample read',bytes,'bytes');
  bytes=0;
  const tail=await csvMonthPeek(files.get('证据'),data.report.records[0],'group-full',ok);
  assert.equal(tail.line,2000001);
@@ -1611,6 +1661,45 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert page.evaluate("oldRoster.read('direct-none',0)===null")
         print('PASS roster metrics and local line pairs, narrow paging and release on disconnect')
+        # Empty interior months are unknown. Explicit zero, group-only, and
+        # repeated monthly rows must remain distinguishable on every screen.
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+           sample('月度','月份,数量\n2019-12,0\n2020-02,4\n2020-05,1\n2020-11,0\n2020-12,1\n2020-12,1\n2022-02,1'),
+           sample('人物','conv_id,称呼\nA,日历演示人物'),
+           sample('群分类','conv_id,群名\nA,日历示例群'),
+           sample('证据','conv_id,时间,is_me,chat_type,原文,文本\nX,2020-02-01,1,private,没有关联,\nA,2020-02-02,0,private,对方演示,\nA,2020-02-03,1,private,,本人演示文字\nA,2020-02-04,1,private,本人正文,\nA,2020-05-01,?,group,群示例,\nA,2020-08-01,0,private,[图片],不可替代\nA,2020-09,0,private,待核,')])
+        page.locator('.deskGrid').wait_for()
+        press('按月核对记录');press('按年选月')
+        year=page.get_by_label('按年核对记录',exact=True)
+        year.select_option('2021')
+        assert '范围内未列出 12 个月' in page.inner_text('.annualNote')
+        press('2021-01 · 未列出')
+        assert '不能认定当月没有联系' in page.inner_text('.yearDetail')
+        year.select_option('2020')
+        assert page.locator('.yearMatrix button').count()==12
+        press('2020-11 · 月度为零')
+        assert '明确记为零' in page.inner_text('.yearDetail')
+        press('2020-12 · 数量待核')
+        press('2020-05 · 群聊 1')
+        assert '可核日期的群聊 1 行' in page.inner_text('.yearDetail')
+        press('2020-08 · 无文字')
+        press('2020-09 · 待核对')
+        press('2020-02 · 本人 2')
+        for width in (320,390,920):
+            page.set_viewport_size({'width':width,'height':820})
+            assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+            assert page.locator('.yearMatrix').evaluate('''e=>[...e.querySelectorAll("button")].every(
+              b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1)''')
+        press('本人私聊样本')
+        page.get_by_text('本人演示文字',exact=True).wait_for()
+        assert '通用文本可能是摘录' in page.inner_text('.yearDetail')
+        assert all(w not in page.inner_text('.yearDetail') for w in ['没有关联','对方演示','本人正文','日历演示人物'])
+        press('2020-08 · 无文字')
+        assert '本人演示文字' not in page.inner_text('#toolBody')
+        page.click('#toolClose');press('断开并返回')
+        page.set_viewport_size({'width':320,'height':780})
+        print('PASS annual jump, empty year, missing vs zero, group-only, same month supplied by both tables and private month lookup')
         # A profile can have both speakers and still contain many unusable rows.
         extra='\nA1,P1,2024-02-03,0,private,"跨行\n应答",M2'+''.join(
             '\nA1,P1,2024-02-04,?,private,待核发言,M'+str(x) for x in range(3,8))
@@ -1875,6 +1964,36 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('按月核对记录')
         press('数量待核 · 9')
         press('下一页月份')
+        press('按年选月')
+        year=page.get_by_label('按年核对记录',exact=True)
+        assert year.input_value()=='2024'
+        year.select_option('2023')
+        assert '私聊本人 2 行、对方 1 行' in page.inner_text('.annualNote')
+        assert page.locator('.yearMatrix button:disabled').count()==10
+        press('2023-11 · 本人 1')
+        assert '私聊 · 本人 1 行 · 对方 1 行' in page.inner_text('.yearDetail')
+        assert '报价多少' not in page.inner_text('.yearDetail')
+        press('本人私聊样本')
+        page.locator('.yearDetail').get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        year.select_option('2024')
+        assert '报价多少' not in page.inner_text('#toolBody')
+        press('2024-01 · 对方 1')
+        assert '本月没有可核对的本人' in page.inner_text('.yearDetail')
+        assert not page.get_by_role('button',name='本人私聊样本').count()
+        press('2024-07 · 仅月度')
+        assert '证据表没有本月的行' in page.inner_text('.yearDetail')
+        year.select_option('2023')
+        press('2023-11 · 本人 1')
+        press('本人私聊样本')
+        press('核对联系人')
+        page.get_by_text('核对示例甲',exact=True).wait_for()
+        press('查看提问与承诺')
+        press('返回原月份')
+        assert year.input_value()=='2023' and '2023-11' in page.inner_text('.monthReturn')
+        assert '报价多少' not in page.inner_text('#toolBody')
+        assert page.get_by_role('button',name='2023-11 · 本人 1').get_attribute('aria-pressed')=='true'
+        press('返回月份列表')
+        assert '第 2 / 2 页' in page.inner_text('#toolBody')
         november=page.locator('.qualityRow').filter(has_text='2023-11')
         november.get_by_role('button',name='私聊正文',exact=True).click()
         assert '核对示例甲' not in page.inner_text('#toolBody')

@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as td:
     meta={'会话编号':'A','人物编号':'P'}
     route=api['track_scope'](table,meta)
     stats=api['track_stats'](route,'2024-01-30',threading.Event())
-    assert stats==dict(total=7,unknown=1,held=1,same=2,before='2024-01-29',after='2024-02-01',
+    assert stats==dict(total=7,media=0,unknown=1,held=1,same=2,before='2024-01-29',after='2024-02-01',
                        months={'2024-01':[1,2,0],'2024-02':[1,1,1]})
     for period,n in [('2024-01',3),('2024-01-30',2),('2024-02-01',1),('unknown',1)]:
         scope=api['Scope'](table,table,route.keys,period=period)
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as td:
         api['search'](table,api['preferred'](table),'',threading.Event(),lambda r:hits.append(r) or True,scope=scope)
         assert len(hits)==n
     audit=api['evidence_audit'](table,threading.Event())
-    assert audit==dict(total=11,visible=9,full=8,text=0,summary=1,blank=1,held=1,linked=9,month=8,day=7)
+    assert audit==dict(total=11,visible=9,full=8,text=0,summary=1,blank=1,held=1,linked=9,month=8,day=7,media=dict(voice=0,image=0,video=0,file=0))
     def cli():
         output=io.StringIO()
         with patch.dict(api['main'].__globals__,root_folder=lambda:root),patch.object(sys,'argv',['local_tables.py','--audit']),contextlib.redirect_stdout(output):
@@ -59,6 +59,18 @@ with tempfile.TemporaryDirectory() as td:
         try:api['track_scope'](table,dict(meta,人物编号=person))
         except ValueError:pass
         else:raise AssertionError('uncertain speaker')
+    extra=['[语音消息]','［图片］','【视频消息】','[文件]','[图片] 后面有文字','说明里提到[语音消息]']
+    more=stream.getvalue()+''.join('A,P,2024/3/1,1,'+word+',\n' for word in extra)
+    (root/api['FILES']['证据']).write_bytes(more.encode('utf-8'))
+    marked=api['inspect'](root,'证据')
+    with_media=api['evidence_audit'](marked,threading.Event())
+    assert with_media['media']==dict(voice=1,image=1,video=1,file=1)
+    assert with_media['visible']==11 and with_media['total']==17
+    handling=api['track_stats'](api['track_scope'](marked,meta),'2024-01-30',threading.Event())
+    assert handling['total']==9 and handling['media']==4
+    code,summary=cli()
+    assert code==0 and '媒体占位单列，语音 1，图片 1，视频 1，文件 1' in summary
+    assert '后面有文字' not in summary
     (root/api['FILES']['证据']).write_bytes((stream.getvalue()+'bad,row').encode())
     code,failure=cli()
     assert code!=0 and 'bad' not in failure and '共 11' not in failure
@@ -100,6 +112,10 @@ async function run(){
  const {months,scope,anchor,...shape}=same;
  shape.months=Object.fromEntries(months.map(m=>[m.month,[m['本人'],m['其他'],m['未知']]]));
  assert.deepEqual(shape,__STATS__);
+ const marked=await csvInspect(table(__MARKERS__));
+ assert.deepEqual(await csvAudit(marked,yes,nop),__MARKERAUDIT__);
+ const trail=await csvTrack(marked,(await list(marked,'颜色需核实'))[0],yes,nop);
+ assert.equal(trail.media,4);assert.equal(trail.total,9);
  const t=await csvInspect(src);
  const origin=(await list(t,'约定寄样'))[0];
  assert.equal(origin.calendar,'2024-02-29');
@@ -170,4 +186,4 @@ async function ui(){
 }
 run().then(()=>console.log('PASS chronology, strict keys, calendar drill-down, no copied message text, cancellation and return')).catch(e=>{console.error(e);process.exitCode=1});
 """
-panel['run_checks'](checks.replace('__ROWS__',json.dumps(stream.getvalue())).replace('__STATS__',json.dumps(stats)).replace('__AUDIT__',json.dumps(audit)),adapter)
+panel['run_checks'](checks.replace('__ROWS__',json.dumps(stream.getvalue())).replace('__STATS__',json.dumps(stats)).replace('__AUDIT__',json.dumps(audit)).replace('__MARKERS__',json.dumps(more)).replace('__MARKERAUDIT__',json.dumps(with_media)),adapter)

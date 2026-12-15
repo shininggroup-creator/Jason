@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.328',downloads=[];let lastNote='';
+const deviceVersion='V0.329',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -341,6 +341,48 @@ async function runSchema(){
  assert(!restored.get('证据').roles['文本']);
  assert.equal(await joinLocalSheets(deskMapTables(rawFiles,selections,true),()=>false,noop),null);
 
+ // The same physical records remain searchable. A media token is not
+ // counted as readable text, an observed work day or a new written reply.
+ const mediaRows=[header+',摘要',
+ 'CX,PX,2024-01-01,1,private,"[图片] 说明\n另起一行",',
+ 'CX,PX,2024-01-02,0,private,[语音消息],附注',
+ 'CX,PX,2024-01-03,1,private, ［图片］ ,',
+ 'GX,,2024-02-04,0,group,【小视频】,',
+ 'CX,PX,2024-02-05,1,private,[文件],',
+ 'CX,PX,2024-02-06,1,private,验证码,',
+ 'CX,PX,2024-03-01,0,private,,[语音]',
+ 'CX,PX,2024-03-02,0,private,,普通摘要',
+ 'CX,PX,2024-03-03,1,private,,'];
+ const mediaFile=await info('证据',mediaRows.join('\r\n'));
+ const withMedia=await joinLocalSheets(map([mediaFile,validRows[0],validRows[2],validRows[3]]),ok,noop);
+ const mt=withMedia.totals;
+ assert.deepEqual(mt.media,{voice:2,image:1,video:1,file:1});
+ assert.deepEqual([mt.full,mt.text,mt.summary,mt.held,mt.blank],[1,0,1,1,1]);
+ assert.equal(withMedia.report.all.markers,5);
+ assert.equal(withMedia.report.all.counts[0],1);
+ assert.deepEqual(withMedia.report.all.markerLines,[4,5,6]);
+ assert.deepEqual(withMedia.report.records.map(r=>[r.month,r.markers]),[['2024-03',1],['2024-02',2],['2024-01',2]]);
+ const notes=localSheetReceipt(withMedia).join('\n');
+ assert(notes.includes('媒体占位 5 行')&&notes.includes('1 / 9 行（11.1%）')&&notes.includes('8 / 8 行（100%）'));
+ assert(!/附注|另起一行|普通摘要|CX|PX|GX|2024/.test(notes));
+ const near=csvCoverageLines({totals:{full:9999,text:0},counts:{证据:10000}}).join('');
+ assert(near.includes('99.9%')&&!near.includes('100%'));
+ assert(csvCoverageLines({totals:{full:0,text:0},counts:{证据:0}})[0].includes('没有'));
+ const hitsMedia=await rowsFor(mediaFile,null,'[语音消息]');
+ assert.deepEqual(hitsMedia.map(h=>h.line),[4]);
+ const scoped=csvRecapBinding(validRows[0],mediaFile,{会话编号:'CX',人物编号:'PX'});
+ const contactMedia=await csvContactScan(mediaFile,scoped,ok,noop);
+ assert.equal(contactMedia.stats.usable,1);
+ const monthsMedia=await csvMonthReview(mediaFile,null,null,false,ok,noop);
+ assert.equal(monthsMedia.months.get('2024-01').days,1);
+ assert.equal(monthsMedia.months.get('2024-02').days,0);
+ const afterMedia=await csvCircleScan(mediaFile,null,ok,noop,'2024-04-01');
+ assert.equal(afterMedia.asOf,'2024-01-01');
+ const testArea=new Element('div');
+ csvQualityView(testArea,withMedia.report,ok,node);
+ const markerButton=all(testArea).find(x=>String(x.textContent).includes('含媒体占位'));
+ assert(markerButton);markerButton.onclick();
+ assert(all(testArea).some(x=>String(x.textContent).includes('证据表起始行示例 4、5')));
  const ky={会话编号:'CY',人物编号:'PX'};
  const privateOnly=csvBind(persons,talks,ky);
  assert(privateOnly);
@@ -503,7 +545,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('月度','月份,数量\n2024-02,2'),
             sample('人物','chat_id,称谓列\nC1,样例档案'),
             sample('群分类','conv_id,分类\nC1,样例分类'),
-            sample('证据','conv_id,时间,本人标志,群标志,自定内容,密码,msg_id\nC1,2024-02-01,0,0,样例私聊,,m1\nC1,2024-02-02,1,1,样例群聊,,m2')])
+            sample('证据','conv_id,时间,本人标志,群标志,自定内容,密码,msg_id\nC1,2024-02-01,0,0,样例私聊,,m1\nC1,2024-02-02,1,1,样例群聊,,m2\nC1,2024-02-03,1,1,[语音消息],,m3')])
         def press(name):page.get_by_role('button',name=name,exact=True).click()
         def column(label,value):page.get_by_label(label,exact=True).select_option(value)
         press('对齐列名')
@@ -521,7 +563,13 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth && document.querySelector("#tool").scrollWidth<=document.querySelector("#tool").clientWidth')
         press('重新核对四表')
         page.locator('#localDesk').get_by_text('本次人工对齐 5 列',exact=False).wait_for()
-        assert page.evaluate('sheetDesk.data.totals.text===2 && sheetDesk.data.totals.full===0 && sheetDesk.data.profiles.evidence.matched===1 && sheetDesk.data.totals.groupMatch===1')
+        assert page.evaluate('sheetDesk.data.totals.text===2 && sheetDesk.data.totals.full===0 && sheetDesk.data.profiles.evidence.matched===1 && sheetDesk.data.totals.groupMatch===2')
+        assert '媒体占位 1 行' in page.inner_text('#localDesk')
+        press('查看核对结果')
+        assert '2 / 3 行（66.6%）' in page.inner_text('#toolBody')
+        press('含媒体占位 · 1')
+        assert '证据表起始行示例 4' in page.inner_text('#toolBody')
+        page.click('#toolClose')
         page.locator('.deskTabs button').nth(1).click()
         page.fill('.deskFind input','样例档案')
         page.locator('.deskFind button').first.click()

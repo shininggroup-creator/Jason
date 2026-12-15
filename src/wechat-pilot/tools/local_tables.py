@@ -406,11 +406,24 @@ def track_side(table,meta):
     return 2
 
 
+def media_marker(value):
+    label=value.strip()
+    if len(label)>16 or not label.startswith(('[','［','【')):return ''
+    label=unicodedata.normalize('NFKC',label)
+    if not ((label.startswith('[') and label.endswith(']')) or
+            (label.startswith('【') and label.endswith('】'))):return ''
+    return {'语音':'voice','语音消息':'voice','图片':'image','图片消息':'image',
+            '视频':'video','视频消息':'video','小视频':'video','文件':'file','文件消息':'file'}.get(label[1:-1].strip(),'')
+
+
 def track_stats(bound,anchor,stop,progress=None):
     table=bound.target
-    months={};before=after='';same=unknown=0
+    months={};before=after='';same=unknown=media=0
     def count(hit):
-        nonlocal before,after,same,unknown
+        nonlocal before,after,same,unknown,media
+        if media_marker(hit[1]):
+            media+=1
+            return not stop.is_set()
         meta=hit[2]
         label=calendar_label(meta.get('时间',''))
         if not label:unknown+=1
@@ -423,7 +436,7 @@ def track_stats(bound,anchor,stop,progress=None):
         return not stop.is_set()
     _,total,held=search(table,bound.order_column if bound.order else preferred(table),'',stop,count,scope=bound,progress=progress)
     if stop.is_set():return None
-    return dict(total=total,held=held,unknown=unknown,before=before,after=after,same=same,months=months)
+    return dict(total=total-media,media=media,held=held,unknown=unknown,before=before,after=after,same=same,months=months)
 
 
 def desktop(folder):
@@ -621,7 +634,7 @@ def desktop(folder):
         review.grid(row=6,columnspan=2,rowspan=3,sticky='nsew')
         kind='同一会话及人物编号' if len(route.keys)>1 else '同一会话，可能有多人'
         if route.order:kind+=' · 同单 '+route.order+'（仅核对原列明确写出单个单号的行）'
-        summary.config(text=kind+' · 可查文字 {total} 行 · 日期未确认 {unknown} 行 · 已过滤 {held} 行。按导出日期汇总，不限原搜索词，仅统计行数。'.format(**data))
+        summary.config(text=kind+' · 可查文字 {total} 行 · 媒体占位 {media} 行 · 日期未确认 {unknown} 行 · 已过滤 {held} 行。按导出日期汇总，不限原搜索词，仅统计行数。'.format(**data))
         for token,label in [(data['before'],'上次'),(anchor if data['same'] else '','当天'),(data['after'],'下次'),('unknown' if data['unknown'] else '','未确认')]:
             if token:timeline.insert('','end',iid=token,values=('日期未确认' if token=='unknown' else token,label))
         for month,counts in sorted(data['months'].items(),reverse=True):
@@ -686,7 +699,8 @@ def evidence_audit(table,stop):
     if not columns:raise ValueError('没有可唯一识别的证据文字列。')
     try:keys=track_fields(table)
     except ValueError:keys=[]
-    a=dict(total=0,visible=0,full=0,text=0,summary=0,blank=0,held=0,linked=0,month=0,day=0)
+    a=dict(total=0,visible=0,full=0,text=0,summary=0,blank=0,held=0,linked=0,month=0,day=0,
+           media=dict(voice=0,image=0,video=0,file=0))
     by_column={table.roles.get(role):label for role,label in [('正文','full'),('文本','text'),('摘要','summary')]}
     for _,row in records(table,stop):
         a['total']+=1
@@ -696,6 +710,10 @@ def evidence_audit(table,stop):
             continue
         if private(row[column]):
             a['held']+=1
+            continue
+        marker=media_marker(row[column])
+        if marker:
+            a['media'][marker]+=1
             continue
         a['visible']+=1
         a[by_column[column]]+=1
@@ -747,7 +765,8 @@ def main():
                 print('证据表不可读、列不明确或格式有误，未返回部分数量。')
                 return 1
             print('证据表共 {total} 行，可查 {visible}，空白 {blank}，已过滤 {held}'.format(**counts))
-            print('按首个可查字段统计，正文 {full}，文本 {text}，摘要 {summary}'.format(**counts))
+            print('媒体占位单列，语音 {voice}，图片 {image}，视频 {video}，文件 {file}'.format(**counts['media']))
+            print('按首个非空文字列统计，正文 {full}，文本 {text}，摘要 {summary}'.format(**counts))
             print('具备回看所需编号和时间列 {linked}，其中月份明确 {month}，精确到日 {day}'.format(**counts))
             print('仅统计证据表，不能据此确认历史消息完整性或身份一致。')
             return 0

@@ -76,6 +76,75 @@ async function run(){
  const trial=async records=>(await scan(await csvInspect(file([head,...records].join('\n'))))).rows;
  const ask='X,P,2025-01-01,1,private,单号 Q1 报价多少？,N1';
  const answer='X,P,2025-01-02,0,private,单号 Q1 单价 USD 20,N2';
+ // Status reports change only the corresponding subject. They are not
+ // payments, deliveries, proof of a reply, or whole-order cancellations.
+ const shipping=ask.replace('报价多少？','什么时候发货？');
+ const statusLine=phrase=>answer.replace('单价 USD 20',phrase);
+ for(const [question,action,topic] of [
+  ['什么时候发货？','我已发货','交期'],['哪天交货？','我已取消发货','交期'],
+  ['样品寄出了吗？','我已经寄样品了','样品'],['样品寄出了吗？','已寄样品','样品'],
+  ['什么时候开票？','已开发票','发票'],['报价多少？','我已经取消发报价','报价']]){
+  const initial=ask.replace('报价多少？',question);
+  for(const mine of [true,false]){
+   const start=mine?initial:initial.replace(',1,private',',0,private');
+   const end=mine?statusLine(action):statusLine(action).replace(',0,private',',1,private');
+   const table=await csvInspect(file([head,end,start].join('\n')));
+   const [one]=(await scan(table)).rows;
+   assert(one,question);
+   if(['已寄样品','已开发票'].includes(action)){
+    assert.deepEqual(one.matched,[topic]);assert.equal(csvReplyState(one),'各项有同题表述');
+   }else{
+    assert.deepEqual(one.progress,[topic],action);
+    assert.equal(csvReplyState(one),'有事项进展待核');assert(!one.matched);
+   }
+   assert(!one.cancel);
+   assert.equal(csvReminderPlan(one,true),null);assert.equal(csvPocketSubject(one),'');
+   const original=await csvReviewSources(table,null,[one,...one.later],yes,nop,true);
+   assert.equal(original[1].value,'单号 Q1 '+action);
+   assert(!/单号|Q1|N1|已发货/.test(JSON.stringify(one)));
+  }
+ }
+ const double=shipping.replace('发货？','发货？运费多少？');
+ for(const phrase of ['我已发货','我取消了发货','已取消发货']){
+  const [both]=await trial([double,statusLine(phrase)]);
+  assert.deepEqual(csvUnmatched(both),['运费']);assert(csvStillOpen(both));
+  assert.equal(csvPocketSubject(both),'核对对方答复 · 运费');
+  const [same]=await trial([shipping,statusLine(phrase).replace(',0,',',1,')]);
+  assert(csvStillOpen(same)&&!same.later);
+  const [gap]=await trial([shipping,statusLine(phrase).replace(',0,',',?,')]);
+  assert(gap.reason&&!csvStillOpen(gap)&&gap.checkLines[0].line===3);
+ }
+ for(const other of ['我已安排发货','我已经安排发货了','我已发货吗？','我还没发货','取消发货','他说已发货',
+    '我已发货但是又撤回','我已发合同','发货未取消','大概已发货','我取消了发报价','我可能已经发货了']){
+  const [q]=await trial([shipping,statusLine(other)]);
+  assert(!q.progress&&csvStillOpen(q),other);
+ }
+ for(const off of [statusLine('我已发货').replace('X,P','X,P2'),statusLine('我已发货').replace('Q1','Q2'),
+    statusLine('我已发货').replace('private','group'),statusLine('我已发货').replace('01-02','01-01').replace('2025','2024')]){
+  const [q]=await trial([shipping,off]);
+  assert(!q.later&&csvStillOpen(q));
+ }
+ const promised=statusLine('我明天发货');
+ const shipped=statusLine('我已发货').replace('01-02','01-03').replace('N2','N3');
+ const [shippingOnly]=await trial([double,promised,shipped]);
+ assert.equal(csvPocketSubject(shippingOnly),'核对对方答复 · 运费');
+ const [otherPromise]=await trial([double.replace('运费','报价'),statusLine('我明天发报价'),shipped]);
+ assert.equal(csvPocketSubject(otherPromise),'');
+ const [laterAsk,earlierAsk]=await trial([shipping,statusLine('我已发货'),shipping.replace('01-01','01-03').replace('N1','N3')]);
+ assert(csvStillOpen(laterAsk)&&!csvStillOpen(earlierAsk));
+ const [whole]=await trial([double,statusLine('我已发货'),statusLine('订单取消了').replace('01-02','01-03').replace('N2','N3')]);
+ assert(whole.cancel&&!csvStillOpen(whole));
+ const early=shipping.replace('什么时候发货？','我明天发货');
+ for(const label of ['已发货','已经发货了','已取消发货','已经取消发货']){
+  const statement=statusLine(label).replace(',0,',',1,');
+  const tab=await csvInspect(file([head,early,statement].join('\n')));
+  const [task]=(await csvScanPledges(tab,null,yes,nop)).rows;
+  assert.equal(csvReminderPlan(task,false),null,label);
+  assert.equal(task.later[0].kind,label.includes('取消')?'取消':'已做表述');
+  assert.equal(csvPocketSubject(task),'');
+  const alt=await csvInspect(file([head,early,statusLine(label)].join('\n')));
+  assert(csvReminderPlan((await csvScanPledges(alt,null,yes,nop)).rows[0],false));
+ }
  for(const changed of [answer.replace('N2','N1'),answer.replace('01-02','01-01'),answer.replace('01-02','01-02T10:30:00Z')]){
   const [r]=await trial([ask,changed]);assert(r.reason&&!r.later);
  }

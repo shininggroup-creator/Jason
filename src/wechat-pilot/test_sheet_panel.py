@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.357',downloads=[];let lastNote='';
+const deviceVersion='V0.358',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1264,7 +1264,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.357 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.358 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1310,7 +1310,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.357 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.358 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1366,6 +1366,8 @@ const localStamp=d=>d.toISOString().slice(0,16);
  const slots=await csvPocketCheck(t,batch,items,yes,nop);
  assert.equal(read,total);
  assert.deepEqual(slots.map(x=>!!x.title),[true,false,false,false,false,true,true,false]);
+ assert.deepEqual(slots.map(s=>s.hold||''),['','提到改期，请核对新日期','提到已办理，请核实实际进展',
+  '提到取消整单，请核对原句','有同题答复线索','','','有同题答复线索']);
  const selected=slots.filter(s=>s.title),rows=csvPocketRows(selected,items);
  assert.deepEqual(rows.map(row=>row[2]),['核对待回复问题 · 库存','核对我的承诺 · 发货','确认对方进展 · 发货']);
  assert(rows.every(row=>row.length===3));
@@ -2401,6 +2403,52 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('核对来源 · 第 2 行')
         assert page.locator('.localSheet input[type=file]').count()==1
         page.click('#toolClose')
+        # Recheck several pending items against a newer export. The phone
+        # payload is limited to uncovered topics and never contains hold notes.
+        if '--local-browser' in sys.argv:
+            page.click('#deskStart')
+            newer=['conv_id,person_id,时间,is_me,chat_type,原文,msg_id',
+                   'D1,P1,2025-01-01,1,private,单号 A1 什么时候发货？,N1',
+                   'D1,P1,2025-01-01,0,private,单号 A2 我明天发货,N2',
+                   'D1,P1,2025-01-01,1,private,单号 A3 样品寄出了吗？,N3',
+                   'D1,P1,2025-01-01,1,private,单号 A4 什么时候发货？运费多少？,N4',
+                   'D1,P1,2025-01-02,0,private,单号 A1 我已发货,N5',
+                   'D1,P1,2025-01-02,0,private,单号 A2 我改到明天发货,N6',
+                   'D1,P1,2025-01-02,0,private,单号 A3 我取消了寄样品,N7',
+                   'D1,P1,2025-01-02,0,private,单号 A4 我已发货,N8']
+            page.set_input_files('.deskSetup input[type=file]',[
+                sample('月度','月份,数量\n2025-01,8'),sample('人物','conv_id,person_id,称呼\nD1,P1,合成店铺'),
+                sample('群分类','conv_id,群名\nG1,合成群'),sample('证据','\n'.join(newer))])
+            page.locator('.deskGrid').wait_for()
+            page.evaluate("""async rows=>{
+              window.beforeReview=reminders;
+              const t=sheetDesk.files.get('证据'),fields=csvReviewFields(t,false);
+              reminders=[];
+              for(const [i,text] of rows.entries()){
+                const candidate=csvOriginCandidate(t,fields,text.split(','),i+2);
+                reminders.push({task:'合成私有标题',time:Date.UTC(2030,5,1,12,i),link:await csvSealCandidate(candidate),done:false});
+              }
+              window.unchanged=JSON.stringify(reminders);
+              tick();
+            }""",newer[1:5])
+            page.locator('.deskAgenda button:visible').first.click()
+            press('准备本页手机简报')
+            pick=page.locator('.sheetPocket')
+            pick.get_by_text('可选 1 项 · 暂缓 3 项',exact=True).wait_for()
+            assert pick.locator('input[type=checkbox]').count()==1
+            assert all(w in pick.inner_text() for w in ['第 2 行 · 提到已办理','第 3 行 · 提到改期','第 4 行 · 提到取消某一事项','只列余下话题','核对对方答复 · 运费'])
+            assert all(w not in pick.inner_text() for w in ['单号 A','合成店铺','A4','D1','我已发货','合成私有标题','交期'])
+            for width in (320,390,920):
+                page.set_viewport_size({'width':width,'height':830})
+                assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+            page.set_viewport_size({'width':375,'height':812})
+            press('核对第 5 行后续')
+            page.get_by_text('另需核实 · 运费',exact=False).wait_for()
+            assert page.evaluate("window.unchanged===JSON.stringify(reminders)")
+            page.click('#toolClose')
+            page.evaluate("reminders=window.beforeReview;delete window.beforeReview;delete window.unchanged;tick()")
+            press('断开并返回')
+            print('PASS outstanding topics only, per-line holds, masked reasons, unchanged desktop reminders')
         # No body or ID should be needed to check a duplicate or a conflict.
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[

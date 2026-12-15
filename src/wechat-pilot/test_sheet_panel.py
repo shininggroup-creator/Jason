@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.382',downloads=[];let lastNote='';
+const deviceVersion='V0.384',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -2105,7 +2105,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.382 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.384 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2189,7 +2189,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.382 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.384 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2661,16 +2661,30 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         welcome_btn('用虚构示例体验').click()
         page.locator('#localDesk .deskExample').wait_for()
         assert page.evaluate('!!sheetDesk.example && !sheetDesk.timing')
+        assert not page.locator('.deskProofMini').count()
         page.get_by_role('button',name='断开并返回').click()
         landing.wait_for()
         rows={'月度':'月份,数量\n2025-02,1','人物':'conv_id,称呼\nXA,起始页样例',
               '群分类':'conv_id,群名\nG1,示例群','证据':'conv_id,时间,is_me,chat_type,原文\nXA,2025-02-03,0,private,单号 T42 报价多少？'}
         files=[dict(name=api['FILES'][n],mimeType='text/csv',buffer=s.encode()) for n,s in rows.items()]
         picker=landing.locator('input[type=file]')
+        assert landing.locator('.entryDrop').is_visible()
+        landing.locator('.entryDrop').evaluate('''zone=>{
+         const d=new DataTransfer();
+         for(const name of ['x.csv','y.csv','z.csv','z.csv'])d.items.add(new File(['sample'],name));
+         zone.dispatchEvent(new DragEvent('drop',{dataTransfer:d,cancelable:true,bubbles:true}));
+        }''')
+        landing.locator('.deskChooseStatus').filter(has_text='同批').wait_for()
+        assert not page.evaluate('!!sheetDesk') and picker.is_enabled()
         picker.set_input_files(files[:2])
         landing.locator('.deskChooseStatus').filter(has_text='未接入').wait_for()
         assert not page.evaluate('!!sheetDesk')
         picker.set_input_files(files)
+        proof=page.locator('#localDesk .deskProofMini')
+        proof.locator('summary').click()
+        assert '已读 1 行' in proof.inner_text()
+        assert '尚未逐条展开' in proof.inner_text()
+        assert not any(x in proof.inner_text() for x in ('起始页样例','T42','2025-02','示例群','第 2 行'))
         page.locator('.deskSingle').click()
         page.locator('.circleSingle .sheetCell').first.wait_for()
         assert '起始页样例' in page.locator('.circleSingle').inner_text()
@@ -2697,6 +2711,16 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert not ok.is_checked() and copy.is_disabled()
         page.evaluate("()=>{delete navigator.clipboard;delete window.replyTest}")
         page.click('#toolClose')
+        assert '首次逐条展开距打开网页' in proof.inner_text()
+        page.evaluate("""()=>{window.statTest=[];Object.defineProperty(navigator,'clipboard',
+         {configurable:true,value:{writeText:async text=>window.statTest.push(text)}})}""")
+        proof.get_by_role('button',name='复制接入统计').click()
+        proof.locator('[role=status]').filter(has_text='未发送').wait_for()
+        receipt=page.evaluate('statTest')
+        assert len(receipt)==1 and '私聊 1 行' in receipt[0] and '未关联 0 行' in receipt[0]
+        assert not any(x in receipt[0] for x in ('起始页样例','单号','报价','T42','2025-02','示例群','.csv','XA'))
+        page.evaluate("()=>{delete navigator.clipboard;delete window.statTest}")
+        proof.locator('summary').click()
         page.get_by_role('button',name='查看核对结果').click()
         page.locator('.deskTiming summary').click()
         assert '首次逐条展开原句' in page.locator('.deskTiming').inner_text()

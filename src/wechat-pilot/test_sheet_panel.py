@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.346',downloads=[];let lastNote='';
+const deviceVersion='V0.347',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -537,7 +537,72 @@ async function runSchema(){
   await info('人物','conv_id,person_id,称呼\nA1,P1,样例档案\nA2,P2,样例档案'),
   await info('群分类','conv_id,群名\nA1,测试群'),
   await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nA1,P1,2024-02-03,0,group,仅群有的词,V2\nA2,P2,2024-02-04,0,private,另一个同名人,V3')]);
+ // Line endings, quoted newlines, GB18030, and wide characters can all
+ // straddle a chunk. A click reads only the chosen record in the current CSV.
+ {
+  const sampleTable="conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id\r\nA1,P1,2024-02-01,1,private,[图片],禁止替代,X1\r\n\r\nA1,P1,2024-02-01,1,private,验证码,禁止替代,X2\nG0@chatroom,P1,2024-02-01,0,private,类型冲突,,X3\rA1,P1,2024-02-01,0,private,\"跨行🌱\r\n\"\"甲\"\"\",,X4\r\nA1,P1,2024-02-02,1,private,,私聊文字,X5\nA1,,2024-02-01,0,group,群首条,,X6\r\nA1,P1,2024-02-01,1,private,后续内容,,X7\r\nA1,,2024-02-01,0,group,,群文字,X8";
+  const wide=little=>{
+   const str='\ufeff'+sampleTable,buf=new ArrayBuffer(str.length*2),view=new DataView(buf);
+   for(let i=0;i<str.length;i++)view.setUint16(i*2,str.charCodeAt(i),little);
+   return buf;
+  };
+  const encodings=[
+   ['utf-8',sampleTable],['utf-8','\ufeff'+sampleTable],
+   ['utf-16le',wide(true)],['utf-16be',wide(false)]];
+  for(const [enc,blob] of encodings){
+   const table=await info('证据',blob);
+   assert.equal(table.encoding,enc);
+   const input=new Map(flowSheets);input.set('证据',table);
+   const summary=await joinLocalSheets(input,ok,noop,true);
+   const period=summary.report.records[0];
+   assert.equal(period.month,'2024-02');
+   assert(!/跨行|群首条|私聊文字|禁止替代|后续内容|群文字|X[0-9]/.test(JSON.stringify(summary)));
+   assert.deepEqual(await csvMonthPeek(table,period,'direct-full',ok),
+    {date:'2024-02-01',side:'其他',line:6,value:'跨行🌱\r\n"甲"'});
+   assert.equal((await csvMonthPeek(table,period,'direct-text',ok)).value,'私聊文字');
+   assert.equal((await csvMonthPeek(table,period,'group-full',ok)).value,'群首条');
+   const last=await csvMonthPeek(table,period,'group-text',ok);
+   assert.equal(last.value,'群文字');assert.equal(last.line,11);
+   assert.equal(await csvMonthPeek(table,period,'direct-full',()=>false),null);
+   await assert.rejects(csvMonthPeek(table,{...period},'direct-text',ok),SheetFault);
+   await assert.rejects(csvMonthPeek(table,period,'direct-summary',ok),SheetFault);
+   const pending=csvMonthPeek(table,period,'direct-full',ok);
+   deskLinks.delete(table);
+   await assert.rejects(pending,SheetFault);
+  }
+  // GB18030, one row ending in a four-byte character.
+  const gb=await info('证据',Uint8Array.from('636f6e765f69642ccab1bce42c636861745f747970652cd4adcec40d0a41312c323032342d30322d30312c707269766174652cbfe7d0d09439b437'.match(/../g),x=>parseInt(x,16)));
+  assert.equal(gb.encoding,'gb18030');
+  const legacy=new Map(flowSheets);legacy.set('证据',gb);
+  const gbRows=await joinLocalSheets(legacy,ok,noop,true);
+  assert.equal((await csvMonthPeek(gb,gbRows.report.records[0],'direct-full',ok)).value,'跨行🌱');
+  const table=await info('证据',sampleTable);
+  let mock=table.file;
+  table.file={size:mock.size,name:mock.name,slice:(...args)=>mock.slice(...args)};
+  const subset=new Map(flowSheets);subset.set('证据',table);
+  const period=(await joinLocalSheets(subset,ok,noop,true)).report.records[0];
+  for(const change of [['群文字','群别行'],['2024-02-01,0,group,,群文字','2024-02-01,1,group,,群文字'],['群文字,X8','群文字,Y8'],['群文字','验证码']]){
+   mock=make('证据',sampleTable.replace(...change));
+   await assert.rejects(csvMonthPeek(table,period,'group-text',ok),SheetFault);
+  }
+  mock=make('证据',sampleTable);
+  const pending=csvMonthPeek(table,period,'group-text',ok);
+  await pending;
+  const fresh=await joinLocalSheets(subset,ok,noop,true);
+  await assert.rejects(csvMonthPeek(table,period,'group-text',ok),SheetFault);
+  assert.equal((await csvMonthPeek(table,fresh.report.records[0],'group-text',ok)).value,'群文字');
+  const cross='conv_id,时间,chat_type,文本\nA1,2024-01-01,private,';
+  const head=cross+'a'.repeat(131071-new TextEncoder().encode(cross).length)+'\r\n';
+  const next='G1,2024-02-23,group,"首行\n'+'跨'.repeat(49000)+'底行"';
+  const long=await info('证据',head+next);
+  subset.set('证据',long);
+  const sizeTest=await joinLocalSheets(subset,ok,noop,true);
+  const item=await csvMonthPeek(long,sizeTest.report.records[0],'group-text',ok);
+  assert.equal(item.line,3);assert.equal(item.value,'首行\n'+'跨'.repeat(49000)+'底行');
+  assert(!JSON.stringify(sizeTest).includes('底行'));
+ }
  const checkedBatch=await joinLocalSheets(flowSheets,ok,noop);
+ await assert.rejects(csvMonthPeek(flowSheets.get('证据'),checkedBatch.report.records[0],'direct-full',ok),SheetFault);
  const ticks=[];
  const exercise=await csvCheckFlow(flowSheets,checkedBatch,ok,(stage,n)=>ticks.push([stage,n]));
  assert.equal(exercise.passed,5);
@@ -933,7 +998,7 @@ assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.346 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.347 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1065,7 +1130,7 @@ const assert=require('node:assert/strict');
  const size=await add('证据',records);records.length=0;
  bytes=0;
  const start=performance.now();
- const data=await joinLocalSheets(files,ok,nop);
+ const data=await joinLocalSheets(files,ok,nop,true);
  assert.equal(bytes,size);
  assert.equal(data.reach.direct.linkedFull,400000);
  assert.equal(data.reach.group.linkedFull,1);
@@ -1074,6 +1139,12 @@ const assert=require('node:assert/strict');
  assert.deepEqual(data.profiles.names,{usable:4000,shared:4000,sets:1,unavailable:0});
  assert.equal(data.totals.uniqueGroups,2000);
  console.log('PASS single evidence pass, 2000000 rows, 4000 profiles and 2000 groups',Math.round(performance.now()-start),'ms');
+ bytes=0;
+ const tail=await csvMonthPeek(files.get('证据'),data.report.records[0],'group-full',ok);
+ assert.equal(tail.line,2000001);
+ assert.equal(tail.value,'末行抽查');
+ assert.equal(bytes,Buffer.byteLength('G1999,2025-02-04,对方,群聊,末行抽查'));
+ console.log('PASS 2M final monthly sample, one row read',bytes,'bytes');
  const seen=new Set();
  const result=await csvCheckFlow(files,data,ok,stage=>{
   if(!seen.has(stage)){console.log('sample',stage,Math.round(performance.now()-start),'ms');seen.add(stage)}
@@ -1229,6 +1300,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '两表可比 3 个月' in proof and '仅月度且数量大于零 1' in proof and '两者都无 1' in proof
         assert not any(v in proof for v in ('2024','十箱','Q1','V2','演练','验收示例'))
         press('查看无文字月份')
+        assert not page.locator('.monthSample').count()
         assert '2024-04 · 行数相同' in page.inner_text('.qualityRow')
         assert '正文 0 行 · 通用文本 0 行 · 其他 1 行' in page.inner_text('.qualityRow')
         page.click('#toolClose')
@@ -1243,9 +1315,48 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
         press('仅通用文本 · 2')
         assert page.locator('.qualityRow').count()==2
+        assert not page.locator('.monthEntry:not(:empty)').count()
+        press('私聊通用文本')
+        page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        assert '证据表第 3 行起' in page.inner_text('#toolBody')
+        assert '求购十箱产品' not in page.inner_text('#toolBody')
+        press('群聊通用文本')
+        page.get_by_text('求购十箱产品',exact=True).wait_for()
+        assert '报价多少' not in page.inner_text('#toolBody')
+        press('收起文字')
+        assert '求购十箱产品' not in page.inner_text('#toolBody')
+        press('私聊通用文本')
+        page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        # A row that finishes loading late must not replace a newer choice.
+        page.evaluate('''() => {
+          window.actualPeek=csvMonthPeek;
+          csvMonthPeek=async(...args)=>{
+           const value=await actualPeek(...args);
+           if(args[2]!=='group-text')return value;
+           document.querySelector('.monthScope').dataset.waiting='yes';
+           return new Promise(resolve=>{window.releasePeek=()=>resolve(value)});
+          };
+        }''')
+        press('群聊通用文本')
+        page.locator('.monthScope[data-waiting=yes]').wait_for()
+        assert '报价多少' not in page.inner_text('#toolBody')
+        press('私聊通用文本')
+        page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        page.evaluate('() => {csvMonthPeek=actualPeek;releasePeek()}')
+        assert '求购十箱产品' not in page.inner_text('#toolBody')
+        assert page.locator('.monthEntry:not(:empty)').count()==1
         press('数量待核 · 1')
+        assert '报价多少' not in page.inner_text('#toolBody')
         assert '2024-06' in page.inner_text('.qualityRow')
         page.click('#toolClose')
+        press('看抽查详情')
+        page.get_by_text('查看交接摘要',exact=True).click()
+        assert page.get_by_label('四表交接摘要',exact=True).input_value()==proof
+        press('私聊通用文本')
+        page.get_by_text('单号 Q1 报价多少？',exact=True).wait_for()
+        page.click('#toolClose')
+        page.locator('.monthEntry').first.wait_for(state='detached')
         press('断开并返回')
         connect_check(count=8)
         checked(5)

@@ -36,7 +36,7 @@ with sync_playwright() as pw:
     p.locator('footer input').set_input_files(dict(name='test.json',mimeType='application/json',buffer=json.dumps(data).encode()))
     p.wait_for_selector('#source:has-text("26 位联系人")')
     query('早报')
-    assert '商机 2' in p.inner_text('#stats'),p.inner_text('#stats')
+    assert p.locator('#stats').get_by_role('button',name='商机 2',exact=True).is_visible()
     click('查看未推荐询价 23 条')
     assert '现货供应' not in p.inner_text('#toolBody')
     click('更多原因')
@@ -47,8 +47,17 @@ with sync_playwright() as pw:
     query('早报')
     p.fill('#day','2026-12-01')
     p.dispatch_event('#day','change')
-    assert '商机 4' in p.inner_text('#stats'),p.inner_text('#stats')
+    assert p.locator('#stats').get_by_role('button',name='商机 4',exact=True).is_visible()
     assert '查看未推荐询价 22 条' in p.inner_text('#stats')
+    deals=p.locator('#stats').get_by_role('button',name='商机 4',exact=True)
+    deals.click()
+    assert p.locator('#list article').count()==3 and '共 4 条' in p.inner_text('#info')
+    p.click('#more')
+    assert deals.get_attribute('aria-pressed')=='true' and p.locator('#list article').count()==4
+    assert '订单 A1 我想买样品' in p.inner_text('#list')
+    assert '现货供应' not in p.inner_text('#list')
+    deals.click()
+    assert deals.get_attribute('aria-pressed')=='false'
     query('待办')
     text=p.inner_text('#list')
     assert '订单 A1 我想买样品' not in text and '订单 A10 请报价' in text
@@ -62,7 +71,7 @@ with sync_playwright() as pw:
     assert p.locator('#list article').count()==27
     p.evaluate("profiles.set('甲',{group:'朋友',note:''});render()")
     query('早报')
-    assert '商机 2' in p.inner_text('#stats'),p.inner_text('#stats')
+    assert p.locator('#stats').get_by_role('button',name='商机 2',exact=True).is_visible()
     query('待办')
     assert '订单 A10 请报价' in p.inner_text('#list')
     query('商机')

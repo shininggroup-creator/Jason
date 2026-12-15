@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.374',downloads=[];let lastNote='';
+const deviceVersion='V0.375',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -895,6 +895,84 @@ async function runSchema(){
   assert.equal(csvCircleFocus(e,data,mine[1].p,'需回看').row.line,2);
   const bare=await csvCircleScan(expired,null,ok,noop,'2025-02-28');
   assert([...csvCircleRecent(expired,bare).values()].every(v=>!v.length));
+ }
+ // A dated media marker before a new promise cannot conceal it. Later
+ // media still requires manual review even when there is a transcript.
+ {
+  const header='conv_id,person_id,时间,is_me,chat_type,原文,msg_id,voice_transcript,extra';
+  const pledge='C,P,2025-02-07,1,private,单号 Q7 我明天发货,X1,,a';
+  const marker='C,P,2025-02-04,0,private,[语音消息],M2,虚构语音样品,b';
+  const other=marker.replace('02-04','02-09');
+  async function audit(rows,person='C,P,虚构同名'){
+   const e=await info('证据',[header,...rows,'A,B,2025-02-15,1,private,表内截止,X9,,c'].join('\r\n'));
+   const files=map([e,await info('人物','conv_id,person_id,称呼\n'+person+'\nA,B,虚构同名'),
+    await info('群分类','conv_id,群名\nC,虚构群'),await info('月度','月份,数量\n2025-02,'+(rows.length+1))]);
+   await joinLocalSheets(files,ok,noop);
+   const data=await csvCircleScan(e,null,ok,noop,'2025-03-01');
+   const groups=csvCircleRecent(e,data);
+   return {files,e,data,groups,mine:groups.get('我这边'),held:groups.get('媒体待核')||[]};
+  }
+  const early=await audit([pledge,marker,other.replace('private','group')]);
+  assert.deepEqual(early.mine.map(v=>v.date),['2025-02-08']);
+  assert.equal(early.held.length,0);
+  assert.equal(early.mine[0].p.gap,null);
+  assert.equal(early.mine[0].p.uncertain,true);
+  assert.equal(csvCircleList(early.data,90,'约期已到').list.length,1);
+  const theirs=await audit([marker,pledge.replace(',1,private',',0,private')]);
+  assert.equal(theirs.groups.get('等对方')[0].date,'2025-02-08');
+  for(const issue of [marker.replace('02-04','02-07'),other,other.replace('语音消息','视频'),other.replace('语音消息','图片')]){
+   const {mine,held,data,e,files}=await audit([issue,pledge,marker.replace('M2','M1')]);
+   assert.equal(mine.length,0);assert.equal(held.length,1);
+   assert.equal(held[0].date,'2025-02-08');
+   const p=held[0].p;
+   assert.equal(p.mineDue+p.theirDue,0);
+   assert.equal(csvCircleList(data,90,'手动核实').list.length,1);
+   assert(!JSON.stringify(held).includes('虚构语音样品'));
+   const result=await csvCircleRead(e,data,p,'媒体待核',ok,noop);
+   assert.equal(result.hits[0].line,3);
+   const read=(current=ok)=>csvPromiseMediaRead(e,data,p,result.row,current);
+   const media=await read();
+   assert.equal(media.line,2);assert.equal(media.voice,issue.includes('[语音消息]'));
+   assert(!JSON.stringify(media).includes('虚构语音样品'));
+   assert.equal(await read(()=>false),null);
+   if(media.voice){
+    const reveal=()=>csvPromiseMediaRead(e,data,p,result.row,ok,files);
+    assert.equal((await reveal()).value,'虚构语音样品');
+    const f=e.file,original=f.slice.bind(f);
+    f.slice=(a,b)=>a>1?new Blob([issue.replace(',b',',x')]):original(a,b);
+    await assert.rejects(reveal,SheetFault);
+    f.slice=original;
+    files.get('人物').file=make('人物','换表');
+    await assert.rejects(reveal,SheetFault);
+   }
+  }
+  const changed=await audit([pledge,other,'C,P,2025-02-11,1,private,单号 Q7 我改到明天发货,R1,,a']);
+  assert.equal(changed.held[0].date,'2025-02-12');
+  for(const marker2 of [other.replace('M2','X1'),other.replace('虚构语音样品','=不显示'),other.replace('M2','')]){
+   const {e,data,held,files}=await audit([pledge,marker2]);
+   const p=held[0].p,entry=await csvCircleRead(e,data,p,'媒体待核',ok,noop);
+   assert.equal((await csvPromiseMediaRead(e,data,p,entry.row,ok)).voice,false);
+   await assert.rejects(csvPromiseMediaRead(e,data,p,entry.row,ok,files),SheetFault);
+  }
+  const mixedZone=await audit([pledge,marker.replace('02-04','02-04T10:00:00+10:00')]);
+  assert.equal(mixedZone.mine.length+mixedZone.held.length,0);
+  const untimed=await audit([pledge,other.replace('02-09','02-07').replace('语音消息','文件')]);
+  assert.equal(untimed.held[0].date,'2025-02-08');
+  const noLeak=await audit([pledge,other.replace('C,P,','C,Q,')],'C,P,同名甲\nC,Q,同名甲');
+  assert.equal(noLeak.mine.length,1);assert.equal(noLeak.held.length,0);
+  for(const extra of ['我已发货','我取消了发货']){
+   const cleared=await audit([pledge,other,'C,P,2025-02-11,1,private,单号 Q7 '+extra+',R2,,a']);
+   assert.equal(cleared.mine.length+cleared.held.length,0);
+  }
+  for(const extra of [marker.replace('2025-02-04',''),marker.replace(',0,private',',,private'),
+      marker.replace('2025-02-04','2029-01-01'),marker.replace('[语音消息]',''),
+      marker.replace('[语音消息]','验证码'),marker.replace('C,P,','C,,')]){
+   const blocked=await audit([marker,pledge,extra]);
+   assert.equal(blocked.mine.length+blocked.held.length,0);
+  }
+  const conflict=await audit([marker,pledge],'C,P,同名甲\nC,P,同名乙');
+  assert.equal(conflict.mine.length+conflict.held.length,0);
+  console.log('PASS old media, unresolved media lane, one source, exact joins, transcript safety and overrides');
  }
  // Exercise the actual five read paths, not just the header plan.
  const flowSheets=map([await info('月度','月份,数量\n2024-02,4'),
@@ -1909,7 +1987,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.374 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.375 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1993,7 +2071,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.374 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.375 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2610,6 +2688,18 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('月度','月份,数量\n2024-03,15'),sample('群分类','conv_id,群名\nG1,合成群'),
             sample('人物','conv_id,person_id,称呼\nC1,P1,合成甲\nC2,P2,合成甲'),sample('证据','\n'.join(rows))])
         page.locator('.deskGrid').wait_for()
+        # A rail control changes to an inline editor on desktop. A locator click
+        # scrolls into view, so verify visibility before the next click.
+        prev_size=page.viewport_size
+        page.set_viewport_size({'width':1350,'height':800})
+        initially_open=page.locator('#planner').evaluate('el=>el.open')
+        for expanded in (not initially_open,initially_open):
+            page.click('#planner > summary')
+            page.wait_for_function('''expanded=>{
+                const p=document.getElementById('planner'), b=p.getBoundingClientRect();
+                return p.open===expanded && b.top>=0 && b.bottom<=innerHeight;
+            }''',arg=expanded)
+        page.set_viewport_size(prev_size)
         press('按月核对记录')
         page.locator('.qualityRow').filter(has_text='2024-03').get_by_role('button',name='私聊正文',exact=True).click()
         press('核对联系人');press('查看提问与承诺')

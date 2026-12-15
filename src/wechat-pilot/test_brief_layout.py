@@ -27,6 +27,24 @@ with sync_playwright() as pw:
         if width==390:
             assert card.bounding_box()['y']<590
             assert card.locator('.face').bounding_box()['width']==48
+    for width in [390, 1200]:
+        p.set_viewport_size({'width':width,'height':900})
+        tags=p.locator('#stats .briefTag')
+        assert tags.count()==4
+        for i,count in enumerate([1,1,2,2]):
+            tags.nth(i).click()
+            assert tags.nth(i).get_attribute('aria-pressed')=='true'
+            assert p.locator('#list .messageCard').count()==count
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            tags.nth(i).click()
+            assert p.locator('#list .messageCard').count()==3
+            assert '共 5 条' in p.inner_text('#info') and p.is_visible('#more')
+    tags.nth(2).click()
+    p.locator('#filters button').nth(1).click()
+    assert not p.locator('#stats [aria-pressed=true]').count()
+    tags.nth(2).click()
+    assert p.locator('#list .messageCard').count()==2
+    p.locator('#filters button').first.click()
     p.set_viewport_size({'width':320,'height':800})
     contact=card.locator('.person').get_attribute('aria-label')
     card.get_by_role('button',name=contact,exact=True).locator('.face').click()

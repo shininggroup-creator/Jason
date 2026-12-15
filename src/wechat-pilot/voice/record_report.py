@@ -82,7 +82,7 @@ def _coverage(raw, evidence, unlinked, missing):
 
 
 def _build(raw):
-    require(type(raw) is dict and raw["schema"] == "WX-LOCAL-001/1" and raw["version"] == "0.374"
+    require(type(raw) is dict and raw["schema"] == "WX-LOCAL-001/1" and raw["version"] == "0.375"
             and raw["channel"] == "命令行" and raw["phase"] == "checked")
     for field in ("windowsInterface", "iphoneRoundTrip", "completeness"):
         require(raw[field] == "未验证")

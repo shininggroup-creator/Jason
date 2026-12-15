@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.360',downloads=[];let lastNote='';
+const deviceVersion='V0.361',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -363,6 +363,30 @@ async function runSchema(){
  assert.equal(csvHeaderPlan(pre).checks[4].ok,false);
  const fixed=deskMapTables(rawFiles,selections,true);
  assert(csvHeaderPlan(fixed).checks.every(item=>item.ok));
+ const snapshot=csvColumnReport(rawFiles);
+ assert.deepEqual(snapshot.map(x=>[x.table,x.field,x.code]),[
+  ['证据','正文或文本','summaryOnly'],['证据','方向','missing'],['证据','会话类型','typeUnknown'],
+  ['人物','称呼','missing'],['月度','时间','missing'],['月度','数量','missing'],
+  ['人物','会话编号','identity'],['人物','人物编号','identity'],['群分类','会话编号','identity']]);
+ assert(Object.isFrozen(snapshot)&&snapshot.every(x=>Object.isFrozen(x)));
+ assert(!/CUSTOM|本人标志|群标志|CX|HIDE|peer_id|chat_id|password|2024|发言人编号/.test(JSON.stringify(snapshot)));
+ assert.deepEqual(csvColumnReport(pre).map(d=>d.code),['identity','identity','identity']);
+ assert.deepEqual(csvColumnReport(fixed),[]);
+ {
+  const v=new Map(rawFiles);
+  v.set('证据',await info('证据','room_id,日期,is_me,原文,raw_text,evidence_id\nA,2024-02-02,1,,,E1'));
+  v.set('人物',await info('人物','conv_id,称呼,person_id,evidence_id\nA,X,P1,E1'));
+  const issues=csvColumnReport(v);
+  assert(issues.some(i=>i.table==='证据'&&i.code==='idGap'));
+  assert(issues.some(i=>i.table==='证据'&&i.code==='ambiguous'));
+  assert(issues.some(i=>i.table==='证据'&&i.code==='groupKey'));
+  assert(!issues.some(i=>i.table==='人物'&&i.code==='identity'));
+  v.set('证据',await info('证据','conv_id,日期,is_me,原文,person_id,evidence_id,chat_type\nA,2024-02-02,1,示例,P1,E1,private'));
+  assert(csvColumnReport(v).some(i=>i.table==='人物'&&i.code==='evidenceOnly'));
+  v.set('人物',await info('人物','conv_id,称呼,peer_id,证据编号\nA,X,P1,E1'));
+  assert(csvColumnReport(v).some(i=>i.code==='incompatible'&&i.field==='证据编号'));
+ }
+ console.log('PASS column guidance, missing and ambiguous roles, identity incompatibilities, group-only and evidence-only keys, remapping and privacy');
  assert.equal(custom.headers[5],'CUSTOMBODY');
  assert(!custom.roles['文本']&&!custom.sourceHeaders);
  const fixedE=fixed.get('证据'),fixedP=fixed.get('人物');
@@ -1290,6 +1314,31 @@ assert.equal(await reportFolder(dir,'--receipt',line=>output.push(line)),1);
 assert.equal(output.length,1);
 const receipt=JSON.parse(output[0]);
 assert.equal(receipt.exitCode,1);assert(!receipt.rows&&!receipt.queries&&!output[0].includes(dir));
+assert.equal(receipt.phase,'files');
+assert.deepEqual(receipt.diagnostics.map(d=>[d.table,d.code]),[['群分类','missing'],['证据','missing']]);
+const where=[];
+assert.equal(await reportFolder(require('node:path').join(dir,'private-未泄露'),'--receipt',x=>where.push(JSON.parse(x))),1);
+assert.equal(where[0].phase,'directory');
+assert.equal(where[0].diagnostics[0].code,'folder');
+assert(!JSON.stringify(where).includes('未泄露'));
+const open=require('node:fs').openSync;
+try{
+ require('node:fs').openSync=()=>{const e=new Error('private-未泄露');e.code='EACCES';throw e};
+ const denied=[];
+ assert.equal(await reportFolder(dir,'--receipt',line=>denied.push(JSON.parse(line))),1);
+ assert.equal(denied.length,1);
+ assert.deepEqual(denied[0].diagnostics.map(d=>d.code),['busy','busy','missing','missing']);
+ assert(!JSON.stringify(denied).includes('未泄露'));
+}finally{require('node:fs').openSync=open}
+const fs=require('node:fs');
+const original=fs.readFileSync;
+try{
+ fs.readFileSync=()=>{throw new Error('private-未泄露')};
+ const unavailable=[];
+ assert.equal(await reportFolder(dir,'--receipt',x=>unavailable.push(JSON.parse(x))),1);
+ assert.equal(unavailable[0].phase,'version');
+ assert(!JSON.stringify(unavailable).includes('未泄露'));
+}finally{fs.readFileSync=original}
 """)
         (base/files['群分类']).write_text('conv_id,群名\nG1,测试群',encoding='utf-8-sig')
         (base/files['证据']).write_text(
@@ -1315,6 +1364,7 @@ assert.equal(packed.length,1);
 const receipt=JSON.parse(packed[0]);
 assert.deepEqual(receipt,JSON.parse(JSON.stringify({...result.receipt,exitCode:0})));
 assert.equal(receipt.schema,'WX-LOCAL-001/1');
+assert.equal(receipt.phase,'checked');assert.deepEqual(receipt.diagnostics,[]);
 assert.deepEqual(receipt.rows,{monthly:1,people:1,groups:1,evidence:3});
 assert.equal(receipt.source.route,'manual');assert(receipt.source.sameProfile&&receipt.source.manual);
 assert.equal(receipt.queries.length,5);assert.equal(receipt.passed,5);
@@ -1329,7 +1379,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.360 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.361 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1345,6 +1395,22 @@ const msg=await check(()=>inspectFolder(dir,label=>{
  }
 },true));
 assert(changed&&msg.includes('群分类表')&&msg.includes('变化'));
+const original=fs.lstatSync;
+let reads=0;
+try{
+ fs.lstatSync=(file,...args)=>{
+   const stat=original(file,...args);
+   if(file.endsWith('老C-evidence.csv')&&++reads===4)stat.mtimeNs+=1000n;
+   return stat;
+ };
+ const updates=[];
+ assert.equal(await reportFolder(dir,'--receipt',line=>updates.push(JSON.parse(line))),1);
+ assert.equal(updates.length,1);
+ assert.equal(updates[0].phase,'query');
+ assert.equal(updates[0].diagnostics[0].code,'changed');
+ assert.equal(updates[0].diagnostics[0].table,'证据');
+ assert(!updates[0].rows&&!updates[0].queries&&!updates[0].source);
+}finally{fs.lstatSync=original}
 """)
         (base/files['证据']).write_text('conv_id,日期,方向,会话类型,摘要\nA1,2024-03-02,我,私聊,未泄露',encoding='utf-8')
         invoke(r"""
@@ -1356,6 +1422,9 @@ assert.equal(await reportFolder(dir,'--receipt',line=>short.push(line)),3);
 assert.equal(short.length,1);
 const receipt=JSON.parse(short[0]);
 assert.equal(receipt.exitCode,3);assert.equal(receipt.passed,0);
+assert.equal(receipt.phase,'checked');
+assert.deepEqual(receipt.diagnostics.map(x=>[x.table,x.field,x.code]),[['证据','正文或文本','summaryOnly']]);
+assert(partial[0].includes('证据表 · 正文或文本 · 只有摘要可查'));
 assert.equal(receipt.source.route,'none');assert(!receipt.source.sameProfile);
 assert(!/未泄露|测试甲|2024/.test(short[0]));
 assert(partial[0].includes('查询 0/5')&&partial[0].includes('摘要 1')&&!/未泄露|测试甲|2024/.test(partial[0]));
@@ -1369,6 +1438,12 @@ const msg=await check(()=>reportFolder(dir,'--summary',v=>out.push(v)));
 assert.deepEqual(out,[]);
 assert(msg.includes('人物表 · 列名为空')&&msg.includes('证据表 · 列名重复'));
 assert(msg.includes('未执行五项抽查')&&!msg.includes('起始行'));
+assert.equal(await reportFolder(dir,'--receipt',v=>out.push(v)),1);
+assert.equal(out.length,1);const report=JSON.parse(out[0]);
+assert.equal(report.phase,'header');
+assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','noHeading'],['证据','sameHeading']]);
+assert(!report.rows&&!report.queries&&!report.passed);
+assert(!/测试甲|未泄露|起始行|[.]csv|A1|第 2 行/.test(out[0]));
 """)
         (base/files['人物']).write_text('conv_id,称呼\nA1,"测试甲\n未泄露',encoding='utf-8')
         (base/files['证据']).write_text('conv_id,原文\nA1,"未泄露\n报价"\nA1,多列,未泄露',encoding='utf-8')
@@ -1382,7 +1457,13 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.360 · 逐行检查未通过'));
+assert.equal(await reportFolder(dir,'--receipt',v=>out.push(v)),1);
+assert.equal(out.length,1);const report=JSON.parse(out[0]);
+assert.equal(report.phase,'rows');
+assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
+assert(!report.queries&&!report.rows&&!report.coverage);
+assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
+assert(brief.startsWith('WX-LOCAL-001 · V0.361 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2116,18 +2197,26 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         connect_check(summary_only=True)
         checked(0)
+        issues=page.locator('.deskFieldIssues')
+        assert issues.is_visible() and '证据表 · 正文或文本 · 只有摘要可查' in issues.inner_text()
+        assert '不要把摘要当成正文' in issues.inner_text()
+        assert 'Q1' not in issues.inner_text() and '求购' not in issues.inner_text()
         press('核对列名')
         page.locator('.deskAlign').wait_for()
         page.click('#toolClose')
         press('断开并返回')
         connect_check(custom=True)
         checked(0)
+        assert issues.is_visible() and '正文或文本 · 未识别' in issues.inner_text()
+        assert '自定内容' not in issues.inner_text()
         press('核对列名')
         page.get_by_label('证据表文本',exact=True).select_option('5-0')
         press('重新核对四表')
         checked(5)
         page.get_by_text('查看交接摘要',exact=True).click()
         assert '手动对齐 1 列' in page.get_by_label('四表交接摘要',exact=True).input_value()
+        assert not issues.count() and '列核对 · ' not in page.get_by_label('四表交接摘要',exact=True).input_value()
+        print('PASS column diagnosis shown on partial run, redacted, cleared after successful correction')
         page.click('#toolClose')
         press('断开并返回')
         page.evaluate('''() => {

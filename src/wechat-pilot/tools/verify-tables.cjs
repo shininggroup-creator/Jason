@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = '68d0c81a31a4c782c0e02927751f64e17a9af4b29278c3df2c13f603281de45a';
+const expected = 'b6e3bed94176678225eaad502a71e816ff573ecbc30d15097c15629487401de6';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -48,40 +48,86 @@ function openCsv(folder,name) {
   }});
   return {file:{name,size,slice},verify,close:()=>fs.closeSync(fd)};
 }
-class LocalCheckError extends Error {}
+// A failed receipt is built from the issue catalogue only. Do not include
+// the native exception message, path, parser location or partial totals.
+const blocking=new Map([
+ ['version',['程序版本校验未通过','请重新解压同一版完整试用包，勿混用旧版脚本。']],
+ ['folder',['未找到本机整理目录','请核对当前 Windows 账号和本机整理目录。']],
+ ['access',['本机目录不可读','请核实文件所在位置和占用情况，保留现有权限。']],
+ ['folderLink',['目录不是独立普通目录','请在本机普通目录中核对，不通过链接。']],
+ ['missing',['未找到文件','请核对本机四份整理表的文件名和存放位置。']],
+ ['busy',['文件不可读','请确认导出已完成，检查文件是否正被占用。']],
+ ['link',['文件不是独立普通文件','请核对文件类型，不使用链接。']],
+ ['empty',['文件为空','请确认导出完成并包含表头和记录。']],
+ ['changed',['读取期间文件有变化','请等同一批四表导出完成，再重新核对。']],
+ ['runtime',['请在 Windows 本机运行','请在整理记录的电脑上启动，并检查本机用户目录。']],
+ ['read',['未读完','请在本机确认文件可读，再核对同一批四表。']]
+]);
+function diagnostic(code,table='本机'){
+  const [why,tip]=blocking.get(code);
+  return {table,code,why,tip};
+}
+class LocalCheckError extends Error {
+  constructor(message,phase='read',diagnostics=[diagnostic('read')]) {
+    super(message);
+    this.phase=phase;
+    this.diagnostics=diagnostics;
+  }
+}
+function failure(phase,code){
+  const problem=diagnostic(code);
+  return new LocalCheckError(problem.why+'。'+problem.tip,phase,[problem]);
+}
+function reportFailure(error) {
+  const safe=error instanceof LocalCheckError?error:failure('read','read');
+  return {schema:'WX-LOCAL-001/1',version:'0.361',exitCode:1,state:'核对中断',
+    phase:safe.phase,diagnostics:safe.diagnostics,next:safe.diagnostics[0].tip,
+    windowsInterface:'未验证',iphoneRoundTrip:'未验证',completeness:'未验证'};
+}
+function fileReason(err){
+  if (err?.code==='ENOENT') return 'missing';
+  if (['EPERM','EACCES','EBUSY'].includes(err?.code)) return 'busy';
+  if (err?.message==='file') return 'link';
+  if (err?.message==='changed'||err?.message==='short read') return 'changed';
+  return 'read';
+}
 function fileIssue(err) {
-  if (err?.code==='ENOENT') return '未找到文件';
-  if (['EPERM','EACCES','EBUSY'].includes(err?.code)) return '无法只读打开，请检查文件权限或占用';
-  if (err?.message==='file') return '不是可核对的独立普通文件，请排查链接';
-  if (err?.message==='changed'||err?.message==='short read') return '读取期间发生变化，请重新核对';
-  return '读取失败，请确认文件在本机可读';
+  return blocking.get(fileReason(err))[0];
 }
 async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
   let api;
-  try {api=engine();} catch {throw new LocalCheckError('程序版本校验未通过，请使用同一版完整文件。');}
-  const opened=[],problems=[];
+  try {api=engine();} catch {throw failure('version','version');}
+  const opened=[],problems=[],diagnostics=[];
+  let phase='files';
   try {
     for (let here=path.resolve(folder);;here=path.dirname(here)) {
       let st;
       try {st=fs.lstatSync(here);}
       catch (error) {
-        throw new LocalCheckError(error.code==='ENOENT'?'未找到约定的本机整理目录。':'本机整理目录不可读。');
+        throw failure('directory',error.code==='ENOENT'?'folder':'access');
       }
-      if (!st.isDirectory() || st.isSymbolicLink()) throw new LocalCheckError('请使用本机普通目录，不通过链接。');
+      if (!st.isDirectory() || st.isSymbolicLink()) throw failure('directory','folderLink');
       if (here===path.dirname(here)) break;
     }
     for (const [role,name] of Object.entries(api.localSheetNames)) {
       try {
         const src=openCsv(folder,name);
         opened.push({role,src});
-        if (!src.file.size) problems.push(role+'表为空文件');
-      } catch (error) {problems.push(role+'表 · '+fileIssue(error));}
+        if (!src.file.size) {
+          problems.push(role+'表为空文件');
+          diagnostics.push(diagnostic('empty',role));
+        }
+      } catch (error) {
+        problems.push(role+'表 · '+fileIssue(error));
+        diagnostics.push(diagnostic(fileReason(error),role));
+      }
     }
-    if (problems.length) throw new LocalCheckError(problems.join('。')+'。未读取表格内容。');
+    if (problems.length) throw new LocalCheckError(problems.join('。')+'。未读取表格内容。',phase,diagnostics);
+    phase='header';
     const files=await api.csvBatchHeaders(opened.map(x=>x.src.file),()=>true,role=>notify(role+'表 · 核对表头'));
     function stable() {
       for (const {role,src} of opened) {
-        try {src.verify();} catch (err) {throw new LocalCheckError(role+'表 · '+fileIssue(err)+'。未输出部分结果。');}
+        try {src.verify();} catch (err) {throw new LocalCheckError(role+'表 · '+fileIssue(err)+'。未输出部分结果。',phase,[diagnostic(fileReason(err),role)]);}
       }
     }
     let last='';
@@ -89,10 +135,12 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
       const step=label+' · '+Math.floor(pct/10)*10+'%';
       if (step!==last) {notify(step);last=step;}
     };
+    phase='rows';
     const data=await api.joinLocalSheets(files,()=>true,(role,pct)=>mark(role+'表',pct));
     stable();
     const lines=api.localSheetReceipt(data);
     if (!checkFlow) return {lines,passed:null};
+    phase='query';
     const flow=await api.csvCheckFlow(files,data,()=>true,(label,pct)=>mark('查询抽查 · '+label,pct));
     stable();
     const details=api.csvCheckDetails(data,flow,'命令行');
@@ -100,17 +148,20 @@ async function inspectFolder(folder,notify=()=>{},checkFlow=false) {
   } catch (error) {
     if (error instanceof LocalCheckError) throw error;
     if (error instanceof api.CsvBatchFault) {
-      const blocked=new LocalCheckError(error.message);
+      // csvProblem has already translated parser codes into fixed messages.
+      // Copy none of its local (line/column) details into the receipt.
+      const problems=Array.from(error.issues,({name,code,why,tip})=>({table:name,code,why,tip}));
+      const blocked=new LocalCheckError(error.message,error.phase,problems);
       blocked.summary=error.summary;
       throw blocked;
     }
     if (error instanceof api.SheetFault) {
       const text=error.message;
       const role=/^(月度表|人物表|群分类表|证据表|月报|跟进|找人|来源回查|群分类)/.exec(text)?.[1];
-      if (role) throw new LocalCheckError(role+'核对失败，请检查格式、数据行和文件状态。未输出部分结果。');
-      throw new LocalCheckError('四表格式、范围或总数核对失败。未输出部分结果。');
+      if (role) throw new LocalCheckError(role+'核对失败，请检查格式、数据行和文件状态。未输出部分结果。',phase,[diagnostic('read',role.replace(/表$/,''))]);
+      throw new LocalCheckError('四表格式、范围或总数核对失败。未输出部分结果。',phase);
     }
-    throw new LocalCheckError('无法核对四表。请确认四份文件可读且未被替换。');
+    throw new LocalCheckError('无法核对四表。请确认四份文件可读且未被替换。',phase);
   } finally {
     for (const {src} of opened) src.close();
   }
@@ -122,12 +173,12 @@ async function verifyFolder(folder,notify=()=>{}) {
 async function reportFolder(folder,mode,emit) {
   if (!['--summary','--verify-flow','--receipt',''].includes(mode)) throw new Error('mode');
   const compact=mode==='--summary'||mode==='--receipt';
-  if (!compact) emit('V0.360 · Windows 本机四表核对');
+  if (!compact) emit('V0.361 · Windows 本机四表核对');
   let result;
   try {result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);}
   catch (error) {
     if (mode==='--receipt') {
-      emit(JSON.stringify({schema:'WX-LOCAL-001/1',version:'0.360',exitCode:1,state:'核对中断',next:'请在本机运行 --summary 查看原因'}));
+      emit(JSON.stringify(reportFailure(error)));
       return 1;
     }
     if (compact&&error instanceof LocalCheckError&&error.summary)
@@ -152,7 +203,9 @@ if (require.main===module) {
         !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
     process.exitCode=await reportFolder(path.join(root,'WeChatSecretary'),mode,msg=>console.log(msg));
   })().catch(error=>{
-    console.error(error instanceof LocalCheckError?error.message:'请在 Windows 本机使用同一版本的完整试用包运行。');
+    if (process.argv.length===4&&process.argv[2]==='--local'&&process.argv[3]==='--receipt')
+      console.log(JSON.stringify(reportFailure(error?.message==='local'?failure('runtime','runtime'):error)));
+    else console.error(error instanceof LocalCheckError?error.message:'请在 Windows 本机使用同一版本的完整试用包运行。');
     process.exitCode=1;
   });
 }

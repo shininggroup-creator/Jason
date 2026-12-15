@@ -1,6 +1,7 @@
 """Exercise the complete offline workflow with synthesized PCM and fake responses."""
 import csv
 import io
+import json
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -42,6 +43,118 @@ class Workflow(unittest.TestCase):
         self.assertTrue(data.startswith(b'RIFF'))
         self.sent.append(data[44])
         return 'ok', '合成测试第'+str(data[44])+'段', 0
+
+    def memory_ledger(self):
+        db = sqlite3.connect(':memory:', isolation_level=None)
+        self.addCleanup(db.close)
+        runner.initialize(db)
+        return db
+
+    def paid_cli(self, db, mode, *, groups=False, after_first=None, before_lock=False):
+        # One worker leaves every subsequent clip undispatched at the edit.
+        args = ['voice_run', '--root', str(self.root), '--manifest', str(self.manifest),
+                '--workers', '1', '--mode', mode, '--send-approved-audio']
+        if groups:
+            args.extend(['--groups', str(self.groups)])
+        if mode == 'continue':
+            args.append('--pilot-reviewed')
+        before = len(self.sent)
+
+        def send(data, _):
+            response = self.stub(data)
+            if after_first is not None and len(self.sent) == before + 1:
+                after_first()
+            return response
+
+        with (patch('sys.argv', args), patch.object(runner, 'locked_state') as writer,
+              patch.object(runner.os, 'environ', {'OPENAI_API_KEY': 'mock'}),
+              patch.object(runner, 'transcribe', side_effect=send),
+              patch.object(runner.http.client, 'HTTPSConnection', side_effect=AssertionError) as network,
+              patch('sys.stdout', new_callable=io.StringIO) as log):
+            writer.return_value.__enter__.return_value = db
+            code = runner.main()
+            network.assert_not_called()
+            if before_lock:
+                writer.assert_not_called()
+        output = log.getvalue()
+        for private in (str(self.root), 'jobs.csv', 'groups.csv', 'sound-', 'chatroom', '合成测试'):
+            self.assertNotIn(private, output)
+        return code, json.loads(output.splitlines()[-1])['stop']
+
+    def test_trial_stops_when_another_group_is_deselected(self):
+        lines = self.manifest.read_text(encoding='utf-8-sig').splitlines()
+        self.manifest.write_text('\n'.join([lines[0], *lines[-3:]]) + '\n', encoding='utf-8')
+        original = 'conv_id\nG1@chatroom\nG2@chatroom\nG3@chatroom\n'
+        self.groups.write_text(original, encoding='utf-8')
+        db = self.memory_ledger()
+
+        def deselect_second():
+            self.groups.write_text('conv_id\nG1@chatroom\nG3@chatroom\n', encoding='utf-8')
+
+        result = self.paid_cli(db, 'trial', groups=True, after_first=deselect_second)
+        self.assertEqual((result, self.sent), ((3, 'selection_changed'), [25]))
+        self.assertEqual(runner.reserved(db), runner.cost(1000))
+        self.assertEqual(runner.ledger_totals(db)['complete'], 1)
+        # Restore the original selection. The completed clip must be reused.
+        self.groups.write_text(original, encoding='utf-8')
+        self.assertEqual(self.paid_cli(db, 'trial', groups=True), (0, 'review_pilot'))
+        self.assertEqual(self.paid_cli(db, 'trial', groups=True), (0, 'review_pilot'))
+        self.assertEqual(self.sent, [25, 26, 27])
+        self.assertEqual(runner.reserved(db), 3 * runner.cost(1000))
+
+    def test_continue_stops_when_private_approval_is_revoked(self):
+        db = self.memory_ledger()
+        self.assertEqual(self.paid_cli(db, 'trial'), (0, 'review_pilot'))
+        self.assertEqual(self.sent, list(range(20)))
+        original = self.manifest.read_bytes()
+        revoked = original.replace(b'sound-21.wav,yes', b'sound-21.wav,no')
+        self.assertNotEqual(original, revoked)
+        result = self.paid_cli(db, 'continue', after_first=lambda: self.manifest.write_bytes(revoked))
+        self.assertEqual((result, self.sent[20:]), ((3, 'selection_changed'), [20]))
+        self.assertEqual(runner.reserved(db), 21 * runner.cost(1000))
+        self.assertEqual(runner.ledger_totals(db)['complete'], 21)
+        self.manifest.write_bytes(original)
+        self.assertEqual(self.paid_cli(db, 'continue'), (0, 'finished'))
+        self.assertEqual(self.sent, list(range(23)))
+        self.assertEqual(runner.reserved(db), 23 * runner.cost(1000))
+
+    def test_group_list_changed_during_plan_stops_before_ledger_lock(self):
+        lines = self.manifest.read_text(encoding='utf-8-sig').splitlines()
+        self.manifest.write_text('\n'.join([lines[0], *lines[-3:]]) + '\n', encoding='utf-8')
+        db = self.memory_ledger()
+        plan = runner.plan
+
+        def change_selection(*args, **kwargs):
+            planned = plan(*args, **kwargs)
+            # Keep the same path and size, but choose a different group.
+            self.groups.write_text('conv_id\nG2@chatroom\n', encoding='utf-8')
+            return planned
+
+        with patch.object(runner, 'plan', side_effect=change_selection) as scan:
+            result = self.paid_cli(db, 'trial', groups=True, before_lock=True)
+        scan.assert_called_once()
+        self.assertEqual((result, self.sent), ((3, 'selection_changed'), []))
+        self.assertEqual(runner.reserved(db), 0)
+
+    def test_manifest_changed_during_wav_verification_stops_before_reservation(self):
+        db = self.memory_ledger()
+        original = self.manifest.read_bytes()
+        revoked = original.replace(b'sound-0.wav,yes', b'sound-0.wav,no')
+        self.assertNotEqual(original, revoked)
+        verify = runner.verified_bytes
+
+        def revoke_during_verification(*args, **kwargs):
+            data = verify(*args, **kwargs)
+            self.assertEqual(data[:4], b'RIFF')
+            self.manifest.write_bytes(revoked)
+            return data
+
+        with patch.object(runner, 'verified_bytes', side_effect=revoke_during_verification) as read:
+            result = self.paid_cli(db, 'trial')
+        self.assertEqual((result, self.sent), ((3, 'selection_changed'), []))
+        read.assert_called_once()
+        self.assertEqual(runner.ledger_totals(db)['attempts'], 0)
+        self.assertEqual(runner.reserved(db), 0)
 
     def test_trial_restart_group_selection_and_merge(self):
         private, first = runner.plan(self.root,self.manifest)

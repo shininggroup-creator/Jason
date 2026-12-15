@@ -39,6 +39,8 @@ footer {position:sticky; bottom:8px; box-shadow:0 4px 18px #0000000d}
 .note {margin:12px 6px; font-size:13px; overflow-wrap:anywhere}
 #info {display:block; margin-top:10px}
 #notice {color:#955209; font-size:13px}
+#handoff {margin:9px 0 0; font-size:13px; color:#2f5278; line-height:1.45; overflow-wrap:anywhere}
+#handoff:empty {display:none}
 #review {flex:none}
 #pager {margin-top:8px}
 #pager[hidden] {display:none}
@@ -89,6 +91,7 @@ label {scroll-margin-bottom:190px}
     <button id="clear" disabled>清空选择</button>
     <button id="save" disabled>下载 groups.csv</button>
   </div>
+  <p id="handoff" role="status"></p>
 </footer>
 <p class="note">只下载已选群的编号，不上传、不启动转写。编号须与本机任务表一致。关闭页面后不保留选择。</p>
 <p class="note">可直接打开 <code>老C-群分类清单.csv</code>，需有会话编号和群名。分类、语音条数可选，消息数不计入语音。</p>
@@ -224,6 +227,7 @@ function render() {
     box.onchange = () => {
       if (box.checked) chosen.add(group);
       else chosen.delete(group);
+      changedAfterDownload();
       if (!reviewing) update();
       else if (chosen.size) render();
       else setReview(false);
@@ -264,6 +268,7 @@ function setReview(active) {
 
 function reset() {
   generation++;
+  $("handoff").textContent = "";
   groups = [];
   excluded = page = returnPage = 0;
   reviewing = false;
@@ -309,8 +314,14 @@ $("search").oninput = () => { page = 0; render(); };
 $("next").onclick = () => { page++; render(); };
 $("prev").onclick = () => { page--; render(); };
 $("review").onclick = () => setReview(!reviewing);
+function changedAfterDownload() {
+  if ($("handoff").textContent) $("handoff").textContent = chosen.size
+    ? "选择已变。原名单仍有效。请先停止原任务，再核对并下载新名单。"
+    : "这里只清空了勾选，不会取消原任务或撤回已发出的录音。";
+}
 $("clear").onclick = () => {
   chosen.clear();
+  changedAfterDownload();
   if (reviewing) setReview(false);
   else render();
 };
@@ -322,6 +333,7 @@ $("save").onclick = () => {
   link.download = "groups.csv";
   link.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
   link.click();
+  $("handoff").textContent = "已请求下载 " + ids.length + " 个群的名单。请核对保存位置。另存新文件不会替换运行中的名单。";
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 window.addEventListener("pagehide", reset);

@@ -141,6 +141,103 @@ class Runner(unittest.TestCase):
         self.assertEqual(result['complete'],1)
         self.assertEqual(result['reserved_micro_usd'],2*runner.cost(15000))
 
+    def selection(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        base = Path(folder.name).resolve()
+        manifest, groups = base/'jobs.csv', base/'groups.csv'
+        manifest.write_bytes(b'conv_id,msg_id,chat_type,audio_file,approved\nG,m,group,X.wav,yes\n')
+        groups.write_bytes(b'conv_id\nG\n')
+        return runner.Selection(manifest, groups), manifest, groups
+
+    def test_selection_revoked_while_reading_clip(self):
+        guard, _, groups = self.selection()
+        def changed(root, job):
+            groups.write_bytes(b'conv_id\nH\n')
+            return b'synthetic'
+        with patch.object(runner, 'verified_bytes', side_effect=changed):
+            report = runner.process(None,jobs(2),self.db,'trial',self.send,selection=guard)
+        self.assertEqual(report['stop'],'selection_changed')
+        self.assertEqual(report['reserved_micro_usd'],0)
+        self.assertFalse(self.calls)
+        self.assertFalse(runner.observe(self.db))
+        self.assertFalse(self.db.execute("SELECT 1 FROM pilot WHERE held=1").fetchone())
+
+    def test_selection_must_be_checked_after_rate_wait(self):
+        guard, manifest, _ = self.selection()
+        def limited(payload):
+            self.calls.append(payload)
+            return 'rate','',1
+        def revoke(_):
+            manifest.write_bytes(b'')
+        report=runner.process(None,jobs(1),self.db,'trial',limited,wait=revoke,selection=guard)
+        self.assertEqual(report['stop'],'selection_changed')
+        self.assertEqual(len(self.calls),1)
+        self.assertEqual(report['reserved_micro_usd'],runner.cost(15000))
+        self.assertFalse(self.run_set(jobs(1),'continue')['complete'])
+
+    def test_selection_content_checked_even_with_reused_metadata(self):
+        guard, manifest, groups = self.selection()
+        self.assertTrue(guard.current())
+        with patch.object(runner.Selection,'stamp',return_value=(1,2,3,4,5)):
+            for file in (groups,manifest):
+                same = runner.Selection(manifest,groups)
+                original=file.read_bytes()
+                file.write_bytes(original.replace(b'G',b'H'))
+                self.assertFalse(same.current())
+                file.write_bytes(original)
+                self.assertFalse(same.current())
+
+    def test_selection_becomes_unreadable_without_revealing_a_path(self):
+        guard, _, _ = self.selection()
+        with patch.object(runner,'_regular',side_effect=OSError('private file name')):
+            result=runner.process(None,jobs(5),self.db,'trial',self.send,selection=guard)
+        self.assertEqual(result['stop'],'selection_changed')
+        self.assertNotIn('private',str(result))
+        self.assertFalse(self.calls)
+        self.assertEqual(result['reserved_micro_usd'],0)
+
+    def test_selection_revoked_during_final_inflight_request(self):
+        guard, _, groups = self.selection()
+        def returning(payload):
+            groups.write_bytes(b'conv_id\n')
+            return self.send(payload)
+        report = runner.process(None,jobs(1),self.db,'trial',returning,selection=guard)
+        self.assertEqual(report['stop'],'selection_changed')
+        self.assertEqual(report['complete'],1)
+        self.assertEqual(report['reserved_micro_usd'],runner.cost(15000))
+        self.assertEqual(self.run_set(jobs(1),'continue')['stop'],'pilot_required')
+
+    def test_edit_at_reservation_stops_new_dispatch(self):
+        for when in ('first','concurrent','retry'):
+            with self.subTest(when=when):
+                db=sqlite3.connect(':memory:',isolation_level=None)
+                self.addCleanup(db.close)
+                runner.initialize(db)
+                guard, manifest, _=self.selection()
+                calls, bookings=[],[]
+                real=runner.reserve
+                def change(connection,job):
+                    real(connection,job)
+                    bookings.append(job)
+                    if len(bookings)==(1 if when=='first' else 2):
+                        manifest.write_bytes(b'updated')
+                def sender(blob):
+                    calls.append(blob)
+                    return ('rate','',1) if when=='retry' else ('ok','合成文字',0)
+                with patch.object(runner,'reserve',side_effect=change):
+                    info=runner.process(None,jobs(2 if when=='concurrent' else 1),db,'trial',
+                                        sender,workers=2,wait=lambda _:None,selection=guard)
+                self.assertEqual(info['stop'],'selection_changed')
+                expected=0 if when=='first' else 1
+                self.assertLessEqual(len(calls),expected)
+                if when=='retry':
+                    self.assertEqual(len(calls),1)
+                    self.assertEqual(set(runner.observe(db).values()),{'rate'})
+                self.assertEqual(info['reserved_micro_usd'],len(calls)*runner.cost(15000))
+                self.assertEqual(runner.ledger_totals(db)['attempts'],len(calls))
+                self.assertEqual(runner.ledger_totals(db)['held_pilots'],int(bool(calls)))
+
     def test_denied_stops_and_bad_sample_cannot_pass(self):
         for failure in ('auth','quota','model'):
             out=self.run_set(jobs(20),sender=lambda b: (failure,'',0),workers=1)

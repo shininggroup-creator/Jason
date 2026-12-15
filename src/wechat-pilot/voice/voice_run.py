@@ -265,13 +265,61 @@ def close_pilot(db, items):
                       (batch_id(items),)).rowcount==1
 
 
-def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=lambda x: None):
+class Selection:
+    """Freeze the paid run's source files in memory only. Never adopt edits."""
+
+    def __init__(self, manifest, groups):
+        self.paths = tuple(_absolute(p) for p in (manifest,groups) if p is not None)
+        self.baseline = self.snapshot()
+        self.stopped = False
+
+    @staticmethod
+    def stamp(info):
+        return info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns
+
+    def snapshot(self):
+        before = tuple(self.stamp(_regular(p)) for p in self.paths)
+        digests = []
+        for path, expected in zip(self.paths,before):
+            with _read_only(path) as stream:
+                if self.stamp(os.fstat(stream.fileno())) != expected:
+                    raise ValueError('selection changed')
+                digest = hashlib.sha256()
+                while block := stream.read(262144):
+                    digest.update(block)
+                if self.stamp(os.fstat(stream.fileno())) != expected:
+                    raise ValueError('selection changed')
+                digests.append(digest.digest())
+        if before != tuple(self.stamp(_regular(p)) for p in self.paths):
+            raise ValueError('selection changed')
+        return before,tuple(digests)
+
+    def current(self, *, metadata_only=False):
+        if self.stopped:
+            return False
+        try:
+            if metadata_only:
+                valid = tuple(self.stamp(_regular(p)) for p in self.paths) == self.baseline[0]
+            else:
+                valid = self.snapshot() == self.baseline
+        except (OSError,ValueError):
+            valid = False
+        # A concurrent successful read must never clear a prior rejection.
+        if not valid:
+            self.stopped = True
+        return not self.stopped
+
+
+def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=lambda x: None,
+            *, selection=None):
     if mode not in ('trial','continue') or not 1 <= workers <= 8:
         raise ValueError('mode')
     statuses = observe(db)
     spent = reserved(db)
     def result(reason):
         return dict(measure(items, statuses, spent), stop=reason)
+    if selection is not None and not selection.current():
+        return result('selection_changed')
     # A changed message-to-file association or selected group requires a new pilot check.
     batch = batch_id(items)
     trial = items[:PILOT]
@@ -282,14 +330,29 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
         return result('pilot_required')
     if db.execute("SELECT 1 FROM pilot WHERE held=1 AND batch<>?", (batch,)).fetchone():
         return result('pilot_held')
-    if mode=='trial':
-        db.execute("INSERT INTO pilot(batch) VALUES (?) "
-                   "ON CONFLICT(batch) DO UPDATE SET held=1 WHERE passed=0", (batch,))
-    else:
-        db.execute("UPDATE pilot SET held=0 WHERE batch=?", (batch,))
+    previous_hold = db.execute("SELECT held FROM pilot WHERE batch=?",(batch,)).fetchone()
+    cancelled = object()
+    dispatched = False
+    def guarded_send(payload):
+        # The scheduler may wait for SQLite or a worker. No HTTP operation
+        # has been entered when this private sentinel is returned.
+        if selection is not None and not selection.current():
+            return cancelled
+        return send(payload)
     selected = trial if mode=='trial' else items
     queue = [j for j in selected if statuses.get(j['sha256']) in (None,'auth','rate','model','quota')]
     queue.reverse()
+    def enter_batch():
+        if mode=='trial':
+            db.execute("INSERT INTO pilot(batch) VALUES (?) "
+                       "ON CONFLICT(batch) DO UPDATE SET held=1 WHERE passed=0", (batch,))
+        else:
+            db.execute("UPDATE pilot SET held=0 WHERE batch=?", (batch,))
+    # Delay a new hold until there is a verified request. An unchanged
+    # batch served entirely from the ledger still needs its export record.
+    entered = not queue
+    if entered:
+        enter_batch()
     inflight = {}
     retries = {}
     stop = ''
@@ -297,10 +360,15 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
     last = time.monotonic()
     with ThreadPoolExecutor(max_workers=workers) as pool:
         while inflight or (queue and not stop):
+            if not stop and selection is not None and not selection.current(metadata_only=True):
+                stop = 'selection_changed'
             if not stop and pause and not inflight:
                 wait(pause)
                 pause = 0
             while queue and not stop and not pause and len(inflight) < workers:
+                if selection is not None and not selection.current(metadata_only=True):
+                    stop = 'selection_changed'
+                    break
                 job = queue.pop()
                 digest = job['sha256']
                 fee = cost(job['ms'])
@@ -312,19 +380,56 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
                 except (ValueError,OSError):
                     stop = 'changed'
                     break
+                # Recheck both files, including their contents, after reading
+                # the WAV and on every retry. Already dispatched work settles
+                # normally so its charge and status are never lost.
+                if selection is not None and not selection.current(metadata_only=True):
+                    stop = 'selection_changed'
+                    break
+                if not entered:
+                    enter_batch()
+                    entered = True
                 reserve(db,job)
                 spent += fee
+                prior = statuses.get(digest)
                 statuses[digest] = 'uncertain'
-                inflight[pool.submit(send,payload)] = job
+                inflight[pool.submit(guarded_send,payload)] = job,prior
             if not inflight:
                 break
             for task in completed(inflight,return_when=FIRST_COMPLETED)[0]:
-                job = inflight.pop(task)
+                job,prior = inflight.pop(task)
                 digest = job['sha256']
                 try:
-                    state, text, delay = task.result()
+                    response = task.result()
+                    if response is not cancelled:
+                        state, text, delay = response
                 except Exception:
+                    response = None
                     state, text, delay = 'uncertain', '', 0
+                if response is cancelled:
+                    # Undo only this worker's unsent reservation. A failed
+                    # request or a crash never reaches this branch.
+                    fee = cost(job['ms'])
+                    if prior is None:
+                        # A brand-new placeholder owned by this invocation,
+                        # never a pre-existing ledger entry or attempted request.
+                        changed = db.execute("""DELETE FROM request WHERE digest=? AND
+                            state='uncertain' AND attempts=1 AND transcript='' AND reserved=?""",
+                            (digest,fee))
+                    else:
+                        changed = db.execute("""UPDATE request SET state=?,attempts=attempts-1,
+                            reserved=reserved-? WHERE digest=? AND state='uncertain' AND transcript=''
+                            AND attempts>1 AND reserved>?""",(prior,fee,digest,fee))
+                    if changed.rowcount!=1:
+                        raise ValueError('reservation mismatch')
+                    if prior is None:
+                        statuses.pop(digest)
+                    else:
+                        statuses[digest] = prior
+                    spent -= fee
+                    stop = 'selection_changed'
+                    continue
+                dispatched = True
                 if state == 'ok':
                     state = 'done' if safe_text(text) else 'review'
                 elif state not in ('auth','quota','rate','model'):
@@ -341,6 +446,13 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
             if time.monotonic()-last>10:
                 progress(result('working'))
                 last=time.monotonic()
+    if selection is not None and not selection.current():
+        stop = 'selection_changed'
+    if stop=='selection_changed' and entered and not dispatched:
+        if previous_hold:
+            db.execute("UPDATE pilot SET held=? WHERE batch=?",(previous_hold[0],batch))
+        else:
+            db.execute("DELETE FROM pilot WHERE batch=? AND held=1 AND passed=0",(batch,))
     if not stop and mode=='trial':
         if all(statuses.get(j['sha256'])=='done' for j in trial):
             db.execute('UPDATE pilot SET passed=1 WHERE batch=?',(batch,))
@@ -473,7 +585,17 @@ def main():
             else:
                 announce({'stop':'ledger_unavailable'})
             return 3
-    items, counts = plan(opt.root,opt.manifest,opt.groups)
+    selection = Selection(opt.manifest,opt.groups) if paid else None
+    try:
+        items, counts = plan(opt.root,opt.manifest,opt.groups)
+    except (OSError,ValueError):
+        if selection is None or selection.current():
+            raise
+        announce({'stop':'selection_changed'})
+        return 3
+    if selection is not None and not selection.current():
+        announce({'stop':'selection_changed'})
+        return 3
     gross = sum(cost(j['ms']) for j in items)
     announce({'scan':counts,'initial_estimate_micro_usd':gross,
               'initial_estimate_usd':round(gross / 1_000_000, 6),
@@ -507,7 +629,7 @@ def main():
             announce({'stop':'api_configuration'})
             return 2
         result = process(opt.root,items,db,opt.mode,lambda data:transcribe(data,key),
-                         workers=opt.workers,progress=announce)
+                         workers=opt.workers,progress=announce,selection=selection)
         announce(result)
         return 0 if result['stop'] in ('review_pilot','finished') else 3
 

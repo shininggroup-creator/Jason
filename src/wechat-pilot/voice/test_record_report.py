@@ -14,7 +14,7 @@ class LinkIssueTests(unittest.TestCase):
     def fixture(private=3, groups=2, unclear=1):
         n = private + groups + unclear
         return dict(
-            schema="WX-LOCAL-001/1", version="0.372", channel="命令行", phase="checked", diagnostics=[],
+            schema="WX-LOCAL-001/1", version="0.373", channel="命令行", phase="checked", diagnostics=[],
             months=dict(compared=1, equal=1, different=0, lowerMonths=0, lowerRows=0, higherMonths=0,
                         higherRows=0, onlyEvidence=0, onlyEvidenceRows=0, onlyMonthly=0, onlyMonthlyRows=0,
                         explicitZero=0, invalidMonths=0, repeatedMonths=0, dayRows=0, invalidCountRows=0,

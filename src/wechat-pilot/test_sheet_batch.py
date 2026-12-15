@@ -102,6 +102,18 @@ async function run(){
  reminders=prior;
  const checked=await csvBatchVerify(table,items,live,noop);
  assert.equal(checked.length,12);assert(checked.every(r=>r.hit&&r.hit.line===r.line));
+ const stale=items.map(r=>({...r}));
+ const checking=csvBatchVerify(table,stale,live,noop);
+ stale[0].link=stale[1].link;
+ const reassigned=await checking;
+ assert.equal(reassigned[0].line,2);assert.equal(reassigned[0].hit,null);
+ const priorFile=table.file,firstHit=checked[0].hit;
+ assert.equal((await csvReopenReminder(table,firstHit,items[0].link,live)).value,firstHit.value);
+ assert.equal(await csvReopenReminder(table,firstHit,items[0].link,()=>false),null);
+ await assert.rejects(csvReopenReminder(table,firstHit,items[1].link,live),SheetFault);
+ table.file=new Blob([priorFile]);
+ await assert.rejects(csvReopenReminder(table,firstHit,items[0].link,live),SheetFault);
+ table.file=priorFile;
  assert.equal(await csvBatchVerify(table,items,()=>false,noop),null);
  const partial=await csvBatchVerify(await csvInspect(half),items,live,noop);
  assert.deepEqual(partial.filter(r=>r.hit).map(r=>r.line),[3]);
@@ -113,7 +125,11 @@ async function run(){
  input.files=[data];await input.onchange();assert(has('已核对 12 项')&&!has('有库存吗')&&!has('测试标题'));
  await click('下一页提醒');assert(has('第 2 / 2 页'));
  await click('显示第 12 行原句');assert(has('测试标题 11')&&has('单号 K11 有库存吗？'));
- await click('收起第 12 行原句');assert(!has('测试标题'));
+ await click('显示第 13 行原句');assert(!has('测试标题 11')&&has('单号 K12 有库存吗？'));
+ await click('收起第 13 行原句');assert(!has('测试标题'));
+ reminders[11].paused=true;
+ await click('显示第 13 行原句');assert(!has('有库存吗')&&!has('测试标题'));
+ reminders[11].paused=false;
  await click('复查第 12 行往来');assert(has('联系前回顾 · 可查 1 行'));
  await click('返回上次查询');assert(has('第 2 / 2 页')&&!has('有库存吗'));
  await click('上一页提醒');assert(has('第 1 / 2 页'));
@@ -166,17 +182,33 @@ if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
     subprocess.run([env['node'],'--max-old-space-size=128','-'],
                    input=env['panel']+scale,encoding='utf-8',check=True)
 
-if '--browser' in sys.argv:
+if '--browser' in sys.argv or '--local-browser' in sys.argv:
     import shutil
+    from contextlib import contextmanager
+    from threading import Thread
     from playwright.sync_api import sync_playwright
-    with sync_playwright() as pw:
+
+    @contextmanager
+    def test_url():
+        if '--local-browser' not in sys.argv:
+            yield (root/'Secretary.html').as_uri()
+            return
+        app=runpy.run_path(str(root/'serve.py'))
+        with app['LocalServer'](('127.0.0.1',0),app['Viewer']) as server:
+            Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                yield 'http://127.0.0.1:'+str(server.server_port)+'/'
+            finally:
+                server.shutdown()
+
+    with test_url() as url, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
         page=browser.new_page(viewport={'width':390,'height':850})
         page.set_default_timeout(6000)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.on('request',lambda r:errors.append('nonlocal request') if not r.url.startswith('file:') else None)
-        page.goto((root/'Secretary.html').as_uri())
+        page.on('request',lambda r:errors.append('unexpected request') if r.url!=url else None)
+        page.goto(url)
         page.wait_for_selector('#status:not(:empty)')
         def command(text):
             page.fill('section input[role=combobox]',text)
@@ -186,6 +218,8 @@ if '--browser' in sys.argv:
         def plan():
             click('查看第 4 行及后续')
             click('关联原句起草提醒')
+            page.locator('#tool').wait_for(state='hidden')
+            assert page.evaluate('!!draftLink') and not page.input_value('#when')
             page.fill('#when','2030-04-05T10:00')
             click('添加提醒')
             page.wait_for_selector('#status:has-text("已安排本机提醒")')
@@ -200,6 +234,7 @@ if '--browser' in sys.argv:
         page.get_by_text('重新打开 · 已核对',exact=True).wait_for()
         click('核对练习原句')
         click('显示核对过的原句')
+        page.locator('.localSheet .proofText').get_by_text('单号 X1 有库存吗？',exact=True).first.wait_for()
         assert '单号 X1 有库存吗？' in page.inner_text('.localSheet')
         click('回到提醒列表')
         command('本机等谁回复')
@@ -214,6 +249,7 @@ if '--browser' in sys.argv:
         page.get_by_text('已核对 1 项 · 未匹配 0 项',exact=True).wait_for()
         assert '单号 K8' not in page.inner_text('.localSheet')
         click('显示第 4 行原句')
+        page.locator('.localSheet .proofText').get_by_text('单号 K8 有库存吗？',exact=True).first.wait_for()
         assert '单号 K8 有库存吗？' in page.inner_text('.localSheet')
         for width in [320,390,768,1200]:
             page.set_viewport_size({'width':width,'height':850})

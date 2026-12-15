@@ -13,6 +13,7 @@ import sqlite3
 import ssl
 import stat
 import sys
+import threading
 import time
 from voice_merge import safe_text, _publish
 
@@ -39,29 +40,148 @@ def multipart(audio):
         'multipart/form-data; boundary=' + boundary
 
 
+_worker = threading.local()
+_IDLE_SECONDS = 15
+
+
+class _Run:
+    """Own the workers' transports and aggregate counters for one process() call."""
+    def __init__(self):
+        self.started = time.monotonic()
+        self.clients = []
+        self.lock = threading.Lock()
+        self.totals = dict(connections_created=0, connections_reused=0, requests=0,
+                           local_check_seconds=0., send_seconds=0., response_seconds=0.,
+                           rate_limits=0, rate_wait_seconds=0., completed=0)
+
+    def start_worker(self):
+        client = _Client(self)
+        with self.lock:
+            self.clients.append(client)
+        _worker.client = client
+
+    def close(self):
+        # The executor has joined its threads, even on interruption.
+        for client in self.clients:
+            client.close()
+        self.clients.clear()
+
+    def add(self, **values):
+        with self.lock:
+            for name, value in values.items():
+                self.totals[name] += value
+
+    @contextmanager
+    def timed(self, field):
+        start = time.monotonic()
+        try:
+            yield
+        finally:
+            self.add(**{field: time.monotonic() - start})
+
+    def snapshot(self):
+        with self.lock:
+            stats = self.totals.copy()
+        elapsed = time.monotonic() - self.started
+        stats['elapsed_seconds'] = elapsed
+        stats['completed_per_minute'] = stats['completed'] * 60 / elapsed if elapsed else 0.
+        return {k: round(v, 3) if isinstance(v, float) else v for k, v in stats.items()}
+
+
+def _read_response(res):
+    # HTTPResponse.read(n) can return a truncated but valid JSON prefix without
+    # raising. A partial 429 must never cause another chargeable request.
+    limit = 262144 if res.status == 200 else 65536
+    expected = res.length
+    declared = res.getheader('Content-Length')
+    if declared is not None and (not declared.strip().isdigit() or expected is None):
+        raise ValueError('ambiguous response length')
+    if res.getheader('Transfer-Encoding') is not None and not res.chunked:
+        raise ValueError('unsupported response encoding')
+    if expected is not None and expected > limit:
+        raise ValueError('response too large')
+    data = res.read(limit + 1)
+    if len(data) > limit or (expected is not None and len(data) != expected):
+        raise ValueError('invalid response size')
+    if res.status == 429 and not res.isclosed():
+        # EOF alone cannot distinguish a complete throttling reply from a
+        # disconnect. Require a verified length or a complete chunked message.
+        raise ValueError('unconfirmed throttling response')
+    return data
+
+
+def _decode_response(res, data):
+    if res.status in (401, 403):
+        return 'auth', '', 0
+    if res.status in (400, 404, 413, 415, 422):
+        return 'model', '', 0
+    if res.status == 429:
+        # Only retry an explicit throttling response, never a billing block.
+        error = json.loads(data).get('error', {})
+        if error.get('code') != 'rate_limit_exceeded':
+            return 'quota', '', 0
+        delay = res.getheader('retry-after', '10')
+        return 'rate', '', max(2, int(delay) if delay.isdigit() else 10)
+    if res.status != 200:
+        return 'uncertain', '', 0
+    return 'ok', json.loads(data).get('text'), 0
+
+
+class _Client:
+    """One thread, one verified TLS context, at most one live connection."""
+    def __init__(self, run):
+        self.run = run
+        self.context = self.conn = None
+        self.last_used = 0.
+
+    def close(self):
+        if self.conn is not None:
+            conn, self.conn = self.conn, None
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def send(self, audio, token):
+        body, content_type = multipart(audio)
+        reusable = False
+        try:
+            with self.run.timed('send_seconds'):
+                if self.conn is not None and (self.conn.sock is None or
+                        time.monotonic() - self.last_used >= _IDLE_SECONDS):
+                    self.close()
+                if self.conn is None:
+                    if self.context is None:
+                        self.context = ssl.create_default_context()
+                    self.conn = http.client.HTTPSConnection('api.openai.com', timeout=90,
+                                                            context=self.context)
+                    self.run.add(connections_created=1, requests=1)
+                else:
+                    self.run.add(connections_reused=1, requests=1)
+                # Exactly one POST. A stale socket is an uncertain request,
+                # never an invitation to retry with a new connection.
+                self.conn.request('POST', '/v1/audio/transcriptions', body=body,
+                                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': content_type})
+            with self.run.timed('response_seconds'):
+                with closing(self.conn.getresponse()) as res:
+                    data = _read_response(res)
+                    keep_alive = not res.will_close and res.isclosed()
+            result = _decode_response(res, data)
+            reusable = keep_alive and result[0] == 'ok' and safe_text(result[1])
+            self.last_used = time.monotonic()
+            return result
+        finally:
+            if not reusable:
+                self.close()
+
+
 def transcribe(audio, token):
-    """Fixed HTTPS destination. No SDK retries, redirects or filenames from disk."""
-    body, content_type = multipart(audio)
-    with closing(http.client.HTTPSConnection('api.openai.com', timeout=90,
-                                              context=ssl.create_default_context())) as conn:
-        conn.request('POST', '/v1/audio/transcriptions', body=body,
-                     headers={'Authorization': 'Bearer ' + token, 'Content-Type': content_type})
-        res = conn.getresponse()
-        if res.status in (401, 403):
-            return 'auth', '', 0
-        if res.status in (400, 404, 413, 415, 422):
-            return 'model', '', 0
-        if res.status == 429:
-            # Only retry an explicit throttling response, never a billing block.
-            error = json.loads(res.read(65536)).get('error', {})
-            if error.get('code') != 'rate_limit_exceeded':
-                return 'quota', '', 0
-            delay = res.getheader('retry-after', '10')
-            return 'rate', '', max(2, int(delay) if delay.isdigit() else 10)
-        if res.status != 200:
-            return 'uncertain', '', 0
-        result = json.loads(res.read(262144))
-        return 'ok', result.get('text'), 0
+    """Fixed HTTPS destination. Standalone calls close their own transport."""
+    client = getattr(_worker, 'client', None)
+    if client is not None:
+        return client.send(audio, token)
+    with closing(_Client(_Run())) as client:
+        return client.send(audio, token)
 
 
 def initialize(db):
@@ -175,6 +295,30 @@ def status_report(path, items=None):
         result['batch']=batch
         return result
 
+
+
+def ledger_identity(path):
+    root = _absolute(path)
+    files = [_regular(root/name) for name in ('voice.sqlite', 'owner.lock')]
+    if any(not item.st_ino for item in files):
+        raise ValueError('ledger identity')
+    return tuple((item.st_dev, item.st_ino) for item in files)
+
+
+def speed_text(before, after, elapsed):
+    # A reservation can be cancelled before dispatch. Compare only durable
+    # completions, never infer successful uploads from attempts or cost.
+    done = after['complete'] - before['complete']
+    if elapsed <= 0 or done < 0:
+        raise ValueError('cannot compare samples')
+    prefix = f"同一账本最近 {elapsed:.0f} 秒，新增完成 {done} 段。"
+    if done:
+        return prefix + f"这段时间平均每分钟 {done * 60 / elapsed:.1f} 段。仅统计已完成的不同音频。"
+    if after['unconfirmed']:
+        return prefix + '仍有发送中或结果待核的录音，请核对原窗口，不要重复启动。'
+    if after['retryable'] or after['held_pilots']:
+        return prefix + '请检查原窗口是否提示限流、服务错误或等待首批复核。不要重复启动。'
+    return prefix + '仅凭这段时间不能判断是否卡住。其他工具处理的语音不计入此账本。'
 
 
 def progress_text(report, *, group_list=False):
@@ -314,10 +458,11 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
             *, selection=None):
     if mode not in ('trial','continue') or not 1 <= workers <= 8:
         raise ValueError('mode')
+    run = _Run()
     statuses = observe(db)
     spent = reserved(db)
     def result(reason):
-        return dict(measure(items, statuses, spent), stop=reason)
+        return dict(measure(items, statuses, spent), stop=reason, performance=run.snapshot())
     if selection is not None and not selection.current():
         return result('selection_changed')
     # A changed message-to-file association or selected group requires a new pilot check.
@@ -336,8 +481,10 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
     def guarded_send(payload):
         # The scheduler may wait for SQLite or a worker. No HTTP operation
         # has been entered when this private sentinel is returned.
-        if selection is not None and not selection.current():
-            return cancelled
+        if selection is not None:
+            with run.timed('local_check_seconds'):
+                if not selection.current():
+                    return cancelled
         return send(payload)
     selected = trial if mode=='trial' else items
     queue = [j for j in selected if statuses.get(j['sha256']) in (None,'auth','rate','model','quota')]
@@ -358,12 +505,13 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
     stop = ''
     pause = 0
     last = time.monotonic()
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with closing(run), ThreadPoolExecutor(max_workers=workers, initializer=run.start_worker) as pool:
         while inflight or (queue and not stop):
             if not stop and selection is not None and not selection.current(metadata_only=True):
                 stop = 'selection_changed'
             if not stop and pause and not inflight:
-                wait(pause)
+                with run.timed('rate_wait_seconds'):
+                    wait(pause)
                 pause = 0
             while queue and not stop and not pause and len(inflight) < workers:
                 if selection is not None and not selection.current(metadata_only=True):
@@ -376,7 +524,8 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
                     stop = 'budget'
                     break
                 try:
-                    payload = verified_bytes(root,job)
+                    with run.timed('local_check_seconds'):
+                        payload = verified_bytes(root,job)
                 except (ValueError,OSError):
                     stop = 'changed'
                     break
@@ -437,6 +586,10 @@ def process(root, items, db, mode, send, workers=4, wait=time.sleep, progress=la
                 db.execute("UPDATE request SET state=?,transcript=? WHERE digest=?",
                            (state,text.strip() if state=='done' else '',digest))
                 statuses[digest] = state
+                if state == 'done':
+                    run.add(completed=1)
+                elif state == 'rate':
+                    run.add(rate_limits=1)
                 if state == 'rate' and retries.get(digest,0) < 2 and delay <= 90:
                     retries[digest] = retries.get(digest,0)+1
                     pause = max(pause, delay, 2**retries[digest])
@@ -549,12 +702,16 @@ def main():
     parser.add_argument('--send-approved-audio',action='store_true')
     parser.add_argument('--pilot-reviewed',action='store_true')
     parser.add_argument('--summary',action='store_true',help='Chinese read-only status, never used with paid modes')
+    parser.add_argument('--speed',action='store_true',help='Compare two read-only ledger snapshots 30 seconds apart')
     # argparse normally uses the last value. Never turn a status query
     # into a submission or change a selected manifest by repeating an option.
     switches=[arg.partition('=')[0] for arg in sys.argv[1:] if arg.startswith('--')]
     if len(switches)!=len(set(switches)):
         raise ValueError('repeated option')
     opt = parser.parse_args()
+    if opt.speed and (not opt.summary or opt.mode!='status' or opt.root or opt.manifest or opt.groups):
+        announce({'stop':'speed_requires_summary_only'})
+        return 2
     if opt.summary and opt.mode!='status':
         announce({'stop':'summary_requires_status'})
         return 2
@@ -571,11 +728,21 @@ def main():
             items = counts = None
             if opt.manifest:
                 items,counts=plan(opt.root,opt.manifest,opt.groups)
+            if opt.speed:
+                identity=ledger_identity(STATE)
             report=status_report(STATE,items)
             if counts is not None:
                 report['scan']=counts
             if opt.summary:
-                print(progress_text(report, group_list=opt.groups is not None))
+                print(progress_text(report, group_list=opt.groups is not None),flush=True)
+                if opt.speed:
+                    start=time.monotonic()
+                    print('\n接下来观察 30 秒，只读本工具的账本。可随时关闭这个进度窗口。',flush=True)
+                    time.sleep(30)
+                    after=status_report(STATE)['ledger']
+                    if identity!=ledger_identity(STATE):
+                        raise ValueError('ledger changed')
+                    print(speed_text(report['ledger'],after,time.monotonic()-start),flush=True)
             else:
                 announce(report)
             return 0

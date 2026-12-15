@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = 'ef2f555a0aa3eddebbf3ef93258897f281ab9924e97224a8658c24c9cb8135fa';
+const expected = '40f3d97e144617115df7350a3ddfffa2bb2418ba3985b939cf5b38c0a5e261b2';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -80,7 +80,7 @@ function failure(phase,code){
 }
 function reportFailure(error) {
   const safe=error instanceof LocalCheckError?error:failure('read','read');
-  return {schema:'WX-LOCAL-001/1',version:'0.372',exitCode:1,state:'核对中断',
+  return {schema:'WX-LOCAL-001/1',version:'0.373',exitCode:1,state:'核对中断',
     phase:safe.phase,diagnostics:safe.diagnostics,next:safe.diagnostics[0].tip,
     windowsInterface:'未验证',iphoneRoundTrip:'未验证',completeness:'未验证'};
 }
@@ -173,7 +173,7 @@ async function verifyFolder(folder,notify=()=>{}) {
 async function reportFolder(folder,mode,emit) {
   if (!['--summary','--verify-flow','--receipt',''].includes(mode)) throw new Error('mode');
   const compact=mode==='--summary'||mode==='--receipt';
-  if (!compact) emit('V0.372 · Windows 本机四表核对');
+  if (!compact) emit('V0.373 · Windows 本机四表核对');
   let result;
   try {result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);}
   catch (error) {

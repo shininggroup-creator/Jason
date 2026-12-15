@@ -9,7 +9,7 @@ set "PYEXE="
 for %%I in (python.exe) do set "PYEXE=%%~$PATH:I"
 if not defined PYEXE goto missing
 if /i not "%PYEXE:WindowsApps=%"=="%PYEXE%" goto missing
-"%PYEXE%" -E -B -S "%ROOT%voice_run.py" --mode status --summary 2>nul
+"%PYEXE%" -E -B -S "%ROOT%voice_run.py" --mode status --summary --speed 2>nul
 set "RESULT=%ERRORLEVEL%"
 if "%RESULT%"=="1" echo Check the folder and Python version. No request was sent.
 pause

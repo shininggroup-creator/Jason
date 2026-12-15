@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.372',downloads=[];let lastNote='';
+const deviceVersion='V0.373',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1857,7 +1857,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.372 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.373 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1941,7 +1941,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.372 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.373 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2174,6 +2174,11 @@ const assert=require('node:assert/strict');
   ['C0','2025-02-04','我','私聊','单号 S1 报价多少？'],2000000);
  const alerts=[{link:await csvSealCandidate(candidate),time:Date.UTC(2026,0,1,0,1)}];
  const verified=await csvBatchVerify(evidence,alerts,ok,nop);
+ bytes=0;
+ const reopenedOrigin=await csvReopenReminder(evidence,verified[0].hit,alerts[0].link,ok);
+ assert.equal(reopenedOrigin.value,candidate.hit.value);
+ assert.equal(bytes,Buffer.byteLength('C0,2025-02-04,我,私聊,单号 S1 报价多少？'));
+ console.log('PASS reopen verified reminder at end of 2M rows',bytes,'bytes');
  bytes=0;
  const handoff=await csvPocketCheck(evidence,verified,alerts,ok,nop);
  assert.equal(bytes,size);

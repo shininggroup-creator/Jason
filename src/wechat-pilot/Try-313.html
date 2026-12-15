@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tD6HRYx7lx57U1eA8U64dwB6FpY84VmsqNEEdYXLwqs='; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>微信秘书 · 生成离线单文件版</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--ink:#191b20;--dim:#525964;--tint:#0061ca;--bg:#f3f5f8;--line:#dce1e8}
+@media(prefers-color-scheme:dark){:root{--paper:#1d1f24;--ink:#f7f8fc;--dim:#bec4ce;--tint:#72b7ff;--bg:#101114;--line:#40454e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+main{margin:clamp(24px,10vh,104px) auto;padding:0 18px;max-width:600px}
+header{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:15px;margin:0 4px 18px}
+header span{color:var(--tint)}section{padding:clamp(20px,5vw,40px);border:1px solid var(--line);border-radius:24px;background:var(--paper)}
+h1{font-size:clamp(24px,5vw,32px);letter-spacing:-.03em;line-height:1.3;margin:0 0 12px}p{margin:0;color:var(--dim)}label{font-weight:650;display:block;margin-top:26px}
+input{margin:10px 0 0;display:block;width:100%;padding:13px;border:1px dashed var(--line);border-radius:14px;overflow:hidden;font:inherit}
+input::file-selector-button,a{background:#0061ca;padding:11px 16px;color:white;border:0;border-radius:10px;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;margin-right:12px}
+a:not([hidden]){display:block;text-align:center;margin:14px 0 0}a:focus-visible,input:focus-visible{outline:3px solid var(--tint);outline-offset:4px}
+#status,footer{font-size:14px;color:var(--dim);margin-top:12px}aside{border-top:1px solid var(--line);padding-top:20px;margin-top:24px}aside b{display:block;margin-bottom:6px}
+footer{padding:0 6px}code{overflow-wrap:anywhere}
+</style>
+<main>
+<header>微信秘书 <span>V0.313</span></header>
+<section>
+<h1>生成离线单文件版</h1>
+<p>选择同一文件夹里的 <b>Secretary.html</b>。浏览器会在本机核对 V0.312，生成新版供你保存。原文件会保留。</p>
+<label for="base">选择原版程序</label>
+<input id="base" type="file" accept=".html,text/html" aria-describedby="status">
+<p id="status" role="status">正在检查浏览器…</p>
+<a id="save" download="Secretary-v0.313.html" hidden>保存 V0.313 单文件版</a>
+<aside><b>打开新版后，试试「群聊线索示例」</b>
+<p>点「有话题待核」，查看报价之后还缺哪项信息。示例使用虚构记录，无需登录微信。</p></aside>
+<noscript>请改用同目录的 Try-313.cmd 生成试用包。</noscript>
+</section>
+<footer>本页不联网。请勿选择聊天记录。需要完整 ZIP 时，使用配有 Node.js 的电脑运行 Try-313.cmd。</footer>
+</main>
+<script>'use strict';
+const updates = [[573,7,["\u003c/style>","\u003cdialog id=\"shield\" aria-labelledby=\"shieldTitle\">\u003ch2 id=\"shieldTitle\" tabindex=\"-1\">本页已暂停\u003c/h2>\u003cp>口述和播报已停止。恢复时重新检查到期提醒。\u003c/p>\u003cp>本页遮屏不锁定设备，不能撤回已提交的操作。\u003c/p>\u003cp role=\"status\" id=\"shieldWarning\">\u003c/p>\u003cbutton id=\"resume\">恢复并检查提醒\u003c/button>\u003c/dialog>\u003cmain hidden>","\u003cdiv id=\"readerHome\" hidden>","\u003cbutton style=\"float:right\" id=\"readerPause\">遮屏\u003c/button>\u003csmall>Jason · V0.313\u003c/small>","\u003ch1>离线简报\u003c/h1>","\u003cp>打开电脑导出的加密简报，核对后可导出回执。关闭简报会清空勾选。\u003c/p>","\u003cbutton id=\"readPocket\">打开加密简报\u003c/button>"]],[582,7,["\u003cp id=\"readerStatus\" role=\"status\">尚未确认离线可用。\u003c/p>","\u003ca href=\"/\">联网返回秘书\u003c/a>\u003c/div>","\u003cheader>\u003cstrong>\u003csvg viewBox=\"0 0 36 36\" aria-hidden=\"true\">\u003cdefs>\u003clinearGradient id=\"brand\" x2=\"0.35\" y2=\"1\">\u003cstop stop-color=\"#4daaff\"/>\u003cstop offset=\"1\" stop-color=\"#0062db\"/>\u003c/linearGradient>\u003c/defs>\u003crect width=\"36\" height=\"36\" rx=\"10\" fill=\"url(#brand)\"/>\u003cpath fill=\"white\" d=\"M18 7c-7 0-12 4.4-12 10 0 3.3 1.9 6.2 5 8l-1 5 6-3.1C24 28 30 23 30 17S25 7 18 7Z\"/>\u003cpath d=\"m13 17 3.5 3.5L23 14\" fill=\"none\" stroke=\"#0672eb\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\u003c/svg>Jason 微信秘书\u003c/strong>\u003csmall id=\"source\">\u003c/small>\u003cbutton id=\"pause\" title=\"Ctrl + Shift + 句号可随时遮屏，不能代替锁屏\">遮屏\u003c/button>\u003c/header>","\u003csection>\u003csmall>\u003cspan class=\"releaseLabel\">V0.313　／　\u003c/span>离线试用 · 未连接微信 \u003cbutton id=\"wxAuditButton\" type=\"button\">核对微信记录\u003c/button>\u003cbutton type=\"button\" id=\"wxLocal\">本机四表\u003c/button>\u003c/small>\u003ch1 id=\"title\">\u003c/h1>","\u003cform>\u003csvg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" fill=\"none\" stroke-width=\"2\" aria-hidden=\"true\">\u003ccircle cx=\"10\" cy=\"10\" r=\"7\"/>\u003cpath d=\"m15 15 6 6\"/>\u003c/svg>\u003cinput role=\"combobox\" autocomplete=\"off\" aria-autocomplete=\"list\" aria-expanded=\"false\" aria-controls=\"suggestions\" aria-label=\"搜索或输入口令\" placeholder=\"查人 林岚、找资源 深圳、晚报…\" maxlength=\"120\">\u003cbutton>查询\u003c/button>\u003c/form>\u003cbutton id=\"suggestButton\">常用口令\u003c/button>\u003cbutton id=\"voiceButton\">口述指令\u003c/button>\u003cdiv id=\"suggestions\" role=\"listbox\" aria-label=\"建议操作\" hidden>\u003c/div>\u003c/section>","\u003cdiv id=\"coverage\">\u003c/div>\u003cdiv id=\"due\" role=\"status\">\u003c/div>","\u003cdiv class=\"tools\">"]],[623,7,["\u003cbutton id=\"export\">下载加密备份\u003c/button>\u003c/div>","\u003cinput type=\"file\" id=\"bundle\" accept=\".jsa\" aria-label=\"选择加密备份\">\u003cbutton id=\"compareBackup\">比对并补入事项\u003c/button>\u003cbutton id=\"compareProgress\">合并核对进度\u003c/button>\u003cbutton id=\"recover\">校验并打开\u003c/button>","\u003cp id=\"vaultHint\" role=\"status\">\u003c/p>\u003c/details>\u003c/div>","\u003cfooter>\u003cbutton id=\"offline\">下载离线版\u003c/button>\u003cbutton id=\"deviceCheck\">设备自检\u003c/button>\u003cbutton id=\"receiveFile\">接收交接文件\u003c/button>\u003cbutton id=\"phoneSetup\">iPhone 快捷指令\u003c/button>\u003cbutton id=\"randomCase\">抽查业务\u003c/button>\u003cbutton id=\"bulkIntake\">批量导入对话\u003c/button>\u003cbutton id=\"load\">导入脱敏 JSON\u003c/button>\u003cinput type=\"file\" hidden accept=\".json\">\u003cbutton id=\"demo\">恢复演示\u003c/button>导入后默认临时查看。\u003ca id=\"package\" href=\"/Secretary-v0.313.zip\" download>下载完整测试包与评审说明\u003c/a>\u003c/footer>","\u003cp id=\"error\" role=\"alert\">\u003c/p>","\u003cdetails>\u003csummary>查看导入格式与识别规则\u003c/summary>","\u003cp>仅支持单聊样例，每条按 [时间, 联系人代号, 发言者, 内容] 排列。发言者填“我”或“对方”。同名请用不同代号。最多 5 MB、2 万条。请勿导入敏感资料。\u003c/p>"]],[7058,7,[" try{await crypto.subtle.decrypt(params,key,encrypted)}catch{return}"," throw Error();","}","const deviceVersion='V0.313';","const deviceSteps=new Map(["," ['Windows',['从完整包双击 Start.cmd 打开本机服务','再次启动时未打开重复页面','停止并重启后原测试事项仍在','单独打开离线 HTML 能查询承诺']],"," ['iPhone',['Safari 能操作简报、找人、跟进','Siri 从关闭状态打开今天安排','同一标签切到待跟进且未丢失编辑','口述校对后手动保存提醒','重新打开后原测试事项仍在']]"]],[7516,7,[" }","}","$('#package').hidden=$('#offline').hidden=location.protocol==='file:';","$('#offline').onclick=()=>{location.href='/Secretary-v0.313.html'};","function parseConversationTable(raw,sep,allowHeaderOnly=false){"," const result=[],issues=[];"," let line=1,start=1,record=1,fields=[],value='',quoted=false,ended=false,header=false,count=0,stopped=false;"]],[10762,13,[" if(!find||/^(?:人吗|个人|朋友|工作|对象)|不需要|不要|不买|没|算了|已经|找到|到货|取消|推荐吗|吗$/.test(find[1]))return null;"," return {kind:'求购或寻源',topic:'需求待核',code:''};","}","// Each topic belongs to the latest question before its first matching statement.","// Store offsets into this order only. Never put message content or account IDs here.","function csvRoomTrace(list,threads){"," if(csvTimeConflict(list)){","  for(const e of list)e.unclear=true;","  return;"," }"," const open=new Map();"," function close(topic,state,at){","  const link=open.get(topic);","  if(!link)return;","  link.state=state;link.at=at;open.delete(topic);"," }"," for(let i=0;i\u003clist.length;i++){","  const event=list[i];","  threads.set(event,{list,index:i});","  if(event.kind==='取消表述'){","   for(const topic of open.keys())close(topic,'后有整单取消表述',i);","   continue;","  }","  if(event.kind==='提问'){","   event.parts=event.topic.split('、').map(topic=>{","    close(topic,'后来又问',i);","    const item={topic,state:'未见同题说法'};","    open.set(topic,item);","    return item;","   });","   continue;","  }","  if(event.kind==='同题表述'){","   for(const topic of event.topic.split('、'))close(topic,'后有同题说法',i);","   continue;","  }","  const topic=event.topic==='发货'?'交期':event.topic;","  if(event.kind==='取消')close(topic,'后有该事项取消表述',i);","  else if(['承诺','改期','已做表述'].includes(event.kind)&&open.has(topic)){","   // An intention or past-tense claim does not resolve a question.","   open.get(topic).note=i;","  }"," }"," for(const e of list)if(e.parts){","  e.answer=e.parts.some(p=>p.state==='后有同题说法');","  e.pending=e.parts.filter(p=>p.state==='未见同题说法').map(p=>p.topic);"," }","}","const csvRoomTags=['全部线索','求购或寻源','业务提问','有话题待核','我提过的承诺','改期或取消','同单同题','顺序待核'];","function csvRoomTagsFor(e){"," const tags=['全部线索'];"," if(e.kind==='求购或寻源')tags.push(e.kind);"," if(e.kind==='提问')tags.push('业务提问');"," if(e.side==='本人'&&e.kind==='承诺')tags.push('我提过的承诺');"," if(['改期','取消','取消表述'].includes(e.kind))tags.push('改期或取消');"," if(e.pending?.length)tags.push('有话题待核');"," if(e.answer)tags.push('同单同题');"," if(e.unclear)tags.push('顺序待核');"," return tags;"]],[10823,22,["  if(!page.last||!live())continue;","  const rooms=[];","  for(const {room,orders} of index.values()){","   for(const list of orders.values())csvRoomTrace(list,threads);","   for(const item of room.items)if(item.duplicate)item.unclear=true;","   room.items.sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time)||a.line-b.line);","   rooms.push(room);"]],[11372,7,[" }"," else if(practice)openTool('练习关联提醒',origin?'仅核对内置虚构表，练习提醒与本机文件分开。':'虚构表。查看第 4 行及后续，再点“关联原句起草提醒”。点“添加提醒”才会在本机保存练习提醒。');"," else if(origin)openTool('核对提醒来源','请只选原批次的老C-evidence.csv。原句会在核对通过并由你点开后显示。');"," else if(roomTrial)openTool('群聊线索示例','点“有话题待核”，看看同名群里的运费有没有被误当成答复。');"," else if(mode==='rooms')openTool('本机群聊线索','选老C-evidence.csv，可同时选老C-群分类清单.csv。只查明确标为群聊的记录。');"," else if(circleTrial)openTool('跟进名单示例','虚构档案。先核对同名联系人，再回顾某一组的提问和承诺变化。示例不选文件、不发消息。');"," else if(mode==='circle')openTool('本机跟进名单','选老C-evidence.csv，可同时选择老C-relations-v2.csv 核实称呼。仅在本机处理。');"]],[11985,6,["    const thread=data.threads.get(item),list=thread?.list||[item],index=thread?.index||0;","    node(entry,'small',item.unclear?'时间或编号冲突，只核对本行。':list.length>1?","     '同单较早 '+index+' 条 · 较晚 '+(list.length-index-1)+' 条'+(item.answer?' · 后有同题说法':''):'未关联其他记录。');","    if(item.kind==='提问'&&!thread&&!item.unclear)","     node(entry,'small','没有可核对的单号，未关联其他消息。');","    if(item.parts){","     if(item.pending.length)node(entry,'strong','还需核对 · '+item.pending.join('、'));","     for(const p of item.parts){","      const at=p.at??p.note;","      if(at===undefined)continue;","      const source=list[at];","      const state=p.at===undefined?'另有'+source.kind+'，仍需核对':p.state;","      node(entry,'small',p.topic+' · '+state+' · '+witness(source));","      node(entry,'button','定位'+p.topic+'后续 · 第 '+source.line+' 行',()=>{","       if(!live())return;","       toggle.textContent='收起第 '+item.line+' 行';","       draw(Math.floor(at/6),source);","       detail.scrollIntoView({block:'nearest'});","      });","     }","    }","    const label='核对第 '+item.line+' 行'+(list.length>1?'及同单记录':'');","    const toggle=node(entry,'button',label,()=>{","     if(!live())return;"]],[11992,18,["     toggle.textContent='收起第 '+item.line+' 行';draw(Math.floor(index/6));","    });","    const detail=node(entry,'div','');detail.className='sheetTrack';","    function draw(n,target=null){","     if(!live())return;","     detail.replaceChildren();","     const slice=list.slice(n*6,n*6+6);","     if(list.length>6)node(detail,'small','同单记录 '+(n+1)+' / '+Math.ceil(list.length/6));","     for(const e of slice){","      node(detail,'strong',(e===item?'所选 · ':e===target?'定位到 · ':'')+e.kind+' · '+e.topic);","      node(detail,'small',witness(e)+' · 第 '+e.line+' 行');","     }","     const show=node(detail,'button','显示这组原句',async()=>{","      if(!live()||!show.isConnected||show.disabled)return;","      if(out.childElementCount)return draw(n,target);","      const valid=()=>live()&&show.isConnected;","      show.disabled=true;tip.textContent='正在核对…';","      try{"]],[12055,6,["  }","  const note=node(box,'details','');note.open=!visible.length;","  node(note,'summary','这些线索是怎么选的？');","  node(note,'p','“有话题待核”按提问条数计。每个话题只看最近一次提问之后的同题说法，可能来自提问者本人。单项取消只影响相应事项，整单取消会停止此前所有话题的追踪。记录不全时，没找到后续也可能已经答复。');","  node(note,'p','仅识别部分中文短句。按群编号分组，同名群不合并。“同单同题”指提问后同群同单出现至少一项相关说法，不一定是有效答复。重复编号、同日顺序不清或时区写法冲突时不串联。同一行可能属于多个筛选项。');","  node(note,'p','全表选定范围 '+stats.read.toLocaleString()+' 行。明确群聊 '+stats.group.toLocaleString()+' 行，私聊 '+stats.direct.toLocaleString()+' 行，类型不明 '+stats.unknown.toLocaleString()+' 行，类型冲突 '+stats.conflict.toLocaleString()+' 行。');","  node(note,'p','群编号不可用 '+stats.badId+' 行，空白、超过 180 字符或过滤 '+stats.hidden+' 行，线索日期无效或在未来 '+stats.undated+' 行，发言方向待核 '+stats.noSide+' 条。样本不足时请检查群类型列和日期。');"]],[12084,6,["   const labels=new Map();","   for(const e of items)labels.set(e.kind,(labels.get(e.kind)||0)+1);","   node(card,'small',[...labels].map(([k,n])=>k+' '+n).join(' · '));","   const missing=new Set(items.flatMap(e=>e.pending||[]));","   if(missing.size)node(card,'p','待核话题 · '+[...missing].join('、'));","   node(card,'button','回看群 '+r.no,()=>jump({room:r,page}));","  }","  if(page)node(box,'button','上一页群聊',()=>jump({page:page-1}));"]]];
+const before = 'f547b103a169abd4622d048f61e4a07350cd81eabf7b563af202881935a5371e';
+const after = '853821a1eb52435d7518ef55f6b79fdae9dcfc71c4e9c69404efe2f32f17923b';
+const input = document.getElementById('base');
+const statusLine = document.getElementById('status');
+const download = document.getElementById('save');
+let current = '', revision = 0;
+function clear() {
+  revision++;
+  if (current) URL.revokeObjectURL(current);
+  current = '';
+  download.hidden = true;
+  download.removeAttribute('href');
+  input.value = '';
+}
+async function hash(bytes) {
+  const result = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(result, x => x.toString(16).padStart(2, '0')).join('');
+}
+function supported() {
+  return location.protocol === 'file:' && globalThis.crypto && crypto.subtle &&
+    typeof TextDecoder === 'function' && typeof TextEncoder === 'function';
+}
+async function generate(file) {
+  clear();
+  const step = revision;
+  if (!supported()) {
+    statusLine.textContent = '请先解压源码，再用新版 Edge 或 Chrome 打开本机的 Try-313.html。';
+    return;
+  }
+  if (!file || !/^Secretary(?:-v0\.312)?\.html$/i.test(file.name) ||
+      file.size < 1192343 || file.size > 1250000) {
+    statusLine.textContent = '请选择同一目录下的 Secretary.html。不要选聊天表格、压缩包或启动脚本。';
+    return;
+  }
+  try {
+    statusLine.textContent = '正在核对原版…';
+    const raw = await file.arrayBuffer();
+    if (step !== revision) return;
+    const base = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(raw).replace(/\r\n/g, '\n');
+    const encoder = new TextEncoder();
+    if (await hash(encoder.encode(base)) !== before) throw Error();
+    if (step !== revision) return;
+    const lines = base.split('\n');
+    for (let i = updates.length - 1; i >= 0; i--) {
+      const [index, count, replacement] = updates[i];
+      lines.splice(index, count, ...replacement);
+    }
+    const result = encoder.encode(lines.join('\n'));
+    if (await hash(result) !== after) throw Error();
+    if (step !== revision) return;
+    current = URL.createObjectURL(new Blob([result], {type:'text/html;charset=utf-8'}));
+    download.href = current;
+    download.hidden = false;
+    statusLine.textContent = '校验通过。保存后，打开下载的 HTML 文件即可使用。';
+    download.focus();
+  } catch {
+    if (step !== revision) return;
+    clear();
+    statusLine.textContent = '版本或文件校验未通过。请用本次源码包里的 Secretary.html 重试。';
+  }
+}
+function reset() {
+  clear();
+  statusLine.textContent = supported() ? '只读取你选中的程序文件。' : '请在电脑上解压源码后，用新版 Edge 或 Chrome 打开本机的 Try-313.html。';
+  input.disabled = !supported();
+}
+input.addEventListener('change', () => generate(input.files[0]));
+window.addEventListener('pagehide', reset);
+reset();</script>
+</html>

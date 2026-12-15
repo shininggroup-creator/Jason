@@ -1,0 +1,76 @@
+"""Only explicitly registered links may connect two people."""
+import shutil
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+    p=b.new_page(viewport={'width':320,'height':800})
+    p.set_default_timeout(4000)
+    url='https://pilot.test/'
+    errors=[]
+    p.route(url,lambda r:r.fulfill(path=Path(__file__).with_name('Secretary.html'),content_type='text/html'))
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.on('request',lambda r:errors.append(r.url) if r.url!=url else None)
+    p.on('dialog',lambda d:d.accept())
+    p.goto(url)
+    p.wait_for_selector('#status:not(:empty)')
+    def click(t):
+        p.get_by_role('button',name=t,exact=True).click()
+    def query(t):
+        p.fill('section input',t)
+        p.press('section input','Enter')
+    def other(n):
+        p.get_by_label('对方代号').fill(n)
+    def origin(n):
+        p.get_by_label('起点代号').fill(n)
+    def result():
+        return p.inner_text('#tieResult')
+    query('关系图 林岚')
+    other('林岚')
+    click('登记关系')
+    assert '两个不同' in p.inner_text('#toolBody')
+    other('陈舟')
+    click('登记关系')
+    click('交换起点和对方')
+    click('登记关系')
+    assert '无需重复' in p.inner_text('#toolBody')
+    other('周远')
+    p.get_by_label('关系类型').select_option('引荐')
+    click('登记关系')
+    assert '陈舟 → 周远' in result()
+    origin('林岚')
+    assert '共同联系人 1 人' in result()
+    assert p.inner_text('.routeLine button')=='陈舟'
+    assert p.evaluate('document.querySelector("#tool").scrollWidth<=document.querySelector("#tool").clientWidth')
+    other('小夏')
+    click('登记关系')
+    origin('周远')
+    click('登记关系')
+    other('林岚')
+    assert '共同联系人 1 人' in result()
+    other('陈舟')
+    click('归档关系')
+    other('林岚')
+    assert '共同联系人 0 人' in result()
+    other('陈舟')
+    p.click('#tieResult summary')
+    click('恢复关系')
+    click('关闭')
+    p.click('#storage summary')
+    p.click('#save')
+    p.wait_for_selector('#source:text("自动保存")')
+    p.reload()
+    p.wait_for_selector('#source:text("自动保存")')
+    query('关系图 林岚')
+    other('周远')
+    assert '共同联系人 1 人' in result()
+    p.click('.routeLine button')
+    click('联系偏好')
+    p.get_by_label('联系状态').select_option('1')
+    click('保存联系偏好')
+    p.wait_for_selector('#tool',state='hidden')
+    query('关系图 林岚')
+    other('周远')
+    assert '共同联系人 0 人' in result()
+    assert not errors,errors
+    print('PASS: directed links, symmetric duplicates, common contacts, archive and restore, private and muted exclusions')

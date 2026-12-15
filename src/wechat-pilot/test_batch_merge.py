@@ -1,0 +1,115 @@
+"""Selective merge of batch marks across two browsers, separate from work updates."""
+from pathlib import Path
+import secrets
+import shutil
+import json
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+    url='https://pilot.test/'
+    errors=[]
+    def page():
+        p=b.new_page(viewport={'width':375,'height':820})
+        p.set_default_timeout(12000)
+        p.route(url,lambda r:r.fulfill(path=Path(__file__).with_name('Secretary.html'),content_type='text/html'))
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.on('request',lambda r:errors.append(r.url) if r.url!=url else None)
+        p.on('dialog',lambda d:d.accept())
+        p.goto(url)
+        p.wait_for_selector('#status:not(:empty)')
+        return p
+    secret=secrets.token_urlsafe(20)
+    def click(t):
+        p.get_by_role('button',name=t,exact=True).click()
+    def query(t):
+        p.fill('section input',t)
+        p.press('section input','Enter')
+    def add(subject):
+        p.click('#newWork')
+        p.fill('#subject',subject)
+        click('保存事项')
+        p.wait_for_selector('#editWork',state='hidden')
+    def vault():
+        if not p.is_visible('#export'):p.click('#vault summary')
+    def export():
+        vault()
+        p.check('#withAgenda')
+        p.fill('#pass',secret)
+        p.fill('#repeat',secret)
+        with p.expect_download() as dl:p.click('#export')
+        return dl.value.path().read_bytes()
+    def load(payload,compare=False):
+        vault()
+        p.locator('#bundle').set_input_files(dict(name='test.jsa',mimeType='application/octet-stream',buffer=payload))
+        p.fill('#pass',secret)
+        p.click('#compareBackup' if compare else '#recover')
+        p.wait_for_selector('#vaultHint:not(:has-text("正在处理"))')
+    def seed(count):
+        data='时间,联系人代号,发言方,内容\n'+''.join('2026-12-01 10:00,客户%02d,对方,测试文本\n'%i for i in range(count))
+        click('批量导入对话')
+        p.get_by_label('选择脱敏对话表格').set_input_files(dict(name='demo.csv',mimeType='text/csv',buffer=data.encode()))
+        click('检查表格')
+        click('确认批量导入')
+    def compare():
+        vault()
+        p.set_input_files('#bundle',dict(name='test.jsa',mimeType='application/octet-stream',buffer=payload))
+        p.fill('#pass',secret)
+        p.click('#compareProgress')
+        p.wait_for_selector('#vaultHint:not(:has-text("正在处理"))')
+    p=page()
+    seed(27)
+    p.evaluate('lastBatch.reviewed=new Set(lastBatch.list.slice(0,25).map(x=>x.name))')
+    add('确认发货安排')
+    payload=export()
+    p.close()
+    p=page()
+    seed(27)
+    p.evaluate("lastBatch.reviewed=new Set(['客户00','客户26'])")
+    before=p.evaluate('JSON.stringify(snapshotData())')
+    compare()
+    body=p.locator('#toolBody')
+    assert '仅备份已核对 24 人 · 仅本机 1 人 · 两边均已核对 1 人' in body.inner_text()
+    assert '测试文本' not in body.inner_text()
+    apply=p.get_by_text('补入所选核对标记',exact=True)
+    assert apply.is_disabled()
+    click('再看 20 位')
+    p.get_by_label('补入 客户24').check()
+    p.get_by_label('搜索进度代号').fill('客户01')
+    p.get_by_label('补入 客户01').check()
+    assert '已选 2 人' in body.inner_text()
+    p.get_by_label('搜索进度代号').fill('')
+    p.get_by_label('核对进度来源').select_option('仅本机')
+    assert '客户26' in body.inner_text()
+    p.get_by_text('复核已选名单',exact=True).click()
+    p.wait_for_selector('#toolBody details:has-text("客户24、客户01")')
+    click('关闭')
+    assert p.evaluate('lastBatch.reviewed.size')==2
+    compare()
+    p.get_by_label('补入 客户01').check()
+    p.get_by_label('补入 客户02').check()
+    p.evaluate('pauseScreen()')
+    p.click('#resume')
+    apply.click()
+    assert '重新比对' in body.inner_text()
+    click('关闭')
+    compare()
+    p.get_by_label('补入 客户01').check()
+    apply.click()
+    assert '本批已核对 3 / 27' in body.inner_text()
+    assert p.evaluate('JSON.stringify(snapshotData())')==before
+    click('关闭')
+    compare()
+    assert '仅备份已核对 23 人' in body.inner_text()
+    click('关闭')
+    load(payload,True)
+    click('补入临时视图')
+    assert p.evaluate("workItems.length===1 && [...lastBatch.reviewed].sort().join(',')==='客户00,客户01,客户26'")
+    p.close()
+    p=page()
+    seed(26)
+    compare()
+    assert '无法合并核对进度' in p.inner_text('#vaultHint')
+    assert p.evaluate('!lastBatch.reviewed.size')
+    assert not errors,errors
+    print('PASS selective merge, pagination, search, cancellation, pause, replay, work-only retention and mismatch')
+    b.close()

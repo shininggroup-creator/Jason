@@ -1,0 +1,20 @@
+@echo off
+setlocal DisableDelayedExpansion
+set "ROOT=%~dp0"
+cd /d "%SystemRoot%\System32" || exit /b 1
+if not exist "%ROOT%check_groups.py" goto missing
+if not exist "%ROOT%voice_plan.py" goto missing
+set "PYEXE="
+for %%I in (python.exe) do set "PYEXE=%%~$PATH:I"
+if not defined PYEXE goto missing
+if /i not "%PYEXE:WindowsApps=%"=="%PYEXE%" goto missing
+"%PYEXE%" -I -B -S -c "import sys;sys.exit(0 if sys.version_info >= (3,10) else 1)" 2>nul
+if errorlevel 1 goto missing
+"%PYEXE%" -I -B -S "%ROOT%check_groups.py" --pick 2>nul
+set "RESULT=%ERRORLEVEL%"
+pause
+exit /b %RESULT%
+:missing
+echo Extract the entire package. An existing Python 3.10 or newer is required.
+pause
+exit /b 1

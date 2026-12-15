@@ -1,0 +1,3 @@
+# Preserve the bytes checked by serve.py on Windows even with core.autocrlf=true.
+*.html text eol=lf
+*.cmd text eol=crlf

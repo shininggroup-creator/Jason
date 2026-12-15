@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选择群聊 · 语音转写</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f5f5f7; color:#1d1d1f; font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+main {width:min(100% - 36px,620px); margin:clamp(24px,5vh,56px) auto}
+header, .line, label, .actions {display:flex; align-items:center; justify-content:space-between; gap:10px}
+header {font-size:13px; color:#585862}
+header span {display:flex; align-items:center; gap:6px; color:#207452}
+header span::before {content:""; width:7px; height:7px; border-radius:50%; background:#2aa674}
+h1 {font-size:30px; margin:8px 0 4px; letter-spacing:-.5px}
+p {margin:0; font-size:14px; color:#60616a}
+section, footer {background:white; padding:16px; border-radius:20px; box-shadow:0 2px 10px #00000008}
+section {margin:20px 0 12px}
+button, input {font:inherit}
+button {border:0; padding:10px 14px; border-radius:12px; color:#0064cc; background:#eaf3ff; cursor:pointer; font-weight:600}
+button:disabled {color:#767680; background:#eeeef2; cursor:default}
+button:enabled:hover {filter:brightness(.96)}
+#save:enabled {background:#006ce0; color:white}
+#clear {background:none; padding-inline:0}
+#info, small {font-size:13px; color:#64646e}
+input[type=search] {width:100%; border:0; font-size:16px; padding:10px 12px; border-radius:12px; background:#f3f4f7; margin:14px 0 4px}
+label {padding:12px 2px; cursor:pointer; border-bottom:1px solid #ebebee}
+label:last-child {border-bottom:0; padding-bottom:2px}
+label span {flex:1; min-width:0; overflow-wrap:anywhere}
+label small {display:block; direction:ltr; unicode-bidi:isolate}
+input[type=checkbox] {width:21px; height:21px; margin:0; flex:none; accent-color:#006ce0}
+#empty {text-align:center; margin:20px 0 12px}
+[role=alert] {color:#ad2e22; margin-top:12px}
+[role=alert]:empty {display:none}
+footer {position:sticky; bottom:8px; box-shadow:0 4px 18px #0000000d}
+.actions {margin-top:10px; flex-wrap:wrap}
+#save {flex:1}
+.note {margin:12px 6px; font-size:13px; overflow-wrap:anywhere}
+#info {display:block; margin-top:10px}
+#orderGuide {margin-top:8px; font-size:13px}
+.ordinal {display:block; font-size:13px; color:#0064cc; font-variant-numeric:tabular-nums}
+#notice {color:#955209; font-size:13px}
+#handoff {margin:9px 0 0; font-size:13px; color:#2f5278; line-height:1.45; overflow-wrap:anywhere}
+#handoff:empty {display:none}
+#review {flex:none}
+#pager {margin-top:8px}
+#pager[hidden] {display:none}
+#chooseCatalog {background:#006ce0; color:white}
+#choose {flex:1}
+button {min-height:44px}
+label > small {max-width:35%; overflow-wrap:anywhere}
+label {scroll-margin-bottom:190px}
+@media (max-width:390px) {
+  main {width:calc(100% - 24px); margin-top:18px}
+  section, footer {padding:12px}
+  button {font-size:14px; padding-inline:10px}
+  strong {font-size:14px}
+  .line {gap:6px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>语音转写<span>仅在本机</span></header>
+<h1>选择群聊</h1>
+<p>默认不含任何群。请核对群名和编号，逐个勾选。换表会清空选择。</p>
+<section aria-label="群聊候选">
+  <div class="line">
+    <button id="chooseCatalog">选择群分类清单</button>
+    <input id="catalog" type="file" accept=".csv" hidden autocomplete="off">
+    <button id="choose">选择候选表</button>
+    <input id="file" type="file" accept=".csv" hidden autocomplete="off">
+  </div>
+  <small id="info" role="status"></small>
+  <p role="alert" id="error"></p>
+  <input id="search" type="search" placeholder="按群名筛选" aria-label="按群名筛选" autocomplete="off" spellcheck="false" disabled>
+  <p id="orderGuide" hidden>序号从 1 开始，不计表头。仅用于核对同一份下载的名单，修改或重排后旧序号失效。</p>
+  <nav class="line" id="pager" aria-label="群聊分页" hidden>
+    <button id="prev">上一页</button>
+    <small id="position"></small>
+    <button id="next">下一页</button>
+  </nav>
+  <div id="list"></div>
+  <p id="empty"></p>
+</section>
+<footer>
+  <div class="line">
+    <strong id="summary" role="status"></strong>
+    <button id="review" disabled>只看已选</button>
+  </div>
+  <p id="notice" role="status"></p>
+  <div class="actions">
+    <button id="clear" disabled>清空选择</button>
+    <button id="save" disabled>下载 groups.csv</button>
+  </div>
+  <p id="handoff" role="status"></p>
+</footer>
+<p class="note">只下载已选群的编号，不上传、不启动转写。编号须与本机任务表一致。关闭页面后不保留选择。</p>
+<p class="note">可直接打开 <code>老C-群分类清单.csv</code>，需有会话编号和群名。分类、语音条数可选，消息数不计入语音。</p>
+<p class="note">也可用本机仅从群聊生成的候选表，表头为 <code>conv_id,name,count</code>。两种表均使用 UTF-8，最多 2 MiB、5,000 行数据。</p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PAGE_SIZE = 50, CATALOG = "老C-群分类清单.csv";
+let groups = [], visible = [], generation = 0, excluded = 0;
+let page = 0, returnPage = 0, reviewing = false;
+const chosen = new Set(), reviewed = new Set();
+
+// Keep group identifiers compatible with voice_plan._identifier.
+function validId(id) {
+  const base = id.replace(/@chatroom$/, "");
+  return id.length <= 200 && [...id].length <= 100 && id === id.normalize("NFKC") &&
+    /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(base) &&
+    !/^(unknown|null|none|nan|na|0|未知|未确定|self|我)$/i.test(base) &&
+    !/密码|密钥|验证码|银行卡|身份证|证件|护照|登录凭证|账号|账户|令牌|私密|机密|敏感|家人|日记|财务|健康|password|secret|token|authorization|api.?key|credential|bank|passport|confidential|sensitive|(?:\p{Nd}[ -]*){10}/iu.test(id);
+}
+
+function* records(text) {
+  const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
+  while (field.lastIndex < text.length) {
+    const row = [];
+    let match;
+    do {
+      match = field.exec(text);
+      if (!match || row.length >= 256) throw Error();
+      row.push(match[1] === undefined ? match[2] : match[1].replaceAll('""', '"'));
+    } while (match[3] === ",");
+    yield row;
+  }
+}
+
+function columns(header, catalog) {
+  if (!catalog) {
+    if (header.length !== 3 || header.join(",") !== "conv_id,name,count") throw Error();
+    return {id:0, name:1, count:2, category:-1};
+  }
+  // Same normalization and conversation aliases as Secretary.html. Never
+  // silently privilege one of two possible conversation columns.
+  const fold = key => key.normalize("NFKC").trim().toLowerCase().replace(/[\s_./-]+/g, "");
+  const keys = header.map(fold);
+  if (keys.includes("") || new Set(keys).size !== keys.length) throw Error();
+  function index(aliases, required = false) {
+    const accepted = aliases.map(fold);
+    const found = keys.filter(key => accepted.includes(key));
+    if (found.length > 1 || (required && !found.length)) throw Error();
+    return keys.indexOf(found[0]);
+  }
+  return {
+    id:index(["conv_id", "chat_id", "conversation_id", "thread_id", "session_id", "talker_id",
+              "room_id", "group_id", "会话编号", "会话代号", "会话ID", "群ID", "群代号"], true),
+    name:index(["群名", "群名称", "group_name"], true),
+    category:index(["分类", "群分类", "category"]),
+    count:index(["语音条数", "语音数", "voice_count"])
+  };
+}
+
+function parse(text, catalog) {
+  const source = records(text);
+  const header = source.next().value;
+  if (!header) throw Error();
+  const col = columns(header, catalog);
+  const byId = new Map();
+  const validText = value => value.length <= 256 && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value);
+  let total = 0;
+  for (const row of source) {
+    if (++total > 5000) throw Error();
+    const id = row[col.id], name = row[col.name];
+    const category = row[col.category] ?? "", value = row[col.count] ?? "";
+    const unknown = catalog && !value;
+    // A malformed second occurrence invalidates the first as well.
+    if (byId.has(id) || row.length !== header.length || !validId(id) ||
+        !name.trim() || !validText(name) || !validText(category) ||
+        (!unknown && !/^(0|[1-9]\d{0,8})$/.test(value))) {
+      if (!catalog) throw Error();
+      byId.set(id, null);
+      continue;
+    }
+    byId.set(id, {id, name, category, count:unknown ? null : Number(value)});
+  }
+  const rows = [...byId.values()].filter(Boolean);
+  if (!total) throw Error();
+  return {rows, skipped:total - rows.length};
+}
+
+function remaining() {
+  const seen = reviewing ? reviewed : new Set(visible);
+  let hidden = 0;
+  for (const group of chosen) if (!seen.has(group)) hidden++;
+  return hidden;
+}
+
+function update() {
+  let total = 0, unknown = 0;
+  for (const group of chosen) {
+    if (group.count === null) unknown++;
+    else total += group.count;
+  }
+  const count = unknown ? unknown + " 个群待盘点" : total + " 条语音";
+  $("summary").textContent = "已选 " + chosen.size + " 个群 · " + count;
+  const hidden = remaining();
+  $("notice").textContent = hidden ? (reviewing
+    ? "还有 " + hidden + " 个已选群待复核，请翻页查看。"
+    : "有 " + hidden + " 个已选群不在当前页，请点「只看已选」复核后下载。") : "";
+  $("review").textContent = reviewing ? "收起已选" : "只看已选";
+  $("review").disabled = $("clear").disabled = !chosen.size;
+  $("save").disabled = !chosen.size || !!hidden;
+}
+
+// Keep both review numbering and CSV rows in source order, independent of clicks.
+function selectedInOrder() {
+  return groups.filter(group => chosen.has(group));
+}
+
+function render() {
+  const query = $("search").value.trim().toLowerCase();
+  const matches = reviewing ? selectedInOrder() : groups.filter(g =>
+    g.name.toLowerCase().includes(query) || g.category.toLowerCase().includes(query));
+  const pages = Math.ceil(matches.length / PAGE_SIZE);
+  page = Math.max(0, Math.min(page, pages - 1));
+  const offset = page * PAGE_SIZE;
+  visible = matches.slice(offset, offset + PAGE_SIZE);
+  $("orderGuide").hidden = !reviewing;
+  $("pager").hidden = pages <= 1;
+  $("prev").disabled = !page;
+  $("next").disabled = page + 1 >= pages;
+  $("position").textContent = (page + 1) + " / " + pages;
+  const list = document.createDocumentFragment();
+  for (const [index, group] of visible.entries()) {
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.autocomplete = "off";
+    box.checked = chosen.has(group);
+    box.onchange = () => {
+      if (box.checked) chosen.add(group);
+      else chosen.delete(group);
+      changedAfterDownload();
+      if (!reviewing) update();
+      else if (chosen.size) render();
+      else setReview(false);
+    };
+    const name = document.createElement("span");
+    name.textContent = group.name;
+    if (reviewing) {
+      reviewed.add(group);
+      const ordinal = document.createElement("b");
+      ordinal.className = "ordinal";
+      ordinal.textContent = "名单第 " + (offset + index + 1) + " 项";
+      name.prepend(ordinal);
+    }
+    const id = document.createElement("small");
+    id.textContent = group.id;
+    name.append(id);
+    if (group.category) {
+      const category = document.createElement("small");
+      category.textContent = group.category;
+      name.append(category);
+    }
+    const count = document.createElement("small");
+    count.textContent = group.count === null ? "待盘点" : group.count + " 条";
+    label.append(box, name, count);
+    list.append(label);
+  }
+  $("list").replaceChildren(list);
+  const status = groups.length || excluded ? "符合 " + matches.length + " / " + groups.length + " 个群" : "UTF-8 CSV";
+  $("info").textContent = status + (excluded ? " · 已排除 " + excluded + " 行" : "");
+  $("empty").textContent = groups.length ? "未找到匹配的群聊" : "选择本机清单后，在这里勾选群聊";
+  $("empty").hidden = matches.length > 0 || !!$("error").textContent;
+  $("search").disabled = !groups.length || reviewing;
+  $("search").hidden = reviewing;
+  update();
+}
+
+function setReview(active) {
+  reviewing = active;
+  reviewed.clear();
+  if (active) returnPage = page;
+  page = active ? 0 : returnPage;
+  render();
+  $("info").scrollIntoView({block:"start"});
+}
+
+function reset() {
+  generation++;
+  $("handoff").textContent = "";
+  groups = [];
+  excluded = page = returnPage = 0;
+  reviewing = false;
+  reviewed.clear();
+  chosen.clear();
+  $("search").value = $("error").textContent = $("file").value = $("catalog").value = "";
+  $("search").placeholder = "按群名筛选";
+  $("search").setAttribute("aria-label", $("search").placeholder);
+  render();
+}
+
+async function openFile(file, catalog) {
+  reset();
+  const current = generation;
+  if (!file) return;
+  if (catalog !== (file.name === CATALOG)) {
+    $("error").textContent = catalog ? "请选择文件名完全一致的 " + CATALOG : "请用「选择群分类清单」打开此表。";
+    render();
+    return;
+  }
+  try {
+    if (file.size > 2 * 1024 * 1024) throw Error();
+    const data = await file.arrayBuffer();
+    if (current !== generation) return;
+    const result = parse(new TextDecoder("utf-8", {fatal:true}).decode(data), catalog);
+    groups = result.rows;
+    excluded = result.skipped;
+    if (!groups.length) $("error").textContent = "没有可选群。请核对重复编号、过长的数字编号和异常行。";
+    if (catalog) $("search").placeholder = "按群名或分类筛选";
+    $("search").setAttribute("aria-label", $("search").placeholder);
+  } catch {
+    if (current !== generation) return;
+    $("error").textContent = "未载入。请检查表头是否唯一、CSV 格式、编码、文件大小和条数。";
+  }
+  render();
+}
+
+$("choose").onclick = () => $("file").click();
+$("chooseCatalog").onclick = () => $("catalog").click();
+$("file").onchange = () => openFile($("file").files[0], false);
+$("catalog").onchange = () => openFile($("catalog").files[0], true);
+$("search").oninput = () => { page = 0; render(); };
+$("next").onclick = () => { page++; render(); };
+$("prev").onclick = () => { page--; render(); };
+$("review").onclick = () => setReview(!reviewing);
+function changedAfterDownload() {
+  if ($("handoff").textContent) $("handoff").textContent = chosen.size
+    ? "选择已变，旧序号失效。原名单仍有效。请先停止原任务，再核对并下载新名单。"
+    : "这里只清空了勾选，不会取消原任务或撤回已发出的录音。";
+}
+$("clear").onclick = () => {
+  chosen.clear();
+  changedAfterDownload();
+  if (reviewing) setReview(false);
+  else render();
+};
+$("save").onclick = () => {
+  if (!chosen.size || remaining()) return;
+  const ids = selectedInOrder().map(g => g.id);
+  const csv = ["conv_id", ...ids, ""].join("\r\n");
+  const link = document.createElement("a");
+  link.download = "groups.csv";
+  link.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  link.click();
+  $("handoff").textContent = "已请求下载 " + ids.length + " 个群的名单。请核对保存位置。另存新文件不会替换运行中的名单。可双击 Check-Groups.cmd 只读盘点同一份名单。";
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+window.addEventListener("pagehide", reset);
+reset();
+</script>
+</body>
+</html>

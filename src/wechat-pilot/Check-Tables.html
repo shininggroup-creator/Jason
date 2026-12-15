@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-d4HZXwRb1+hPr5OUUxMV+hmk0H93uAeFJRr9mVzvOkM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>微信秘书 · 四表检查</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f7;color:#16171c;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+main{max-width:740px;margin:36px auto;padding:0 18px}
+header{display:flex;justify-content:space-between;color:#526780;font-size:14px}
+section{margin:12px auto;background:white;padding:clamp(16px,4vw,32px);border-radius:24px;box-shadow:0 4px 28px #23334d0a}
+h1{font-size:29px;margin:0 0 12px;letter-spacing:-.7px}
+p{margin:8px 0 16px}small,summary{color:#546175}
+input,button{font:inherit;max-width:100%;min-height:44px;border:0;padding:10px 16px;border-radius:14px;margin:5px 4px 5px 0}
+button,input::file-selector-button{background:#eaf2ff;border-radius:12px;color:#045ab9;border:0;cursor:pointer}
+input{display:block;background:#eff4fb;width:100%;margin:14px 0;padding:8px}
+input::file-selector-button{font:inherit;padding:9px 14px;margin-right:12px;background:#075ebc;color:#fff}
+input:disabled,button:disabled{opacity:.5}summary{cursor:pointer}code{font-size:14px;overflow-wrap:anywhere}#feedback{color:#145097;font-weight:600;margin-top:10px}
+#actions:empty,#counts:empty,#report:empty{display:none}button:focus-visible,input:focus-visible{outline:3px solid #0055bb}
+.schemaPlan{font-size:15px;line-height:1.55;color:#202833;overflow-wrap:anywhere}
+.schemaPlan h3{font-size:18px;margin:22px 0 8px}
+.schemaPlan>div{background:#f2f5fa;padding:12px 15px;border-radius:14px;margin:7px 0}
+.schemaPlan strong{display:block;font-size:15px}
+.schemaPlan .schemaOK strong{color:#09634c}
+.schemaPlan .schemaTodo strong,.schemaPlan .schemaColumns p{color:#834600}
+.schemaPlan .schemaColumns p{font-size:14px;margin:5px 0 0}
+.schemaPlan small{display:block;color:#47576c;font-size:14px;margin:5px 0}
+
+.qualityRow{padding:12px 0;border-top:1px solid #e6e8ee;overflow-wrap:anywhere}
+.schemaPlan button[aria-pressed=true]{background:#075cbd;color:white}
+summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
+#actions button:first-of-type{color:white;background:#075ebc}
+#counts>p{color:#145097;font-weight:600}
+</style>
+<main>
+<header><b>微信秘书</b><span>本机检查 · V0.385</span></header>
+<section><h1>四份表，哪些能用？</h1>
+<p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
+<label for="files">选择一至四份 CSV</label>
+<input type="file" accept=".csv" id="files" multiple disabled>
+<small>选表时每份最多读开头 64 KiB，只解码表头。另点统计按钮才检查整表。页面不联网、不保存结果，切到其他标签页会停止并清空。</small>
+<p><button id="sample" disabled>试用错列示例</button><button id="clear">清空本次检查</button></p>
+<details><summary>在电脑上找到这四份表</summary><p>在 Windows 文件选择框输入 <code>%LOCALAPPDATA%\WeChatSecretary</code>。支持以下文件。</p>
+<code>老C-monthly.csv</code><br><code>老C-relations-v2.csv</code><br><code>老C-群分类清单.csv</code><br><code>老C-evidence.csv</code><br>
+</details>
+<div role="status" id="feedback">正在检查运行环境…</div><noscript>需在本机浏览器中启用脚本才能检查。</noscript></section>
+<section id="actions"></section><section id="counts"></section>
+<section id="report"></section>
+<footer><small>继续查记录时，打开同目录的 Secretary.html，点“连接本机记录”。不要向他人发送这些文件。</small></footer>
+</main>
+<script>'use strict';
+const localSheetNames={"月度": "老C-monthly.csv", "人物": "老C-relations-v2.csv", "群分类": "老C-群分类清单.csv", "证据": "老C-evidence.csv"};
+const localSheetAliases={
+ "时间": "month year_month ym date datetime timestamp ts time sent_at message_time 月份 年月 月 时间 消息时间 日期 发言时间",
+ "会话编号": "conv_id chat_id conversation_id thread_id session_id talker_id room_id group_id 会话编号 会话代号 会话ID 群ID 群代号",
+ "人物编号": "person_id contact_id peer_id 人物编号 人物代号 人物ID 联系人ID 联系人代号",
+ "证据编号": "evidence_id 证据编号 证据ID",
+ "称呼": "display_name contact_name peer_name alias nickname remark name person 称呼 群名 群名称 名称 昵称 会话名称 备注名 联系人 人物 姓名",
+ "类别": "category classification group_type relation relationship topic tag label 类别 分类 群分类 群类型 类型 主题 标签 关系 关系类型",
+ "方向": "direction is_me speaker sender_role 方向 发言人 发送人 是否本人",
+ "数量": "count n total messages message_count msg_count total_msgs msg_total 数量 消息数 消息总数 消息条数 总条数 条数 记录数",
+ "摘要": "summary excerpt snippet preview quote note details evidence 片段 原文片段 摘要 内容摘要 证据摘要 节选 线索 证据",
+ "正文": "raw_text full_text message_text original_text original_content message_content 正文 完整原文 原文 消息正文 消息原文 全文",
+ "文本": "text content message body msg 内容 消息 文本 消息内容 聊天内容",
+ "来源行": "line line_no source_line source_row seq row_number 原件行号 原文行号 来源行号 行号 序号"
+};
+const csvFold=s=>s.normalize('NFKC').trim().toLowerCase();
+const csvHeading=s=>csvFold(s).replace(/[\s_./-]+/g,'');
+const csvPrivateHeader=s=>/密钥|密码|验证码|账号|账户|身份证|银行卡|护照|令牌|token|secret|password|auth|credential|api.?key|bank|passport/i.test(csvFold(s));
+const csvPrivateCell=s=>/密码|密钥|验证码|银行卡|身份证|护照号|登录凭证|password|secret|token|authorization|api.?key|(?:\d[ -]*){10}|\p{Cf}/iu.test(csvFold(s));
+function csvValidTime(raw){
+ const m=/^([0-9]{4})([-/])([0-9]{1,2})\2([0-9]{1,2})[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(raw.trim());
+ if(!m||Number(m[1])<1000)return false;
+ const d=new Date(Date.UTC(Number(m[1]),Number(m[3])-1,Number(m[4])));
+ return d.getUTCFullYear()===Number(m[1])&&d.getUTCMonth()===Number(m[3])-1&&d.getUTCDate()===Number(m[4]);
+}
+const csvStable=s=>s&&s.length<=100&&s===s.trim()&&!csvPrivateCell(s)&&
+ !/^(?:unknown|null|none|nan|n\/a|na|-|0|未知|未确定|self|我)$/i.test(csvFold(s));
+const csvIDRoles=['会话编号','人物编号','证据编号'];
+const csvTextRoles=['正文','文本','摘要'];
+class SheetFault extends Error{}
+// Diagnostics come from a closed vocabulary, never headers, cell contents,
+// exception strings, or the names/paths supplied by a file picker.
+const csvHelp=new Map([
+ ['empty',['空文件','确认导出已完成，再选择有表头的文件。']],
+ ['noRows',['只有表头，没有记录','核实证据导出范围及文件是否写完。']],
+ ['headerLength',['首行太长或没有换行','核对第一行是否为列名，且不超过 64 KiB。']],
+ ['noHeading',['列名为空','检查首行和分隔符之间的空列名。']],
+ ['sameHeading',['列名重复','确认每列用途，在副本中区分重复的列名。']],
+ ['delimiter',['分隔符不明确','检查首行能否用逗号、制表符、分号或竖线分成至少两列。']],
+ ['noColumns',['没有可核对的列','检查是否误选文件。保留受保护列的过滤规则。']],
+ ['width',['列数不符','检查多余或遗漏的分隔符。带分隔符或换行的文字要用双引号包住。']],
+ ['quote',['引号位置异常','检查引号是否从字段开头成对出现，字段内的双引号应写两次。']],
+ ['unclosed',['引号未闭合','从该条记录开头检查跨行文字和结尾的双引号。']],
+ ['length',['记录过长或引号未闭合','检查跨行引号。单条记录不能超过 524288 个字符。']],
+ ['limit',['列数超过 256','核对分隔符及导出列数。']],
+ ['encoding',['编码或字符异常','检查整份文件的编码、损坏字符和控制符。可重新导出为 UTF-8。']],
+ ['changed',['源表有变化','等导出完成并关闭编辑器后，重新选择同一批四表。']],
+ ['read',['未读完','检查文件是否仍可读取或被其他程序占用。']]
+]);
+class CsvDataFault extends SheetFault{
+ constructor(code,line=0,want=0,got=0){
+  const reason=csvHelp.has(code)?code:'read';
+  super((line?'第 '+line+' 行':'')+csvHelp.get(reason)[0]+'。'+csvHelp.get(reason)[1]);
+  this.code=reason;this.line=line;this.want=want;this.got=got;
+ }
+}
+function csvRow(raw,sep,line){
+ const cells=[];
+ let cell='',quoted=false,end=false;
+ function fault(){throw new CsvDataFault('quote',line)}
+ function push(){
+  if(cells.length>=256)throw new CsvDataFault('limit',line);
+  cells.push(cell);cell='';end=false;
+ }
+ for(let i=0;i<raw.length;i++){
+  const c=raw[i];
+  if(quoted){
+   if(c!=='"')cell+=c;
+   else if(raw[i+1]==='"'){cell+='"';i++}
+   else{quoted=false;end=true}
+  }else if(c===sep)push();
+  else if(end)fault();
+  else if(c==='"'){if(cell)fault();quoted=true}
+  else cell+=c;
+ }
+ if(quoted)throw new CsvDataFault('unclosed',line);
+ push();return cells;
+}
+// Version 376 shipped four tiny, unmarked examples. Match complete
+// decoded text only, and never classify by a month, a count or a filename.
+const deskExampleContents=Object.freeze({
+ "月度": "月份,数量\n2025-02,11",
+ "人物": "conv_id,person_id,称呼\nC2,P2,合成同名\nC3,P3,合成同名\nC4,P4,合成同名\nC5,P5,合成同名\nC6,P6,合成同名\nC7,P7,合成同名\nC8,P8,合成同名\nC9,P9,合成同名",
+ "群分类": "conv_id,群名\nG1,合成同名",
+ "证据": "conv_id,person_id,时间,is_me,chat_type,原文,msg_id,voice_transcript\nC2,P2,2025-02-02,0,private,单号 Q2 报价多少？,M2,\nC3,P3,2025-02-03,0,private,单号 Q3 报价多少？,M3,\nC4,P4,2025-02-04,1,private,单号 Q4 报价多少？,M4,\nC5,P5,2025-02-05,1,private,单号 Q5 报价多少？,M5,\nC6,P6,2025-02-06,1,private,单号 Q6 报价多少？,M6,\nC7,P7,2025-02-07,1,private,单号 Q7 报价多少？,M7,\nC8,P8,2025-02-08,1,private,我明天发货,M8,\nC9,P9,2025-02-09,1,private,单号 M8 我明天寄样品,M9,\nC9,P9,2025-02-10,0,private,[语音消息],M10,蓝色样品暂缓寄出，确认后再联系。\nC3,P3,2025-02-19,0,private,截止日标记,M11,\nG1,P9,2025-02-20,0,group,同名群里的另一个订单。,M12,"
+});
+function deskExamples(){
+ return Object.entries(deskExampleContents).map(([key,text])=>{
+  const raw=text.split('\n').map((row,i)=>row+(i?',1':',WX_DEMO_377')).join('\r\n');
+  return new File(['\ufeff',raw],localSheetNames[key],{type:'text/csv'});
+ });
+}
+async function csvInspect(file,headerOnly=false){
+ const name=Object.keys(localSheetNames).find(key=>localSheetNames[key]===file.name);
+ if(!name||!file.size)throw new SheetFault('请选择四种约定文件名的非空 CSV。');
+ let bytes=new Uint8Array(await file.slice(0,65536).arrayBuffer());
+ let encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
+ // Decode the header only in schema mode. Discard bytes past the first
+ // physical line before decoding, including incomplete body characters.
+ if(headerOnly){
+  const wide=encoding!=='utf-8',step=wide?2:1;
+  let stop=-1;
+  for(let i=0;i+step<=bytes.length;i+=step){
+   const c=!wide?bytes[i]:encoding==='utf-16le'?bytes[i]+256*bytes[i+1]:256*bytes[i]+bytes[i+1];
+   if(c===10||c===13){stop=i;break}
+  }
+  if(stop<0&&file.size>bytes.length)throw new CsvDataFault('headerLength');
+  if(stop>=0)bytes=bytes.subarray(0,stop);
+  if(!bytes.length)throw new CsvDataFault('noHeading');
+ }
+ const decode=()=>new TextDecoder(encoding,{fatal:true}).decode(bytes,{stream:!headerOnly&&file.size>bytes.length});
+ let sample;
+ try{sample=decode()}catch{
+  if(encoding!=='utf-8'||bytes[0]===239&&bytes[1]===187&&bytes[2]===191)throw new CsvDataFault('encoding');
+  encoding='gb18030';
+  try{sample=decode()}catch{throw new CsvDataFault('encoding')}
+ }
+ if(!headerOnly&&!/[\r\n]/.test(sample)&&file.size>bytes.length)throw new CsvDataFault('headerLength');
+ const line=sample.split(/[\r\n]/,1)[0];
+ if(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]/.test(line))throw new CsvDataFault('encoding');
+ let best=[],sep='',tie=false,problem=null;
+ for(const delim of [',','\t',';','|']){
+  let headers;
+  try{headers=csvRow(line,delim,1).map(h=>h.trim())}catch(error){
+   if(error instanceof CsvDataFault&&(!problem||error.code==='limit'))problem=error;
+   continue;
+  }
+  if(headers.length>best.length){best=headers;sep=delim;tie=false}
+  else if(headers.length===best.length)tie=true;
+ }
+ const labels=best.map(csvHeading);
+ if(!line.trim())throw new CsvDataFault('noHeading');
+ if(best.length<2&&problem)throw problem;
+ if(best.length<2||tie)throw new CsvDataFault('delimiter');
+ if(labels.includes(''))throw new CsvDataFault('noHeading');
+ if(new Set(labels).size!==best.length)throw new CsvDataFault('sameHeading');
+ // Reserve the transcript on every sheet, including manual column mapping.
+ const voiceIndex=labels.indexOf('voicetranscript');
+ const demoIndex=labels.indexOf('wxdemo377');
+ const exampleVersion=demoIndex!==-1?377:!headerOnly&&file.size<=4096&&
+  sample.replace(/\r\n?/g,'\n').replace(/\n$/,'')===deskExampleContents[name]?376:0;
+ const columns=best.map((h,i)=>i).filter(i=>i!==demoIndex&&i!==voiceIndex&&!csvPrivateHeader(best[i])&&!csvPrivateCell(best[i]));
+ if(!columns.length)throw new CsvDataFault('noColumns');
+ const roles={};
+ let voice=name==='证据'&&best[voiceIndex]==='voice_transcript';
+ for(const [role,list] of Object.entries(localSheetAliases)){
+  const allowed=list.split(' ').map(csvHeading),ids=columns.filter(i=>allowed.includes(labels[i]));
+  if(ids.length===1)roles[role]=ids[0];
+  if(ids.length>1&&csvTextRoles.includes(role))voice=false;
+ }
+ return {file,name,encoding,sep,headers:best,columns,roles,...(exampleVersion?{exampleVersion}:{}),...(voice?{voiceIndex}:{})};
+}
+function csvIdentityColumns(t,key){
+ const accepted=localSheetAliases[key].split(' ').map(csvHeading);
+ return t.headers.filter(h=>accepted.includes(csvHeading(h))).length;
+}
+function csvCommon(a,b){
+ const profiles=a.name==='人物'&&b.name==='证据'||a.name==='证据'&&b.name==='人物';
+ const keys=[];
+ for(const k of csvIDRoles){
+  const left=csvIdentityColumns(a,k),right=csvIdentityColumns(b,k);
+  if(profiles&&k==='会话编号'&&(!left||!right))return [];
+  if(profiles&&k==='人物编号'&&!!left!==!!right)return [];
+  if(!left||!right)continue;
+  // A conflicting or ambiguous common role must not silently broaden a query.
+  if(left!==1||right!==1||!(k in a.roles)||!(k in b.roles)||
+     csvHeading(a.headers[a.roles[k]])!==csvHeading(b.headers[b.roles[k]]))return [];
+  keys.push(k);
+ }
+ return keys;
+}
+// Summarise column positions and fixed role names only. Never export a header,
+// an unknown filename, a sample cell, a filepath or a row identifier.
+function csvHeaderPlan(files){
+ const roles=['时间','方向','会话编号','人物编号','正文','文本','摘要','数量','称呼','类别','证据编号'];
+ const cards=[],checks=[];
+ const col=(t,k)=>!!t&&Number.isInteger(t.roles[k]);
+ const matches=(t,k)=>{
+  const allowed=new Set(localSheetAliases[k].split(' ').map(csvHeading));
+  return t.headers.flatMap((name,i)=>allowed.has(csvHeading(name))?[i+1]:[]);
+ };
+ const headings={月度:['时间','数量'],人物:['会话编号','人物编号','称呼'],群分类:['会话编号','类别','称呼'],证据:['时间','方向','会话编号','正文','文本']};
+ for(const k of Object.keys(localSheetNames)){
+  const t=files.get(k);
+  if(!t)continue;
+  const found=[],problems=[];
+  for(const role of roles){
+   const list=matches(t,role);
+   if(col(t,role))found.push(role+' 第 '+(t.roles[role]+1)+' 列');
+   else if(list.length>1)problems.push(role+'有多个候选列（'+list.join('、')+'），请在副本中保留唯一对应列。');
+   else if(list.length)problems.push(role+'未参与识别，请检查第 '+list[0]+' 列。');
+  }
+  const missing=headings[k].filter(role=>!matches(t,role).length)
+   .filter(role=>!(k==='证据'&&['正文','文本'].includes(role))&&!(k==='群分类'&&['称呼','类别'].includes(role))&&!(k==='人物'&&role==='人物编号'));
+  if(missing.length)problems.push('未识别 '+missing.join('、')+'。');
+  if(k==='证据'){
+   if(!col(t,'正文')&&!col(t,'文本'))problems.push(col(t,'摘要')?'只有摘要能用于检索，需另备唯一正文或文本列。':'需要唯一正文或文本列才能复盘。');
+   if(col(t,'正文')&&col(t,'文本'))problems.push('逐行优先正文，空白时用通用文本。收支核对仍只取正文列。');
+   if(!t.columns.some(i=>['chattype','conversationtype','isgroup','会话类型','聊天类型','是否群聊'].includes(csvHeading(t.headers[i]))))
+    problems.push('未识别会话类型列。仅凭会话编号无法确认私聊日期。');
+  }
+  if(k==='群分类'&&!col(t,'称呼')&&!col(t,'类别'))problems.push('请提供唯一的群名或分类列。');
+  const sep={',':'逗号','\t':'制表符',';':'分号','|':'竖线'}[t.sep];
+  cards.push({name:k,format:t.headers.length+' 列 · '+sep+' · '+t.encoding.toUpperCase(),found,problems});
+ }
+ const e=files.get('证据'),p=files.get('人物'),m=files.get('月度'),g=files.get('群分类');
+ const canText=col(e,'正文')||col(e,'文本');
+ const review=canText&&col(e,'时间')&&col(e,'方向');
+ const wantsID=e&&csvIdentityColumns(e,'人物编号')>0;
+ const bindable=col(e,'会话编号')&&(!wantsID||col(e,'人物编号'));
+ const noEvidence='请先选证据表。';
+ const add=(label,ok,why,yes)=>checks.push({label,ok:!!ok,note:ok?yes:why});
+ const same=(a,b,k)=>col(a,k)&&col(b,k)&&csvHeading(a.headers[a.roles[k]])===csvHeading(b.headers[b.roles[k]]);
+ const need=!e?noEvidence:!review?'检查证据表的时间、发言方向、正文或文本列。':'检查会话编号及已有的人物编号列是否唯一。';
+ add('月报与收支',review,need,'选择“本机月报”。内容和金额仍要按原句核实。');
+ add('按人整理跟进',review&&bindable,need,'选择“本机跟进名单”。需明确私聊类型及可靠编号。');
+ const groupReady=canText&&col(e,'时间')&&col(e,'会话编号');
+ add('群聊线索',groupReady,!e?noEvidence:'检查证据表的时间、会话编号、正文或文本列。','选择“本机群聊线索”。需有可识别的群聊记录。');
+ const problem=[];
+ if(e&&p){
+  for(const role of csvIDRoles){
+   if(!csvIdentityColumns(e,role)||!csvIdentityColumns(p,role))continue;
+   if(!same(e,p,role))problem.push(role+'列名不同或不唯一');
+  }
+  if(!col(p,'会话编号'))problem.push('人物表缺唯一会话编号');
+  if(!!csvIdentityColumns(p,'人物编号')!==!!wantsID)problem.push('两表提供的人物编号不齐');
+  if(!col(p,'称呼'))problem.push('人物表缺唯一称呼');
+ }
+ const shared=e&&p?csvCommon(e,p):[];
+ add('用称呼找人并回顾',review&&bindable&&shared.includes('会话编号')&&!problem.length,
+  !e?noEvidence:!p?'还需人物表。':problem.length?problem.join('。')+'。先确认编号含义相同，不能依靠同名匹配。':need,
+  '选择“本机人物回顾”。还需核实编号确实对应同一个人。');
+ add('群名与分类',groupReady&&g&&csvCommon(e,g).includes('会话编号')&&(col(g,'称呼')||col(g,'类别')),
+  !g?'还需群分类表。':!e?noEvidence:!groupReady?'先核对群聊线索缺列。':'请检查会话编号和其他共有编号列是否同名且唯一，群分类表还需唯一的群名或分类列。',
+  '可核对群编号，群名不作为关联依据。');
+ add('月度数量对照',review&&col(m,'时间')&&col(m,'数量'),!m?'还需月度表。':!review?need:'月度表需要唯一的月份列和数量列。',
+  '对照还要求一月一行、条数为非负整数。');
+ return {cards,checks};
+}
+function csvShowPlan(out,plan,make){
+ const area=make(out,'div','');area.className='schemaPlan';
+ const n=plan.checks.filter(x=>x.ok).length;
+ make(area,'h3','表头支持 '+n+' 项查询，共 '+plan.checks.length+' 项');
+ make(area,'p','只核对列结构。未核实正文、编号值、文件完整性或导入结果。只选部分表也能使用相应功能。');
+ for(const row of plan.checks){
+  const line=make(area,'div','');line.className=row.ok?'schemaOK':'schemaTodo';
+  make(line,'strong',row.label+' · '+(row.ok?'列已具备':'待补齐'));
+  make(line,'small',row.note);
+ }
+ make(area,'h3','逐表核对');
+ for(const t of plan.cards){
+  const row=make(area,'div','');row.className='schemaColumns';
+  make(row,'strong',t.name+' · '+t.format);
+  make(row,'small',t.found.join('，')||'未识别标准列。');
+  for(const note of t.problems)make(row,'p',note);
+ }
+ make(area,'small','编码按表头初判，纯英文列名可能无法区分 UTF-8 与 GB18030。请保留原表，仅在副本修正。不要在聊天或仓库里粘贴原始记录。');
+}
+
+function csvOrder(raw){
+ if(!raw||raw.length>16000||csvPrivateCell(raw))return '';
+ const s=raw.normalize('NFKC');
+ const marks=[...s.matchAll(/(?:订单号?|单号|\border\b\s*(?:no[.]?\s+)?)\s*[:：]?\s*#?\s*|#\s*/ig)];
+ if(marks.length!==1||/(?:[a-z][a-z0-9+.\-]{0,15}:\/\/|www\.)/i.test(s))return '';
+ if(marks[0][0].startsWith('#')&&marks[0].index&&!/\s/.test(s[marks[0].index-1]))return '';
+ const tail=s.slice(marks[0].index+marks[0][0].length);
+ const id=/^[A-Za-z0-9][A-Za-z0-9_-]{1,23}(?![A-Za-z0-9_-])/.exec(tail)?.[0];
+ if(!id||!/[0-9]/.test(id)||!/[A-Za-z]/.test(id)||/[-_]$/.test(id))return '';
+ const rest=tail.slice(id.length);
+ if(/^\s*(?:[./+、,&]|和|及|或|与|and\b|or\b)\s*#?[A-Za-z0-9]/i.test(rest))return '';
+ if(/^\s+[A-Za-z_-]*[0-9]/.test(rest))return '';
+ return id.toUpperCase();
+}
+
+function csvDefault(t,linked=false){
+ const priority={'月度':['时间','摘要','数量'],'人物':['称呼','类别','人物编号','会话编号'],'群分类':['称呼','类别','会话编号'],'证据':[...csvTextRoles,'来源行']}[t.name];
+ const choices=priority.filter(k=>k in t.roles);
+ if(t.name==='证据'&&csvTextRoles.filter(k=>k in t.roles).length>1)return 'texts';
+ if(linked&&!choices.length)return null;
+ return String(t.roles[choices[0]]??t.columns[0]);
+}
+// Calendar labels follow the exporting computer. Month-only values stay month-only.
+function csvCalendar(raw){
+ const s=raw?.trim();
+ if(!s||s.length>48)return '';
+ let m=/^([1-9]\d{3})年(\d{1,2})月(?:(\d{1,2})日)?$/.exec(s);
+ if(!m){
+  const match=/^([1-9]\d{3})([-/])(\d{1,2})(?:\2(\d{1,2}))?((?:T| ).+)?$/.exec(s);
+  if(!match||match[5]&&!csvValidTime(s))return '';
+  m=[s,match[1],match[3],match[4]];
+ }
+ if(+m[2]<1||+m[2]>12)return '';
+ const month=m[1]+'-'+m[2].padStart(2,'0');
+ if(!m[3])return month;
+ const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+ return d.getUTCDate()===+m[3]?month+'-'+m[3].padStart(2,'0'):'';
+}
+function csvSide(t,row){
+ const i=t.roles['方向'];
+ if(i===undefined||row[i].length>20)return '未知';
+ const value=csvFold(row[i]);
+ if(['isme','是否本人'].includes(csvHeading(t.headers[i]))){
+  if(['1','true','是'].includes(value))return '本人';
+  if(['0','false','否'].includes(value))return '其他';
+ }
+ if(['我','本人','self','me','outgoing','out','发出'].includes(value))return '本人';
+ if(['对方','他人','other','incoming','in','收到'].includes(value))return '其他';
+ return '未知';
+}
+function csvTrackFields(t){
+ if(t.name!=='证据'||!('时间' in t.roles)||!('会话编号' in t.roles))return null;
+ const roles=['会话编号'];
+ const aliases=localSheetAliases['人物编号'].split(' ').map(csvHeading);
+ if(t.headers.some(h=>aliases.includes(csvHeading(h)))){
+  if(!('人物编号' in t.roles))return null;
+  roles.push('人物编号');
+ }
+ return roles;
+}
+
+const csvSides=['全部','本人','其他','未知'];
+function csvTopicCheck(t,col,query){
+ const valid=t.name==='证据'&&'时间' in t.roles&&csvTextRoles.some(k=>
+  k in t.roles&&(col==='texts'||col===String(t.roles[k])));
+ if(!valid)throw new SheetFault('逐月查词需要可识别的时间列。请选证据表的正文、文本、摘要或联合搜索。');
+ if(!csvFold(query).trim()||query.length>160||csvPrivateCell(query))
+  throw new SheetFault('先在上方输入一个主题，例如“交付”“睡眠”或“我想做”。多个词需在同一格出现。');
+}
+
+function csvRoomType(fields,row){
+ let group=fields.group||/@chatroom$/i.test((row[fields.room]||'').trim()),direct=false;
+ for(const [i,h] of fields.type){
+  const v=csvFold(row[i]),flag=h==='isgroup'||h==='是否群聊';
+  if((flag?['1','是','true']:['group','chatroom','群聊','群']).includes(v))group=true;
+  if((flag?['0','否','false']:['direct','private','single','私聊','单聊']).includes(v))direct=true;
+ }
+ return group?(direct?'conflict':'group'):(direct?'direct':'unknown');
+}
+
+async function csvMonthReference(t,bound,live,progress){
+ const counts=new Map();
+ if(bound||!t)return {counts,note:bound?'仅核对关联范围，不与月度全表对照。':'未选月度表。可同时选择两表核对每月行数。'};
+ const date=t.roles['时间'],col=t.roles['数量'];
+ if(t.name!=='月度'||date===undefined||col===undefined)return {counts,note:'月度表缺少唯一的月份或数量列，本次仅看证据表。'};
+ let rejected=0;
+ function visit(row){
+  const month=csvCalendar(row[date]),value=row[col].trim();
+  if(!month||month<'1990-01'||month.slice(0,7)>'2100-12'){rejected++;return}
+  const key=month.slice(0,7);
+  counts.set(key,counts.has(key)||month.length!==7||!/^(0|[1-9]\d{0,8})$/.test(value)?null:Number(value));
+ }
+ try{
+  for await(const page of csvPages(t,String(col),'',null,live,(pct,n)=>progress(pct,n,'月度表'),131072,'',{visit})){
+   if(page.last&&live())return {counts,note:'月度表只取月份明确且当月唯一的整数数量。日期无法识别 '+rejected+' 行。'};
+  }
+ }catch{return {counts:new Map(),note:'月度表无法完整读取，已停用整表对照。可单独检查文件。'}}
+ return null;
+}
+
+async function* csvPages(t,col,query,bound,live,progress,step=131072,period='',audit=null,order=null,topicSide=''){
+ if(topicSide){
+  csvTopicCheck(t,col,query);
+  if(order||audit||!csvSides.includes(topicSide)||period!=='unknown'&&(!period||period.length!==7))
+   throw new SheetFault('请返回逐月查词并重新选择月份。');
+ }
+ if(order&&(!bound?.length||t.name!=='证据'||!order.code||Number(col)!==order.index||
+  !['正文','文本'].some(k=>t.roles[k]===order.index)))throw new SheetFault('请在明确的文字列核对单笔订单。');
+ if(period&&(!bound?.length&&!topicSide||t.name!=='证据'||!('时间' in t.roles)||period!=='unknown'&&csvCalendar(period)!==period))throw new SheetFault('选择的时间范围无效。');
+ const {roles,file}=t,columns=col==='texts'&&t.name==='证据'?csvTextRoles.filter(k=>k in roles).map(k=>roles[k]):[Number(col)];
+ const exact=columns.length===1&&csvIDRoles.some(k=>roles[k]===columns[0]),words=csvFold(query).split(/\s+/).filter(Boolean);
+ if(!columns.length||columns.some(i=>!t.columns.includes(i)))throw new SheetFault('请选择有效列。');
+ if((!words.length&&!bound?.length&&!audit)||query.length>160||csvPrivateCell(query)&&!(columns.length===1&&roles['时间']===columns[0]&&csvValidTime(query)))throw new SheetFault('请输入非敏感关键词。');
+ if(exact&&words.length&&!csvStable(query))throw new SheetFault('请输入完整有效编号。');
+ const decoder=new TextDecoder(t.encoding,{fatal:true});
+ let line=1,start=1,records=0,count=0,held=0,size=0,batch=[],head=true,quoted=false,tail='',cr=false;
+ function accept(raw){
+  if(raw.length>524288)throw new SheetFault('第 '+start+' 行过长，请改用 CSV.cmd。');
+  if(!raw&&!head)return;
+  const row=csvRow(raw,t.sep,start);
+  if(row.length!==t.headers.length)throw new SheetFault('第 '+start+' 行列数不符。');
+  if(head){
+   if(row.some((h,i)=>h.trim()!==t.headers[i]))throw new SheetFault('源表有变化，请重新选择。');
+   head=false;return;
+  }
+  records++;
+  if(bound&&bound.some(([i,v])=>row[i]!==v))return;
+  if(audit?.visit){audit.visit(row,start);return}
+  if(audit){
+   if(audit.inspect)audit.inspect(row,start);
+   const i=columns.find(i=>row[i].trim());
+   if(i===undefined){audit.blank++;return}
+   if(csvPrivateCell(row[i])){held++;return}
+   count++;
+   audit[i===roles['正文']?'full':i===roles['文本']?'text':'summary']++;
+   if(audit.fields?.every(k=>csvStable(row[roles[k]]))){
+    audit.linked++;
+    const d=csvCalendar(row[roles['时间']]);
+    if(d)audit.month++;
+    if(d.length===10)audit.day++;
+   }
+   return;
+  }
+  if(order&&csvOrder(row[order.index])!==order.code)return;
+  const calendar=period?csvCalendar(row[roles['时间']]):'';
+  if(period&&(period==='unknown'?!!calendar:!calendar.startsWith(period)))return;
+  if(topicSide&&topicSide!=='全部'&&csvSide(t,row)!==topicSide)return;
+  for(const i of columns){
+   const value=row[i];
+   if(!value.trim())continue;
+   if(exact&&words.length){if(value!==query)continue}
+   else if(words.length){
+    const text=csvFold(value);
+    if(words.some(w=>!text.includes(w)))continue;
+   }
+   if(csvPrivateCell(value)&&!(roles['时间']===i&&csvValidTime(value))){held++;return}
+   const keys={};
+   for(const k of csvIDRoles)if(k in roles&&csvStable(row[roles[k]]))keys[k]=row[roles[k]];
+   count++;size+=value.length;
+   batch.push({line:start,column:t.headers[i],value,keys,calendar:period?calendar:csvCalendar(row[roles['时间']]),side:csvSide(t,row)});return;
+  }
+ }
+ for(let offset=0;offset<file.size;offset+=step){
+  if(!live())return;
+  const end=Math.min(offset+step,file.size);
+  const bytes=await file.slice(offset,end).arrayBuffer();
+  if(!live())return;
+  const part=decoder.decode(bytes,{stream:end<file.size});
+  if(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]/.test(part))throw new SheetFault('编码或字符异常，请核对源表。');
+  let from=0;
+  for(let i=0;i<part.length;i++){
+   const c=part[i];
+   if(c==='"')quoted=!quoted;
+   if(c==='\n'&&cr){cr=false;if(!quoted)from=i+1;continue}
+   cr=c==='\r';
+   if(!cr&&c!=='\n')continue;
+   line++;
+   if(quoted)continue;
+   accept(tail+part.slice(from,i));tail='';from=i+1;start=line;
+   if(batch.length>=20||size>=180000){
+    yield {batch,records,count,held,last:false};
+    if(!live())return;
+    batch=[];size=0;
+   }
+  }
+  tail+=part.slice(from);
+  if(tail.length>524288)throw new SheetFault('第 '+start+' 行过长或引号未闭合，请核对源表。');
+  if(end<file.size)progress(Math.floor(100*end/file.size),records);
+ }
+ if(!live())return;
+ if(quoted)throw new SheetFault('第 '+start+' 行引号未闭合。');
+ if(tail)accept(tail);
+ if(head)throw new SheetFault('文件没有有效表头。');
+ yield {batch,records,count,held,last:true};
+}
+// Count rows in disjoint buckets, not people or unique messages. Keep no
+// text, identifiers, or conversation names. Samples are physical line numbers.
+// Explicit identity check. Only aggregate counts and example line numbers
+// leave this scan. Do not read labels or use them for matching.
+function profileCounter(t,p,record=null){
+ const roles=csvCommon(t,p);
+ if(t.name!=='证据'||p.name!=='人物'||!roles.includes('会话编号'))
+  throw new SheetFault('两表需要同名且唯一的会话编号。如果有一表提供人物编号，两表都须提供同名且唯一的人物编号。请先核实编号体系。');
+ const index=new Map(),dual=roles.includes('人物编号');
+ // A room-only match is useful for diagnostics, never for a join.
+ const rooms=roles.length>1?new Map():null;
+ const room=t.roles['会话编号'];
+ const type=t.columns.map(i=>[i,csvHeading(t.headers[i])]).filter(([,h])=>
+  ['chattype','conversationtype','isgroup','会话类型','聊天类型','是否群聊'].includes(h));
+ const chat={room,type,group:/^(groupid|roomid|群id|群代号)$/.test(csvHeading(t.headers[room]))};
+ const people={total:0,bad:0,repeated:0,single:0,linked:0,unused:0};
+ const evidence={total:0,group:0,unknown:0,bad:0,repeated:0,missing:0,conflict:0,matched:0};
+ const examples={};
+ function note(code,line){
+  const lines=examples[code]??=[];
+  if(lines.length<3)lines.push(line);
+ }
+ const identity=(table,row)=>{
+  const parts=roles.map(k=>row[table.roles[k]]);
+  return parts.every(csvStable)?JSON.stringify(parts):'';
+ };
+ function person(row,line){
+  people.total++;
+  const id=identity(p,row);
+  const roomId=row[p.roles['会话编号']];
+  if(rooms&&csvStable(roomId)){
+   const found=rooms.get(roomId);
+   if(found){if(!found.second)found.second=line}
+   else{
+    if(rooms.size>=50000)throw new SheetFault('人物表会话编号超过五万组，请分批核对。');
+    rooms.set(roomId,{first:line,second:0});
+   }
+  }
+  if(!id){people.bad++;note('badPerson',line);return}
+  const found=index.get(id);
+  if(found){
+   if(found.count===1){found.second=line;note('repeatedPerson',found.line);people.repeated++}
+   found.count++;people.repeated++;note('repeatedPerson',line);return;
+  }
+  if(index.size>=50000)throw new SheetFault('人物编号组合超过五万组，未展示不完整的核对结果。');
+  const item={count:1,line,seen:false,rows:0,last:'',namesakes:0};
+  index.set(id,item);
+  return item;
+ }
+ function entry(row,line){
+  evidence.total++;
+  const kind=csvRoomType(chat,row);
+  if(kind==='group'){evidence.group++;return}
+  if(kind!=='direct'){evidence.unknown++;note('unknown',line);return}
+  const id=identity(t,row);
+  if(!id){evidence.bad++;note('badEntry',line);record?.('badEntry',line);return}
+  const found=index.get(id);
+  if(!found){
+   const other=rooms?.get(row[room]);
+   if(other){
+    evidence.conflict++;note('conflict',line);record?.('conflict',line,other.first,other.second);
+   }else{
+    evidence.missing++;note('missing',line);record?.('missing',line);
+   }
+   return;
+  }
+  if(found.count!==1){
+   evidence.repeated++;note('repeated',line);record?.('repeated',line,found.line,found.second);return;
+  }
+  found.seen=true;evidence.matched++;return found;
+ }
+ function finish(){
+  for(const item of index.values())if(item.count===1){
+   people.single++;
+   if(item.seen)people.linked++;else{people.unused++;note('unused',item.line)}
+  }
+  if(people.total!==people.bad+people.repeated+people.single||
+     evidence.total!==evidence.group+evidence.unknown+evidence.bad+evidence.repeated+evidence.missing+evidence.conflict+evidence.matched)
+   throw new SheetFault('核对数量不一致，请重新选表。');
+  return {roles,dual,people,evidence,examples};
+ }
+ function lookup(keys){
+  const parts=roles.map(k=>keys[k]);
+  return parts.every(csvStable)?index.get(JSON.stringify(parts)):null;
+ }
+ function status(keys){
+  const item=lookup(keys);
+  return !item?0:item.count>1?2:item.seen?3:1;
+ }
+ function card(keys){
+  const item=lookup(keys);
+  if(!item?.seen||item.count!==1)return null;
+  return {rows:item.rows,last:item.last,namesakes:item.namesakes};
+ }
+ return {person,entry,finish,status,card,lookup};
+}
+async function csvProfileCheck(t,p,live,progress){
+ const {person,entry,finish}=profileCounter(t,p);
+ for(const [table,visit] of [[p,person],[t,entry]]){
+  if(!live())return null;
+  let done=false;
+  for await(const page of csvPages(table,String(table.roles['会话编号']),'',null,live,
+    (pct,n)=>progress(pct,n,table.name+'表'),131072,'',{visit})){
+   if(page.last)done=true;
+  }
+  if(!done||!live())return null;
+ }
+ return finish();
+}
+function csvProfileView(host,data,make){
+ const {roles,dual,people:p,evidence:e,examples}=data;
+ const fmt=n=>n.toLocaleString(),area=make(host,'div','');area.className='schemaPlan';
+ make(area,'h3','两张表里，哪些档案能对上？');
+ make(area,'strong','私聊匹配 '+fmt(e.matched)+' 行 · 对应唯一档案 '+fmt(p.linked)+' 份');
+ make(area,'p','按'+roles.join('、')+'的完整值核对。同名不合并，重复编号不选第一条。只统计明确私聊，不核实身份、方向、正文或日期。');
+ if(!dual)make(area,'small','两表都没有人物编号。只能核对会话，无法确认个人身份。');
+ make(area,'h3','人物表 · '+fmt(p.total)+' 行');
+ make(area,'small','编号组合唯一 '+fmt(p.single)+' 行，含未匹配私聊的档案。');
+ function line(title,n,k){
+  if(!n)return;
+  const row=make(area,'div','');row.className='qualityRow';
+  make(row,'strong',title+' · '+fmt(n)+' 行');
+  make(row,'small','示例起始行 '+examples[k].join('、'));
+ }
+ line('档案编号待核',p.bad,'badPerson');line('档案编号组合重复',p.repeated,'repeatedPerson');
+ line('未匹配明确私聊',p.unused,'unused');
+ make(area,'h3','证据表 · '+fmt(e.total)+' 行');
+ make(area,'small','群聊另列 '+fmt(e.group)+' 行，不参与私聊档案核对。');
+ line('类型不明或冲突',e.unknown,'unknown');line('私聊编号待核',e.bad,'badEntry');
+ line('私聊找不到同会话档案',e.missing,'missing');
+ line('私聊会话相同，其他编号缺失或不一致',e.conflict,'conflict');
+ line('私聊对应多份档案',e.repeated,'repeated');
+ make(area,'p','每类最多列三处物理行号，含表头和单元格内的换行。请在本机副本中检查原编号。未匹配可能是导出范围不同，不能据此认定没有来往。');
+}
+function csvQualityIndex(t,reference){
+ const names=['可核私聊','群聊','类型冲突','日期不全','编号待核','方向未知','类型未知','无正文或文本','已过滤'];
+ const months=new Map(),fields=csvTrackFields(t),roles=t.roles;
+ const col=roles['正文']??roles['文本'],room=roles['会话编号'];
+ const type=t.columns.map(i=>[i,csvHeading(t.headers[i])]).filter(([,h])=>
+  ['chattype','conversationtype','isgroup','会话类型','聊天类型','是否群聊'].includes(h));
+ const chat={room,type,group:/^(groupid|roomid|群id|群代号)$/.test(csvHeading(t.headers[room]||''))};
+ function group(key){
+  if(!months.has(key))months.set(key,{month:key,total:0,counts:Array(names.length).fill(0),lines:names.map(()=>[])});
+  return months.get(key);
+ }
+ const all=group('全部');
+ function add(summary,k,line){
+  summary.total++;summary.counts[k]++;
+  if(k>=2&&summary.lines[k].length<3)summary.lines[k].push(line);
+ }
+ function inspect(row,line){
+  const date=csvCalendar(row[roles['时间']]),mo=date.slice(0,7);
+  const dated=mo>='1990-01'&&mo<='2100-12';
+  const kind=csvRoomType(chat,row),primary=row[col];
+  const code=kind==='conflict'?2:kind==='group'?1:
+   !dated||date.length!==10?3:
+   !fields||!fields.every(k=>csvStable(row[roles[k]]))?4:
+   csvSide(t,row)==='未知'?5:kind!=='direct'?6:
+   !primary?.trim()?7:csvPrivateCell(primary)?8:0;
+  add(all,code,line);add(group(dated?mo:'日期未知'),code,line);
+ }
+ function finish(){
+  for(const month of reference.counts.keys())group(month);
+  months.delete('全部');
+  const records=[...months.values()].sort((a,b)=>b.month.localeCompare(a.month));
+  for(const r of records){
+   const n=reference.counts.get(r.month);
+   r.reference=n;
+   r.comparison=r.month==='日期未知'?'日期未知':n===null?'月度值待核':
+    n===undefined?(reference.counts.size?'仅证据表':'无从对照'):
+    !r.total?'仅月度表':n===r.total?'行数相同':'行数不同';
+   if(typeof n==='number'&&r.total)r.delta=r.total-n;
+  }
+  return {all,records,names,note:reference.note};
+ }
+ return {inspect,finish};
+}
+async function csvQualityScan(t,monthly,live,progress){
+ if(!live())return null;
+ const reference=monthly?await csvMonthReference(monthly,null,live,progress):
+  {counts:new Map(),note:'仅统计证据表。需要对照时，请一并选择月度表，再点“核对证据表与月度表”。'};
+ if(!live()||!reference)return null;
+ const index=csvQualityIndex(t,reference);
+ const base=await csvAudit(t,live,(pct,n)=>progress(pct,n,'证据表'),index.inspect);
+ if(!base||!live())return null;
+ const report=index.finish();
+ if(base.total!==report.all.total||base.total!==report.records.reduce((n,r)=>n+r.total,0))
+  throw new SheetFault('证据表统计不一致，请重新选表。');
+ return {base,report};
+}
+function csvQualityView(host,report,live,make){
+ const {all,names,records}=report;
+ const area=make(host,'div','');area.className='schemaPlan';
+ const count=n=>n.toLocaleString();
+ const faults=r=>r.total-r.counts[0]-r.counts[1];
+ const diff=r=>['月度值待核','仅证据表','仅月度表','行数不同'].includes(r.comparison);
+ make(area,'h3','用于回顾一段关系的记录');
+ make(area,'strong','可核私聊 '+count(all.counts[0])+' 行 · 群聊另列 '+count(all.counts[1])+' 行 · 待核 '+count(faults(all))+' 行');
+ make(area,'p','按日期、会话与已有的人物编号、方向、明确的私聊标记及优先文字列检查。每行仅计一个原因。不能证明身份正确、聊天完整或编号不重复。');
+ const guide=['','群聊可在群聊线索核对。','群标识与私聊标记矛盾。','缺少有效年月日或仅精确到月。','会话或人物编号缺失、冲突或不可用。','发言方向无法确认。','没有明确标为私聊。','优先列为空或只有摘要。','包含受保护内容，跳过。'];
+ function reasons(parent,r){
+  const details=make(parent,'details','');
+  make(details,'summary','查看待核原因和行号');
+  for(let i=2;i<names.length;i++){
+   if(!r.counts[i])continue;
+   make(details,'p',names[i]+' '+count(r.counts[i])+' 行 · '+guide[i]);
+   make(details,'small','示例起始行 '+r.lines[i].join('、'));
+  }
+  make(details,'small','每类最多列前三个起始行号，含表头和空行。引号中的换行会占多个物理行。请在本机副本中核对。');
+ }
+ if(faults(all))reasons(area,all);
+ make(area,'h3','按月对照');
+ make(area,'small',report.note);
+ make(area,'p','证据总数包含各方向、群聊及过滤行。两表范围可能不同，差额不代表丢失消息。月份不明的记录另列。');
+ const pane=make(area,'div','');
+ function draw(filter='全部月份',page=0){
+  if(!live())return;
+  pane.replaceChildren();
+  const options=[['全部月份',records],['数量待核',records.filter(diff)],['含待核记录',records.filter(r=>faults(r)>0)]];
+  for(const [title,rows] of options){
+   const button=make(pane,'button',title+' · '+rows.length,()=>draw(title));
+   button.setAttribute('aria-pressed',String(title===filter));
+  }
+  const list=options.find(x=>x[0]===filter)[1];
+  if(!list.length)make(pane,'small','当前条件没有可列出的月份。');
+  for(const row of list.slice(page*6,page*6+6)){
+   const block=make(pane,'div','');block.className='qualityRow';
+   make(block,'strong',row.month+' · '+row.comparison);
+   const expected=typeof row.reference==='number'?count(row.reference):'未确认';
+   make(block,'small','证据 '+count(row.total)+' 行 · 月度 '+expected+(row.delta?' · 证据'+(row.delta>0?'多 ':'少 ')+count(Math.abs(row.delta))+' 行':''));
+   if(row.total){
+    make(block,'small','可核私聊 '+count(row.counts[0])+' · 群聊 '+count(row.counts[1])+' · 待核 '+count(faults(row)));
+    if(faults(row))reasons(block,row);
+   }
+  }
+  if(page)make(pane,'button','上一页月份',()=>draw(filter,page-1));
+  if(list.length>6)make(pane,'small','第 '+(page+1)+' / '+Math.ceil(list.length/6)+' 页');
+  if(list.length>6*(page+1))make(pane,'button','下一页月份',()=>draw(filter,page+1));
+ }
+ draw();
+}
+async function csvAudit(t,live,progress,inspect=null){
+ if(t.name!=='证据'||!csvTextRoles.some(k=>k in t.roles))throw new SheetFault('没有可唯一识别的证据文字列，无法统计。');
+ const stats={full:0,text:0,summary:0,linked:0,month:0,day:0,blank:0,fields:csvTrackFields(t),inspect};
+ for await(const page of csvPages(t,csvDefault(t),'',null,live,progress,131072,'',stats)){
+  if(page.last&&live()){
+   const {fields,inspect:observer,...counts}=stats;
+   return {...counts,total:page.records,visible:page.count,held:page.held};
+  }
+ }
+ return null;
+}
+
+function display(host,tag,label,action){
+ const el=document.createElement(tag);el.textContent=label;if(action)el.addEventListener("click",action);host.append(el);return el;
+}
+const picker=document.getElementById('files'),statusLine=document.getElementById('feedback');
+const result=document.getElementById('report'),sample=document.getElementById('sample');
+const local=()=>location.protocol==='file:'&&!location.host;
+let revision=0;
+function clear(){
+ ++revision;result.replaceChildren();
+ for(const id of ['actions','counts'])document.getElementById(id).replaceChildren();picker.value='';
+ picker.disabled=!local();sample.disabled=!local();
+ statusLine.textContent=local()?'尚未检查。':'请下载源码并解压，再从本机打开 Check-Tables.html。';
+}
+async function inspect(list,demo=false){
+ clear();
+ const live=revision;
+ if(!local())return;
+ if(!list.length||list.length>4||new Set(list.map(f=>f.name)).size!==list.length||
+    list.some(f=>!Object.values(localSheetNames).includes(f.name))){
+  statusLine.textContent='请选择约定文件，每种最多一份。未读取内容。';return;
+ }
+ statusLine.textContent='正在核对表头…';
+ const picked=new Map();
+ for(const f of list){
+  const key=Object.keys(localSheetNames).find(k=>localSheetNames[k]===f.name);
+  try{
+   const t=await csvInspect(f,true);
+   if(revision!==live||!local())return;
+   picked.set(key,t);
+  }catch(error){
+   if(revision!==live||!local())return;
+   display(result,'p',key+' · '+(error instanceof SheetFault?error.message:'无法读表头，请检查编码或换用本机文件。'));
+  }
+ }
+ if(revision!==live||!local())return;
+ statusLine.textContent=(demo?'虚构示例 · ':'')+'表头可读 '+picked.size+' / '+list.length+' 份。未执行内容查询。';
+ if(picked.size)csvShowPlan(result,csvHeaderPlan(picked),display);
+ const evidence=picked.get('证据'),monthly=picked.get('月度');
+ if(!evidence)return;
+ const people=picked.get('人物'),hasText=csvTextRoles.some(k=>k in evidence.roles);
+ if(!hasText&&!people)return;
+ const controls=document.getElementById('actions');
+ display(controls,'h2','本次想核对什么？');
+ display(controls,'p','按下方按钮才逐行读取本次选中的证据表。按所选按钮另读月度表或人物表。只显示统计和行号，不显示聊天内容、不保存。');
+ let turn=0;
+ async function scan(compare){
+  const token=++turn;
+  const valid=()=>revision===live&&token===turn&&local()&&!document.hidden;
+  if(!valid())return;
+  const feedback=document.getElementById('counts');
+  feedback.replaceChildren();
+  const notice=display(feedback,'p','开始核对…');notice.setAttribute('role','status');
+  function progress(pct,n,which){
+   if(valid())notice.textContent=which+' · 已统计 '+pct+'% · '+n.toLocaleString()+' 行';
+  }
+  try{
+   if(compare==='people'){
+    const match=await csvProfileCheck(evidence,people,valid,progress);
+    if(!valid()||!match)return;
+    notice.textContent=(demo?'虚构示例 · ':'')+'档案核对完成';
+    csvProfileView(feedback,match,display);return;
+   }
+   const data=await csvQualityScan(evidence,compare?monthly:null,valid,progress);
+   if(!valid()||!data)return;
+   const {base,report}=data;
+   notice.textContent=(demo?'虚构示例 · ':'')+'证据表 '+base.total.toLocaleString()+' 行 · 可查文字 '+base.visible.toLocaleString()+' 行 · 空白 '+base.blank.toLocaleString()+' 行 · 已过滤 '+base.held.toLocaleString()+' 行';
+   csvQualityView(feedback,report,valid,display);
+  }catch(error){
+   if(valid())notice.textContent=error instanceof SheetFault?error.message:'未能读完本机表格，请核实编码和文件是否可用。';
+  }
+ }
+ if(hasText)display(controls,'button','只查证据表数量',()=>scan(false));
+ if(hasText&&monthly)display(controls,'button','核对证据表与月度表',()=>scan(true));
+ if(people)display(controls,'button','核对私聊与人物档案',()=>scan('people'));
+ display(controls,'button','停止并清空',clear);
+
+}
+picker.addEventListener('change',()=>inspect(Array.from(picker.files)));
+sample.addEventListener('click',()=>inspect(Object.entries({
+ 月度:'月份,数量\n2025-01,3\n2025-02,2',证据:'conv_id,person_id,时间,is_me,chat_type,正文\nX1,P1,2025-01-01,1,private,示例甲\nX1,P1,2025-01-02,0,private,示例乙\nX2,P2,2025-01-03,0,group,示例丙\nX1,P1,2025-02-04,?,private,示例丁',
+ 人物:'chat_id,person_id,称呼',群分类:'conv_id,群名,分类'
+}).map(([name,line])=>Object.assign(new Blob([line+'\n']),{name:localSheetNames[name]})),true));
+document.getElementById('clear').addEventListener('click',clear);
+window.addEventListener('pagehide',clear);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+clear();
+</script>
+</html>

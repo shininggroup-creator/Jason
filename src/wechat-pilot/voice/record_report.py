@@ -8,9 +8,42 @@ _MONTHS = ("compared equal different lowerMonths lowerRows higherMonths higherRo
            "repeatedMonths dayRows invalidCountRows uncomparable undatedEvidence badMonthRows gaps").split()
 
 
+# Fixed labels and actions for Secretary.html's csvLinkIssues categories.
+_LINKS = {
+    "unknown": ("unclear", "会话类型不明或冲突", "核对会话类型和群聊标记，不能从称呼推断私聊。"),
+    "personHeaders": ("private", "人物表与证据表的编号列未对齐", "核对人物表和证据表的会话编号列、人物编号列。"),
+    "badEntry": ("private", "私聊编号缺失或无效", "检查私聊编号是否为空、使用占位符或两端有空格。"),
+    "missing": ("private", "私聊没有对应档案", "核对人物表和证据表的批次、导出范围和编号组合。"),
+    "conflict": ("private", "私聊会话相同，其他编号缺失或不一致", "核对人物编号和证据编号，不能仅凭会话编号认定同一人。"),
+    "repeated": ("private", "私聊对应多份档案", "检查人物表中的重复编号，勿按姓名合并。"),
+    "groupHeaders": ("groups", "群分类与证据表的编号列未对齐", "检查群分类表和证据表是否各有唯一对应的编号列。"),
+    "groupBad": ("groups", "群编号缺失或无效", "检查证据表中的群编号和空值。"),
+    "groupMissing": ("groups", "群聊找不到分类", "核对群分类表是否包含本批群聊。"),
+    "groupAmbiguous": ("groups", "群编号对应多份分类", "检查群分类表中的重复编号，勿按群名合并。"),
+    "groupConflict": ("groups", "群编号相同，其他共同编号缺失或不一致", "核对群分类表和证据表共用的人物编号或证据编号。"),
+}
+
+
 def _choice(value, allowed):
     require(type(value) is str and value in allowed)
     return next(item for item in allowed if item == value)
+
+
+def _link_issues(items, private, groups, unclear):
+    require(type(items) is list and len(items) <= len(_LINKS))
+    remaining = dict(private=private, groups=groups, unclear=unclear)
+    counts = {}
+    previous = 2**53 - 1
+    for item in items:
+        require(type(item) is dict and item.keys() == {"code", "count"})
+        code = _choice(item["code"], _LINKS)
+        count = number(item["count"])
+        require(code not in counts and 0 < count <= previous)
+        counts[code] = count
+        remaining[_LINKS[code][0]] -= count
+        previous = count
+    require(not any(remaining.values()))
+    return [dict(code=code, count=count) for code, count in counts.items()]
 
 
 def _months(raw, evidence):
@@ -29,7 +62,7 @@ def _months(raw, evidence):
 
 
 def _build(raw):
-    require(type(raw) is dict and raw["schema"] == "WX-LOCAL-001/1" and raw["version"] == "0.367"
+    require(type(raw) is dict and raw["schema"] == "WX-LOCAL-001/1" and raw["version"] == "0.368"
             and raw["channel"] == "命令行" and raw["phase"] == "checked")
     for field in ("windowsInterface", "iphoneRoundTrip", "completeness"):
         require(raw[field] == "未验证")
@@ -78,6 +111,7 @@ def _build(raw):
             and min(private, groups) >= 0 and private + groups + unclear == c["notLinked"]
             and searchable + c["summary"] + c["media"] + c["filteredOrBlank"] == evidence
             and missing <= min(searchable, evidence - c["notLinked"]))
+    links = _link_issues(raw["linkIssues"], private, groups, unclear)
     different, other = _months(raw["months"], evidence)
     require((not source["sameProfile"] or c["privateMatched"] > 0)
             and (queries[0] != "已核对" or raw["months"]["compared"] > 0)
@@ -90,7 +124,7 @@ def _build(raw):
           not (issues or c["notLinked"] or missing or different or other))
     return dict(state="checked" if ok else "review", exitCode=0 if ok else 3,
                 passed=passed, queries=queries, route=route, rows=rows, columnIssues=len(issues),
-                unlinkedRows=c["notLinked"], privateUnlinked=private, groupUnlinked=groups,
+                unlinkedRows=c["notLinked"], linkIssues=links, privateUnlinked=private, groupUnlinked=groups,
                 unclassified=unclear, missingDateOrSide=missing, differentMonths=different,
                 otherMonthIssues=other, searchableRows=searchable, genericSource=generic)
 
@@ -114,6 +148,10 @@ def summarize(report):
         for key in ("passed", "columnIssues", "unlinkedRows", "privateUnlinked", "groupUnlinked",
                     "unclassified", "missingDateOrSide", "differentMonths", "searchableRows"):
             number(report[key])
+        links = _link_issues(report["linkIssues"], report["privateUnlinked"],
+                             report["groupUnlinked"], report["unclassified"])
+        require(sum(item["count"] for item in links) == report["unlinkedRows"] <= rows["evidence"]
+                and (not links or report["state"] == "review"))
         require(type(report["otherMonthIssues"]) is bool)
         require(type(report["genericSource"]) is bool)
         states = report["queries"]
@@ -128,6 +166,7 @@ def summarize(report):
         f"月度 {rows['monthly']} 行，人物 {rows['people']} 行，群分类 {rows['groups']} 行，证据 {rows['evidence']} 行。",
         f"可查正文或文本 {report['searchableRows']} 行，列提示 {report['columnIssues']} 项。",
         f"未关联 {report['unlinkedRows']} 行，其中私聊 {report['privateUnlinked']} 行、群聊 {report['groupUnlinked']} 行、类型不明 {report['unclassified']} 行。",
+        *[f"  {_LINKS[item['code']][1]} {item['count']} 行" for item in links],
         f"已关联文字中，缺日期或缺私聊发言方向 {report['missingDateOrSide']} 行。群聊只核日期。",
         f"行数不同的月份 {report['differentMonths']} 个。" + ("另有月份待核。" if report["otherMonthIssues"] else ""),
         f"查询抽查 {report['passed']}/5",
@@ -136,10 +175,11 @@ def summarize(report):
     ]
     if report["genericSource"]:
         lines.append("来源是通用文本列，可能只是摘录。请对照本机原件确认完整原句。")
-    if not report["searchableRows"] or report["columnIssues"] or "缺条件" in report["queries"]:
+    if links:
+        _, title, action = _LINKS[links[0]["code"]]
+        step = f"优先处理「{title}」，涉及 {links[0]['count']} 行。{action}"
+    elif not report["searchableRows"] or report["columnIssues"] or "缺条件" in report["queries"]:
         step = "先核对四表列名和导出范围，确认有可查正文或文本。"
-    elif report["unlinkedRows"]:
-        step = "先在简报查看未关联原因，核对会话类型和共同编号，勿用同名代替。"
     elif report["missingDateOrSide"]:
         step = "先对照原件核对日期和发言方向。"
     elif report["differentMonths"] or report["otherMonthIssues"]:

@@ -30,6 +30,8 @@ RECORDS = (
 RESULT_FIELDS = ('rows', 'queries', 'passed', 'route', 'columnIssues', 'unlinkedRows',
                  'privateUnlinked', 'groupUnlinked', 'unclassified', 'missingDateOrSide',
                  'differentMonths')
+PRIVATE_CODES = {'personHeaders', 'badEntry', 'missing', 'conflict', 'repeated'}
+GROUP_CODES = {'groupHeaders', 'groupBad', 'groupMissing', 'groupAmbiguous', 'groupConflict'}
 
 
 class RecordChecks(unittest.TestCase):
@@ -56,8 +58,11 @@ class RecordChecks(unittest.TestCase):
     def assert_redacted(self, text):
         for value in (str(self.base), self.base.name, '合成私有批次', '切换批次', '同名合成甲',
                       '合成青山群', '群样例', '报价', '运费', 'AUD', '2024-02', 'C1', 'P1',
-                      'G1', 'M5', 'SyntheticField', 'synthetic-option', 'Traceback'):
+                      'G1', 'M5', 'SyntheticField', 'synthetic-option', 'Traceback',
+                      'Fixture', '合成记录', '只在本机查看', '合成重名', '合成分类'):
             self.assertNotIn(value, text)
+        self.assertNotRegex(text, r'第\s*\d+\s*行|行号\s*[：:·]?\s*\d+')
+        self.assertNotRegex(text, r'(?i)"(?:lines?|lineNumbers?|rowNumbers?|examples?|samples?|sourceLines?)"\s*:')
 
     def command(self, *args):
         env = {k: os.environ[k] for k in ('SystemRoot', 'WINDIR', 'PATH') if k in os.environ}
@@ -75,10 +80,10 @@ class RecordChecks(unittest.TestCase):
         self.assert_redacted(json.dumps(doc, ensure_ascii=False))
         self.assertEqual((code, doc['exitCode']), (expected, expected), doc)
         self.assertEqual(doc['schema'], 'WX-RECORD-CHECK/1')
-        self.assertEqual(doc['version'], '0.367.1')
+        self.assertEqual(doc['version'], '0.368')
         self.assertEqual(doc['state'], {0: 'checked', 3: 'review', 1: 'stopped'}[expected])
         if expected == 1:
-            self.assertTrue(set(doc).isdisjoint(RESULT_FIELDS))
+            self.assertTrue(set(doc).isdisjoint((*RESULT_FIELDS, 'linkIssues', 'searchableRows')))
             self.assertIn(doc['reason'], ('arguments', 'layout', 'missing', 'empty', 'header',
                                           'encoding', 'rows', 'file', 'access', 'link'))
             for issue in doc['issues']:
@@ -94,7 +99,28 @@ class RecordChecks(unittest.TestCase):
                 self.assertGreaterEqual(doc[field], 0)
             self.assertEqual(doc['unlinkedRows'],
                              doc['privateUnlinked'] + doc['groupUnlinked'] + doc['unclassified'])
+            self.assert_link_issues(doc)
         return doc
+
+    def assert_link_issues(self, doc):
+        issues = doc['linkIssues']
+        self.assertIs(type(issues), list)
+        by_code = {}
+        for issue in issues:
+            # The local viewer may hold physical lines, titles and actions.
+            # A portable receipt must contain none of those details.
+            self.assertEqual(set(issue), {'code', 'count'})
+            code, count = issue['code'], issue['count']
+            self.assertIn(code, PRIVATE_CODES | GROUP_CODES | {'unknown'})
+            self.assertNotIn(code, by_code)
+            self.assertIs(type(count), int)
+            self.assertGreater(count, 0)
+            by_code[code] = count
+        self.assertEqual(list(by_code.values()), sorted(by_code.values(), reverse=True))
+        self.assertEqual(sum(by_code.values()), doc['unlinkedRows'])
+        for field, codes in (('privateUnlinked', PRIVATE_CODES), ('groupUnlinked', GROUP_CODES),
+                             ('unclassified', {'unknown'})):
+            self.assertEqual(sum(by_code.get(code, 0) for code in codes), doc[field])
 
     @NEEDS_NODE
     def test_original_without_voice_column_checked_read_only_in_either_order(self):
@@ -105,6 +131,7 @@ class RecordChecks(unittest.TestCase):
         self.assertEqual(doc['rows'], dict(monthly=1, people=2, groups=1, evidence=6))
         self.assertEqual(doc['queries'], ['已核对'] * 5)
         self.assertEqual((doc['passed'], doc['route']), (5, 'linked'))
+        self.assertEqual(doc['linkIssues'], [])
         self.assertTrue(all(doc[k] == 0 for k in RESULT_FIELDS[4:]))
         code, summary = self.command(*args)
         self.assertEqual(code, 0)
@@ -129,12 +156,70 @@ class RecordChecks(unittest.TestCase):
         self.assertEqual((doc['privateUnlinked'], doc['groupUnlinked'], doc['unclassified']),
                          (2, 1, 3))
         self.assertEqual((doc['unlinkedRows'], doc['differentMonths']), (6, 0))
+        self.assertEqual(doc['linkIssues'], [
+            {'code': 'unknown', 'count': 3}, {'code': 'missing', 'count': 2},
+            {'code': 'groupMissing', 'count': 1}])
         code, summary = self.command('--folder', str(other))
         self.assertEqual(code, 3)
         for label in ('5/5', '私聊', '群聊', '未关联'):
             self.assertIn(label, summary)
         clean = self.receipt('--folder', str(self.folder), '--receipt', expected=0)
         self.assertEqual(clean['rows']['evidence'], 6)
+        self.assertEqual(clean['linkIssues'], [])
+        self.assertEqual(self.snapshot(), before)
+
+    @NEEDS_NODE
+    def test_unaligned_headers_count_evidence_rows_separately(self):
+        (self.folder / PEOPLE).write_text(
+            'SyntheticField,person_id,称呼\nC1,P1,合成重名\n', encoding='utf-8')
+        (self.folder / GROUPS).write_text(
+            'SyntheticField,群名\nG1,合成分类\n', encoding='utf-8')
+        doc = self.receipt('--folder', str(self.folder), '--receipt', expected=3)
+        self.assertGreater(doc['columnIssues'], 0)
+        self.assertEqual(doc['linkIssues'], [
+            {'code': 'personHeaders', 'count': 4}, {'code': 'groupHeaders', 'count': 2}])
+
+    @NEEDS_NODE
+    def test_each_unlinked_evidence_row_counts_once_without_exporting_local_examples(self):
+        # Counts deliberately increase in file order. A duplicate catalogue
+        # entry must not double the count of evidence rows that refer to it.
+        cases = (
+            ('badEntry', '', 'FixtureA', 'private'),
+            ('missing', 'FixtureAbsent', 'FixtureB', 'private'),
+            ('conflict', 'FixtureRoom', 'FixtureWrong', 'private'),
+            ('repeated', 'FixtureRepeat', 'FixtureD', 'private'),
+            ('groupBad', '', 'FixtureE', 'group'),
+            ('groupMissing', 'FixtureMissing', 'FixtureF', 'group'),
+            ('groupAmbiguous', 'FixtureAmbiguous', 'FixtureG', 'group'),
+            ('groupConflict', 'FixtureGroup', 'FixtureWrong', 'group'),
+            ('unknown', 'FixtureUnknown', 'FixtureI', 'unknown'),
+        )
+        folder = self.base / 'FixtureIssues'
+        extra = ''.join(
+            f'{room},{person},2024-02-07,1,{kind},只在本机查看,FixtureMsg{n}_{i}\n'
+            for n, (_, room, person, kind) in enumerate(cases, 1) for i in range(n))
+        self.write_batch(folder, extra)
+        with (folder / PEOPLE).open('a', encoding='utf-8') as people:
+            people.write('\nFixtureRoom,FixtureRight,合成重名\n'
+                         'FixtureRepeat,FixtureD,合成重名\nFixtureRepeat,FixtureD,合成重名\n')
+        (folder / GROUPS).write_text(
+            'conv_id,person_id,群名\nG1,FixtureGood,合成青山群\n'
+            'FixtureGroup,FixtureRight,合成分类\n'
+            'FixtureAmbiguous,FixtureG,合成分类\nFixtureAmbiguous,FixtureG,合成分类\n',
+            encoding='utf-8')
+        (folder / EVIDENCE).write_text(
+            HEADER + RECORDS.replace('G1,,', 'G1,FixtureGood,') + extra, encoding='utf-8-sig')
+        before = self.snapshot()
+        doc = self.receipt('--receipt', '--folder', str(folder), expected=3)
+        self.assertEqual((doc['unlinkedRows'], doc['privateUnlinked'], doc['groupUnlinked'],
+                          doc['unclassified']), (45, 10, 26, 9))
+        self.assertEqual(doc['linkIssues'], [
+            {'code': case[0], 'count': n} for n, case in reversed(list(enumerate(cases, 1)))])
+        code, text = self.command('--folder', str(folder))
+        self.assertEqual(code, 3)
+        for label in ('未关联 45 行', '会话类型不明或冲突 9 行',
+                      '群编号对应多份分类 7 行', '私聊对应多份档案 4 行'):
+            self.assertIn(label, text)
         self.assertEqual(self.snapshot(), before)
 
     @NEEDS_NODE
@@ -153,10 +238,14 @@ class RecordChecks(unittest.TestCase):
 
     @NEEDS_NODE
     def test_invalid_header_encoding_and_record_never_return_partial_results(self):
+        # A valid but unlinked record before the broken row must not be
+        # reported, either as a partial count or as a source-line sample.
+        incomplete = (HEADER + RECORDS + 'FixtureX,PX,2024-02-07,0,private,只在本机查看,MX\n'
+                      'CX,PX,SyntheticField\n')
         for name, bad in (
                 ('header', b'SyntheticField,SyntheticField\nC1,P1\n'),
                 ('encoding', HEADER.encode() + b'C1,P1,\xff\xff,SyntheticField\n'),
-                ('rows', (HEADER + RECORDS + 'CX,PX,SyntheticField\n').encode())):
+                ('rows', incomplete.encode())):
             with self.subTest(case=name):
                 folder = self.base / name
                 self.write_batch(folder)
@@ -168,6 +257,7 @@ class RecordChecks(unittest.TestCase):
                 code, summary = self.command('--folder', str(folder))
                 self.assertEqual(code, 1)
                 self.assertNotIn('5/5', summary)
+                self.assertNotIn('私聊没有对应档案', summary)
                 self.assertEqual(self.snapshot(), before)
 
     def test_missing_empty_or_wrong_file_type_no_search_in_subfolders(self):

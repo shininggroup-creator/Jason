@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.367',downloads=[];let lastNote='';
+const deviceVersion='V0.368',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1146,6 +1146,17 @@ async function runSchema(){
  const orphan=await csvCheckFlow(fallback,unmatched,ok,noop);
  assert.equal(orphan.steps[0].state,'无样本');assert.equal(orphan.route.type,'month');
  assert(!csvCheckDetails(unmatched,orphan,'命令行').receipt.source.sameProfile);
+ assert.deepEqual(csvCheckDetails(unmatched,orphan,'命令行').receipt.linkIssues,[]);
+ {
+  const gaps=new Map(flowSheets);
+  gaps.set('证据',await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nA1,P1,2024-02-03,1,private,单号 K1 报价多少？,M6\nZZ,P8,2024-02-03,0,private,未归档内容,M7\nGG,,2024-02-03,0,group,未知档案,M8\nZZ,P8,2024-02-04,0,private,未归档内容,M9'));
+  const joined=await joinLocalSheets(gaps,ok,noop,true);
+  const flow=await csvCheckFlow(gaps,joined,ok,noop);
+  const {text,receipt}=csvCheckDetails(joined,flow,'命令行');
+  assert.deepEqual(receipt.linkIssues,[{code:'missing',count:2},{code:'groupMissing',count:1}]);
+  assert(!/M6|ZZ|GG|未归档内容|未知档案|第 [2345] 行/.test(text+JSON.stringify(receipt)));
+  assert(text.includes('群聊找不到分类 1 行'));
+ }
  {
   const inconsistent=new Map(flowSheets);
   inconsistent.set('月度',await info('月度','月份,数量\n2024-01,0\n2024-02,1\n2024-02,2\n2024-04-02,错误\n2024-05,8\n错误,50'));
@@ -1721,7 +1732,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.367 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.368 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1805,7 +1816,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.367 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.368 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2754,11 +2765,29 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '数量待核' in page.locator('.deskAudit').locator('..').locator('button[aria-pressed=true]').first.inner_text()
         page.click('#toolClose')
         press('断开并返回')
-        connect_check(count=4,extra='\nZ1,P2,2024-02-04,0,private,未归档示例,V3')
+        connect_check(count=6,extra='\nZ1,P2,2024-02-04,0,private,未归档示例,V3\nG2,,2024-02-04,0,group,群示例,V4\nZ2,P3,2024-02-04,0,private,另一条示例,V5')
         checked(5)
-        press('核对未关联行')
+        assert '未关联 3 行' in page.inner_text('.deskGuide')
+        assert '私聊没有对应档案' in page.inner_text('.deskGuide')
+        page.evaluate('window.priorReview=sheetDesk.review')
+        page.locator('.deskReasons summary').click()
+        press('群聊找不到分类 · 1 行')
+        assert page.locator('.issueLine').inner_text()=='证据表第 6 行'
+        assert '群示例' not in page.inner_text('#toolBody')
+        press('返回四表核对')
+        checked(5)
+        assert page.evaluate('sheetDesk.review===window.priorReview')
+        assert page.evaluate('document.activeElement.textContent')=='群聊找不到分类 · 1 行'
+        page.locator('.deskGuide').get_by_role('button',name='核对未关联行',exact=True).click()
         assert '私聊没有对应档案' in page.inner_text('#toolBody') and '未归档示例' not in page.inner_text('#toolBody')
+        assert page.locator('.issueLine').all_inner_texts()==['证据表第 5 行','证据表第 7 行']
         page.click('#toolClose')
+        assert '未关联 3 行' in page.inner_text('.deskVerified')
+        page.locator('.deskVerified').get_by_role('button',name='核对未关联行').click()
+        assert page.locator('.issueLine').count()==2
+        press('返回简报')
+        assert page.evaluate('!tool.open && sheetDesk.review===window.priorReview')
+        page.evaluate('window.priorReview=null')
         press('断开并返回')
         connect_check(summary_only=True)
         checked(0)
@@ -3299,6 +3328,18 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.get_by_placeholder('证据表起始行').fill('15')
         press('定位行号')
         assert page.locator('.issueLine[aria-current]').inner_text()=='证据表第 15 行 · 对照人物表第 6 行'
+        assert '第 15 行' in page.inner_text('.issueFind small')
+        page.get_by_text('查看行号',exact=True).first.click()
+        assert '第 15 行' not in page.inner_text('.issueFind small')
+        assert page.get_by_placeholder('证据表起始行').input_value()==''
+        page.get_by_placeholder('证据表起始行').fill('2')
+        press('定位行号')
+        page.locator('.issuePages').get_by_text('下一页',exact=True).click()
+        assert '第 2 行' not in page.inner_text('.issueFind small')
+        page.get_by_placeholder('证据表起始行').fill('15')
+        press('定位行号')
+        page.get_by_text('收起行号',exact=True).click()
+        assert '第 15 行' not in page.inner_text('.issueFind small')
         assert not any(x in page.inner_text('#toolBody') for x in ('核对专用','虚构','保密样本','另一个','RA','PA'))
         assert page.evaluate("tool.scrollWidth<=tool.clientWidth")
         page.evaluate("window.oldIndex=deskLinks.get(sheetDesk.files.get('证据')).positions")

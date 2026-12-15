@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 import sys
 
-VERSION = "0.367"
-TARGET = "5e337908ff5206a64f4829df00ebe8c9e3bcfa1758eece339178020ac5f66fd6"
+VERSION = "0.368"
+TARGET = "355594dc35cbcadf19784d6a782d5002a88254e13fd4e3cd6b599e7e0fd76ea6"
 
 
 def require(ok):

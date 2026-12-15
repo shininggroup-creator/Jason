@@ -9,6 +9,95 @@ import unittest
 from record_report import build, summarize
 
 
+class LinkIssueTests(unittest.TestCase):
+    @staticmethod
+    def fixture(private=3, groups=2, unclear=1):
+        n = private + groups + unclear
+        return dict(
+            schema="WX-LOCAL-001/1", version="0.368", channel="命令行", phase="checked", diagnostics=[],
+            months=dict(compared=1, equal=1, different=0, lowerMonths=0, lowerRows=0, higherMonths=0,
+                        higherRows=0, onlyEvidence=0, onlyEvidenceRows=0, onlyMonthly=0, onlyMonthlyRows=0,
+                        explicitZero=0, invalidMonths=0, repeatedMonths=0, dayRows=0, invalidCountRows=0,
+                        uncomparable=0, undatedEvidence=0, badMonthRows=0, gaps=0, oppositeDifferences=False),
+            rows=dict(monthly=1, people=1, groups=1, evidence=n),
+            coverage=dict(privateRows=private, groupRows=groups, unclassified=unclear, privateMatched=0,
+                          groupMatched=0, notLinked=n, full=n, text=0, summary=0, media=0,
+                          filteredOrBlank=0, missingDateOrSide=0),
+            queries=[dict(name=label, state="无样本") for label in ("月报", "跟进", "找人", "来源回查", "群分类")],
+            passed=0, source=dict(field="未回读", route="none", followups=0, sameProfile=False, manual=False),
+            next="links", windowsInterface="未验证", iphoneRoundTrip="未验证", completeness="未验证",
+            linkIssues=[dict(code="missing", count=3), dict(code="groupConflict", count=2),
+                        dict(code="unknown", count=1)],
+        )
+
+    def test_all_codes_render_as_fixed_labels_with_a_priority_action(self):
+        cases = [
+            ((1, 0, 0), ["personHeaders", "badEntry", "missing", "conflict", "repeated"]),
+            ((0, 1, 0), ["groupHeaders", "groupBad", "groupMissing", "groupAmbiguous", "groupConflict"]),
+            ((0, 0, 1), ["unknown"]),
+        ]
+        for counts, codes in cases:
+            for code in codes:
+                with self.subTest(code=code):
+                    raw = self.fixture(*counts)
+                    raw["linkIssues"] = [dict(code=code, count=1)]
+                    report = build(raw)
+                    self.assertEqual(report["linkIssues"], raw["linkIssues"])
+                    self.assertIsNot(report["linkIssues"][0], raw["linkIssues"][0])
+                    text = summarize(report)
+                    self.assertNotIn(code, text)
+                    self.assertIn("优先", text)
+                    self.assertIn("1 行", text)
+
+    def test_descending_order_ties_and_groups(self):
+        raw = self.fixture()
+        report = build(raw)
+        text = summarize(report)
+        for fragment in ("私聊没有对应档案 3 行", "群编号相同，其他共同编号缺失或不一致 2 行",
+                         "会话类型不明或冲突 1 行", "批次"):
+            self.assertIn(fragment, text)
+        raw["linkIssues"][0]["count"] = 2
+        raw["linkIssues"].append(dict(code="repeated", count=1))
+        self.assertEqual(build(raw)["linkIssues"], raw["linkIssues"])
+        self.assertEqual(report["linkIssues"][0]["count"], 3)
+
+    def test_all_linked_and_inconsistent_summary(self):
+        raw = self.fixture()
+        raw["coverage"].update(privateRows=4, privateMatched=4, groupMatched=2, unclassified=0, notLinked=0)
+        raw["linkIssues"] = []
+        report = build(raw)
+        self.assertEqual(report["linkIssues"], [])
+        self.assertNotIn("优先处理", summarize(report))
+        with self.assertRaises(ValueError):
+            build(dict(raw, linkIssues=[dict(code="missing", count=1)]))
+        report = build(self.fixture())
+        for changed in [dict(report, state="checked"), dict(report, unlinkedRows=2),
+                        dict(report, rows=dict(report["rows"], evidence=1))]:
+            with self.assertRaises(ValueError):
+                summarize(changed)
+
+    def test_invalid_issue_list_rejected_at_both_boundaries(self):
+        raw = self.fixture()
+        report = build(raw)
+        first, second, last = raw["linkIssues"]
+        cases = [None, {}, [], [second, first, last], [first, second], [first, second, last, last],
+                 [dict(code="missing", count=2), second, last, dict(code="missing", count=1)],
+                 [dict(first, code="groupBad"), dict(second, code="conflict"), last],
+                 [first, second, dict(last, code="synthetic-private")],
+                 [first, second, dict(last, line=7)], [first, second, dict(last, note="synthetic-private")],
+                 [first, second, {}], [first, second, "synthetic-private"]]
+        for count in [True, 1.0, 0, -1, 2**53, "1"]:
+            cases.append([first, second, dict(last, count=count)])
+        for invalid in cases:
+            for func, doc in [(build, raw), (summarize, report)]:
+                with self.assertRaises(ValueError) as err:
+                    func(dict(doc, linkIssues=invalid))
+                self.assertNotIn("synthetic-private", str(err.exception))
+        for doc in (dict(raw, version="0.367"), {k: v for k, v in raw.items() if k != "linkIssues"}):
+            with self.assertRaises(ValueError):
+                build(doc)
+
+
 @unittest.skipUnless(shutil.which("node"), "Node.js required for the local receipt engine")
 class RecordReportTests(unittest.TestCase):
     def setUp(self):
@@ -40,6 +129,7 @@ class RecordReportTests(unittest.TestCase):
         report = build(self.receipt)
         self.assertEqual((report["state"], report["exitCode"], report["passed"]), ("checked", 0, 5))
         self.assertEqual(report["searchableRows"], 4)
+        self.assertEqual(report["linkIssues"], [])
         text = summarize(report)
         for word in ("5/5", "私聊", "群聊", "类型", "下一步", "Windows", "iPhone"):
             self.assertIn(word, text)
@@ -52,6 +142,8 @@ class RecordReportTests(unittest.TestCase):
                                   "\nU,,2024-02-05,0,unknown,样本,M7")
         report = build(self.run_local())
         self.assertEqual((report["state"], report["passed"], report["exitCode"]), ("review", 5, 3))
+        self.assertCountEqual(report["linkIssues"], [dict(code=code, count=1)
+                                                     for code in ("missing", "groupMissing", "unknown")])
         self.assertEqual([report[k] for k in ("privateUnlinked", "groupUnlinked", "unclassified",
                                                 "unlinkedRows", "differentMonths")], [1, 1, 1, 3, 1])
 

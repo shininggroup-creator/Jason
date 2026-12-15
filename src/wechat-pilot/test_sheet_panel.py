@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.332',downloads=[];let lastNote='';
+const deviceVersion='V0.333',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -414,6 +414,51 @@ async function runSchema(){
  assert.equal(partialFlow.steps[4].state,'无样本');
  await assert.rejects(csvCheckFlow(flowSheets,checkedBatch,ok,noop),SheetFault);
 
+ // A linked group can have no readable text. Find the later group, not a
+ // private row with the same ID, a duplicate group, an empty label or a summary.
+ const mixedRows=['conv_id,时间,方向,会话类型,原文,文本,摘要',
+ 'G0,2024-02-01,我,群聊,[语音消息],,',
+ 'G1,2024-02-01,我,群聊,,,仅有摘要',
+ 'G2,2024-02-01,我,群聊,重复分类,,',
+ 'G3,2024-02-01,我,群聊,空白分类,,',
+ 'G4,2024-02-01,我,私聊,同号私聊,,',
+ 'G4,2024-02-01,我,群聊,验证码,过滤后不回退,',
+ 'G4,2024-02-01,我,群聊,"[图片]",,',
+ 'G4,2024-02-01,我,群聊,,,"跨行\n摘要"',
+ 'C2,2024-02-02,我,私聊,重复档案,,',
+ 'C3,2024-02-02,我,其他,未知来源,,',
+ 'C4,2024-02-02,我,私聊,,,',
+ 'C5,2024-02-02,我,私聊,,缺档案,'];
+ async function inspectGroups(rows,groupCsv='conv_id,分类\nG0,媒体群\nG1,只有摘要\nG2,双份\nG2,冲突\nG3,\nG4,合成分类'){
+  const sheets=map([await info('月度','月份,数量\n2024-02,13'),
+   await info('人物','conv_id,称呼\nG4,同名甲\nC2,同名乙\nC2,同名丙'),await info('群分类',groupCsv),
+   await info('证据',rows.join('\r\n'))]);
+  const data=await joinLocalSheets(sheets,ok,noop);
+  const result=await csvCheckFlow(sheets,data,ok,noop);
+  assert(!/跨行|同名甲|合成分类|同号私聊|过滤后|G4|C5|实际抽查/.test(JSON.stringify([result,data])+localSheetReceipt(data).join('')));
+  return {data,step:result.steps.at(-1)};
+ }
+ const noGroupText=await inspectGroups(mixedRows);
+ assert.equal(noGroupText.step.state,'无样本');
+ assert(noGroupText.step.note.includes('群名'));
+ const reachCheck=await inspectGroups([...mixedRows,'G4,2024-02-02,我,群聊,,实际抽查,']);
+ assert.equal(reachCheck.step.state,'已核对');
+ const split=reachCheck.data.reach;
+ assert.deepEqual(split.direct,{full:2,text:1,summary:0,media:0,held:0,blank:1,linkedFull:1,linkedText:0});
+ assert.deepEqual(split.group,{full:2,text:1,summary:2,media:2,held:1,blank:0,linkedFull:1,linkedText:1});
+ assert.equal(split.unclear.full,1);assert.equal(split.unclear.linkedFull,0);
+ assert.equal((await inspectGroups(mixedRows.slice(0,3))).step.state,'无样本');
+ const badJoin=await inspectGroups(mixedRows,'group_id,分类\nG0,样品');
+ assert.equal(badJoin.step.state,'缺条件');
+ assert(csvReachLines(badJoin.data).join('').includes('群聊编号列未对齐'));
+ const dualRows=['conv_id,时间,方向,会话类型,原文,evidence_id',
+  'GR,2024-02-01,我,群聊,错误的复合关联,B1','GA,2024-02-01,我,群聊,可查记录,A1'];
+ const dualTest=await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,B2\nGA,二组,A1');
+ assert.equal(dualTest.step.state,'已核对');
+ assert.equal(dualTest.data.reach.group.linkedFull,1);
+ assert.equal(dualTest.data.reach.group.full,2);
+ assert.equal((await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,B2\nGA,二组,A2')).step.state,'无样本');
+
  const ky={会话编号:'CY',人物编号:'PX'};
  const privateOnly=csvBind(persons,talks,ky);
  assert(privateOnly);
@@ -539,6 +584,8 @@ assert(note.includes('群分类表')&&note.includes('证据表')&&note.includes(
 const messages=[];
 const result=await inspectFolder(dir,v=>messages.push(v),true);
 assert.equal(result.passed,5);assert(result.lines.join('').includes('5/5'));
+assert(result.lines.join('').includes('私聊可对应唯一档案的正文 1 行'));
+assert(result.lines.join('').includes('群聊可对应唯一分类行的正文 1 行'));
 assert(!/测试甲|测试群|A1|Z8|G1|2024|报价|未泄露|\.csv/.test(JSON.stringify([result,messages])));
 assert(!(await verifyFolder(dir)).join('').includes('本批查询抽查'));
 """)
@@ -564,6 +611,55 @@ if __name__=='__main__':
     check_local_reader()
     run_checks(checks,adapter)
     run_checks(adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
+
+if __name__=='__main__' and '--scale' in sys.argv:
+    scale=r"""
+const assert=require('node:assert/strict');
+(async()=>{
+ const files=new Map(),ok=()=>true,nop=()=>{};
+ let bytes=0;
+ async function add(k,parts){
+  const b=new Blob(parts);
+  const file={name:localSheetNames[k],size:b.size,slice(a,c){
+   const chunk=b.slice(a,c);if(k==='证据')bytes+=chunk.size;return chunk;
+  }};
+  files.set(k,await csvInspect(file));
+  return b.size;
+ }
+ await add('月度',['月份,数量\n2025-02,2000000']);
+ const people=['conv_id,称呼\n'],groups=['conv_id,群名\n'];
+ const records=['conv_id,日期,方向,会话类型,原文\n'];
+ for(let i=0;i<2000;i++){
+  groups.push('G'+i+',虚构群名\n');
+  records.push(('G'+i+',2025-02-01,对方,群聊,[图片]\n').repeat(i===1999?799:800));
+ }
+ for(let i=0;i<4000;i++){
+  people.push('C'+i+',虚构同名\n');
+  records.push(('C'+i+',2025-02-03,对方,私聊,样例往来\n').repeat(i===0?99:100));
+ }
+ records.push('C0,2025-02-04,我,私聊,单号 S1 报价多少？\nG1999,2025-02-04,对方,群聊,末行抽查\n');
+ await add('人物',people);await add('群分类',groups);
+ const size=await add('证据',records);records.length=0;
+ bytes=0;
+ const start=performance.now();
+ const data=await joinLocalSheets(files,ok,nop);
+ assert.equal(bytes,size);
+ assert.equal(data.reach.direct.linkedFull,400000);
+ assert.equal(data.reach.group.linkedFull,1);
+ assert.equal(data.reach.group.media,1599999);
+ assert.equal(data.profiles.people.linked,4000);
+ assert.equal(data.totals.uniqueGroups,2000);
+ console.log('PASS single evidence pass, 2000000 rows, 4000 profiles and 2000 groups',Math.round(performance.now()-start),'ms');
+ const seen=new Set();
+ const result=await csvCheckFlow(files,data,ok,stage=>{
+  if(!seen.has(stage)){console.log('sample',stage,Math.round(performance.now()-start),'ms');seen.add(stage)}
+ });
+ assert.equal(result.passed,5);
+ assert(!/虚构|样例|末行|G1999|报价/.test([...localSheetReceipt(data),...csvFlowReceipt(result)].join('')));
+ console.log('PASS 5/5 queries including final group row',Math.round(performance.now()-start),'ms');
+})().catch(e=>{console.error(e);process.exitCode=1})
+"""
+    subprocess.run([node,'--max-old-space-size=160','-'],input=panel+scale,encoding='utf-8',check=True)
 
 if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys.argv):
     from contextlib import contextmanager
@@ -650,6 +746,12 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.locator('#localDesk').get_by_text('本次人工对齐 5 列',exact=False).wait_for()
         assert page.evaluate('sheetDesk.data.totals.text===2 && sheetDesk.data.totals.full===0 && sheetDesk.data.profiles.evidence.matched===1 && sheetDesk.data.totals.groupMatch===2')
         assert '媒体占位 1 行' in page.inner_text('#localDesk')
+        page.get_by_text('私聊和群聊各有多少文字可查',exact=True).click()
+        detail=page.inner_text('#localDesk')
+        assert '私聊可对应唯一档案的正文 0 行，通用文本 1 行' in detail
+        assert '群聊可对应唯一分类行的正文 0 行，通用文本 1 行' in detail
+        assert '样例私聊' not in detail and '样例群聊' not in detail
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         press('查看核对结果')
         assert '2 / 3 行（66.6%）' in page.inner_text('#toolBody')
         press('抽查本批查询')

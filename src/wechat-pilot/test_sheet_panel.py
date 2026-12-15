@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.380',downloads=[];let lastNote='';
+const deviceVersion='V0.381',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -2082,7 +2082,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.380 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.381 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2166,7 +2166,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.380 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.381 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2623,9 +2623,47 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.set_default_timeout(5000)
         requests=[];errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(url)
-        page.wait_for_selector('#status:not(:empty)')
+        page.goto(url+'#connect' if '--local-browser' in sys.argv else url)
+        page.locator('#deskWelcome .deskPicker').wait_for()
         page.on('request',lambda req:requests.append(req.url))
+        landing=page.locator('#deskWelcome')
+        def welcome_btn(name):return landing.get_by_role('button',name=name,exact=True)
+        assert not page.locator('#source').is_visible() and not page.locator('#deskStart').is_visible()
+        assert not page.evaluate('!!sheetDesk || tool.open')
+        assert not landing.get_by_label('连接后抽查五项查询').is_checked()
+        for width in (320,390,1360):
+            page.set_viewport_size(dict(width=width,height=785))
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.set_viewport_size(dict(width=1000,height=820))
+        welcome_btn('用虚构示例体验').click()
+        page.locator('#localDesk .deskExample').wait_for()
+        assert page.evaluate('!!sheetDesk.example && !sheetDesk.timing')
+        page.get_by_role('button',name='断开并返回').click()
+        landing.wait_for()
+        rows={'月度':'月份,数量\n2025-02,1','人物':'conv_id,称呼\nXA,起始页样例',
+              '群分类':'conv_id,群名\nG1,示例群','证据':'conv_id,时间,is_me,chat_type,原文\nXA,2025-02-03,0,private,单号 T42 报价多少？'}
+        files=[dict(name=api['FILES'][n],mimeType='text/csv',buffer=s.encode()) for n,s in rows.items()]
+        picker=landing.locator('input[type=file]')
+        picker.set_input_files(files[:2])
+        landing.locator('.deskChooseStatus').filter(has_text='未接入').wait_for()
+        assert not page.evaluate('!!sheetDesk')
+        picker.set_input_files(files)
+        page.locator('.deskSingle').click()
+        page.locator('.circleSingle .sheetCell').first.wait_for()
+        assert '起始页样例' in page.locator('.circleSingle').inner_text()
+        page.click('#toolClose')
+        page.get_by_role('button',name='查看核对结果').click()
+        page.locator('.deskTiming summary').click()
+        assert '首次逐条展开原句' in page.locator('.deskTiming').inner_text()
+        assert '起始页样例' not in page.locator('.deskTiming').text_content()
+        page.click('#tool .quickPause')
+        page.click('#resume')
+        landing.wait_for()
+        assert page.evaluate('!sheetDesk && !tool.open && !document.querySelector("#localDesk").textContent')
+        assert '起始页样例' not in page.locator('body').inner_text()
+        welcome_btn('打开其他工具').click()
+        page.wait_for_selector('#status:not(:empty)')
+        print('PASS local landing, no automatic example, explicit trial, incomplete selection, timing, pause and recovery')
         page.click('#wxLocal')
         def sample(name,body):
             return dict(name=api['FILES'][name],mimeType='text/csv',buffer=body.encode())

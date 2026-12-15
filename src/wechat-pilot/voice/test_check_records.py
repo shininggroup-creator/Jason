@@ -80,7 +80,7 @@ class RecordChecks(unittest.TestCase):
         self.assert_redacted(json.dumps(doc, ensure_ascii=False))
         self.assertEqual((code, doc['exitCode']), (expected, expected), doc)
         self.assertEqual(doc['schema'], 'WX-RECORD-CHECK/1')
-        self.assertEqual(doc['version'], '0.380')
+        self.assertEqual(doc['version'], '0.381')
         self.assertEqual(doc['state'], {0: 'checked', 3: 'review', 1: 'stopped'}[expected])
         if expected == 1:
             self.assertTrue(set(doc).isdisjoint((*RESULT_FIELDS, 'linkIssues', 'searchableRows', 'coverage')))

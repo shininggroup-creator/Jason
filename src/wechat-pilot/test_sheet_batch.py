@@ -191,7 +191,7 @@ if '--browser' in sys.argv or '--local-browser' in sys.argv:
     @contextmanager
     def test_url():
         if '--local-browser' not in sys.argv:
-            yield (root/'Secretary.html').as_uri()
+            yield (root/'Secretary.html').as_uri()+'#workspace'
             return
         app=runpy.run_path(str(root/'serve.py'))
         with app['LocalServer'](('127.0.0.1',0),app['Viewer']) as server:

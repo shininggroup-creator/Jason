@@ -60,7 +60,7 @@ def run():
             raise KeyboardInterrupt
     with patch.object(serve,'LocalServer',Once),patch.object(serve,'launch_browser',fake_open):
         assert serve.main(['--open-browser'])==0
-        assert opened==['http://127.0.0.1:8765/']
+        assert opened==['http://127.0.0.1:8765/#connect']
         event.clear()
         assert '--open-browser --wechat' in (serve.APP.parent/'WeChat.cmd').read_text()
         assert serve.main(['--open-browser','--wechat'])==0

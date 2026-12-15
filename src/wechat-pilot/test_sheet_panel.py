@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.368',downloads=[];let lastNote='';
+const deviceVersion='V0.369',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -995,7 +995,12 @@ async function runSchema(){
    await info('群分类','conv_id,群名\nG1,合成群'),
    await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id\nC1,P1,2024-02-01,1,private,单号 S1 报价多少？运费多少？,M1\nC1,P1,2024-02-02,0,private,单号 S1 报价 AUD 20,M2\nC2,P2,2024-02-03,0,private,单号 S1 运费 AUD 60,M3\nG1,,2024-02-04,1,group,群样例,M4')]);
   const batch=await joinLocalSheets(four,ok,noop);
-  const audit=await csvCheckFlow(four,batch,ok,noop);
+  let sameScan=null;
+  const audit=await csvCheckFlow(four,batch,ok,noop,scan=>{sameScan=scan});
+  assert(sameScan&&sameScan.stats.total===4);
+  const circleTable=four.get('证据');
+  const samePerson=sameScan.entries.find(p=>csvCircleFocus(circleTable,sameScan,p,'需回看'));
+  assert(samePerson);
   assert.equal(audit.passed,5);assert.equal(audit.route.type,'linked');assert.equal(audit.route.after,1);
   const sample=await csvWalkOpen(four,audit.route,ok,noop);
   assert.equal(sample.name,'同名甲');
@@ -1033,6 +1038,8 @@ async function runSchema(){
   assert.equal(await csvWalkOpen(four,audit.route,()=>++checks<3,noop),null);
   await assert.rejects(csvWalkOpen(flowSheets,audit.route,ok,noop),SheetFault);
   await joinLocalSheets(four,ok,noop);
+  assert.equal(csvCircleFocus(circleTable,sameScan,samePerson,'需回看'),null);
+  assert.equal([...csvCircleRecent(circleTable,sameScan).values()].flat().length,0);
   assert.equal(csvWalkProfile(four,sample),null);
   assert.equal(csvMonthContact(four,profile,new Map()),null);
   await assert.rejects(csvWalkOpen(four,audit.route,ok,noop),SheetFault);
@@ -1122,7 +1129,8 @@ async function runSchema(){
  assert(!/2024|Q1|A1|M1|P1|样例档案|报价|测试群|另一个同名人|仅群有的词|conv_id|第 \d+ 行/.test(noLeak));
  assert(noLeak.includes('从跟进名单核对 1 条私聊提问')&&noLeak.includes('5/5'));
  let activeFlow=true;
- const stopped=await csvCheckFlow(flowSheets,checkedBatch,()=>activeFlow,(stage)=>{if(stage==='找人')activeFlow=false});
+ const stopped=await csvCheckFlow(flowSheets,checkedBatch,()=>activeFlow,(stage)=>{if(stage==='找人')activeFlow=false},
+  ()=>assert.fail('cancelled scan must not be shared'));
  assert.equal(stopped,null);
  const otherBatch=new Map(flowSheets);
  otherBatch.set('人物',await info('人物','conv_id,person_id,称呼\nA1,P1,另一批'));
@@ -1732,7 +1740,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.368 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.369 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1816,7 +1824,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.368 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.369 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -3479,9 +3487,19 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             sample('人物','conv_id,称呼\nA,样例同名\nB,样例同名\nC,虚拟三\nD,虚拟四\nE,虚拟五\nF,虚拟六'),
             sample('群分类','conv_id,群名\nA,样例群'),
             sample('证据','conv_id,时间,is_me,chat_type,原文,msg_id\nA,2018-02-01,0,private,单号 Q1 报价多少？,X0\nA,2024-02-02,0,private,单号 Q2 有库存吗？,X1\nB,2024-02-14,1,private,单号 Q3 我明天发货,X2\nB,2024-02-15,1,private,单号 Q3 我改到明天发货,X3\nC,2024-02-18,1,private,单号 Q4 报价多少？,X4\nD,2024-02-20,0,private,单号 Q5 什么时候发货？,X5\nE,2024-02-21,0,private,单号 Q6 有库存吗？,X6\nF,2024-02-22,1,private,我明天发货,X7\nF,2024-02-23,0,private,请核对进展,X8\nF,2024-02-23,0,group,群聊不应混入,X9\nC,2024-02-10,1,private,单号 U1 我明天发货,X10\nC,2024-02-12,0,private,单号 U1 订单取消了,X11')])
+        page.evaluate('''() => {
+          window.scanCount=0;window.captureScan=csvCircleScan;
+          csvCircleScan=(...args)=>{window.scanCount++;return window.captureScan(...args)};
+        }''')
+        press('查看核对结果')
+        press('抽查本批查询')
+        page.locator('.deskChecks>div').last.wait_for()
+        assert page.evaluate('scanCount')==1
+        page.click('#toolClose')
         press('先看近期跟进')
         short=page.locator('.circleBrief')
         short.wait_for()
+        assert page.evaluate('scanCount')==1
         assert '我这边 · 4' in short.inner_text() and '等对方 · 1' in short.inner_text()
         # The first action must fit the initial 375px layout without scrolling.
         first_action=short.get_by_role('button',name='核对第 4 行及后续',exact=True)
@@ -3501,6 +3519,16 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '我改到明天发货' not in short.inner_text()
         press('下一页档案')
         assert short.locator('.circlePerson').count()==1 and '样例同名' not in short.inner_text()
+        press('等对方 · 1')
+        press('我这边 · 4')
+        assert '第 2 / 2 页' in short.inner_text()
+        press('显示本页称呼')
+        short.get_by_text('虚拟五',exact=False).first.wait_for()
+        page.click('#toolClose')
+        press('先看近期跟进')
+        short.get_by_text('第 2 / 2 页',exact=True).wait_for()
+        assert '虚拟五' not in short.inner_text() and not short.locator('.sheetCell').count()
+        assert page.evaluate('scanCount')==1
         press('查看完整跟进名单')
         press('查看近期跟进')
         assert short.locator('.circlePerson').count()==1 and '第 2 / 2 页' in short.inner_text()
@@ -3525,6 +3553,48 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('查看近期跟进')
         short.get_by_text('我的承诺 · 发货',exact=True).wait_for()
         page.click('#toolClose')
+        press('先看近期跟进')
+        short.get_by_text('我的承诺 · 发货',exact=True).wait_for()
+        assert not short.locator('.sheetCell').count()
+        press('从头查看')
+        assert '第 1 / 2 页' in short.inner_text() and page.evaluate('scanCount')==1
+        press('下一页档案')
+        page.click('#toolClose')
+        page.evaluate("window.actualDay=csvCircleToday;csvCircleToday=()=> '2030-03-05'")
+        press('先看近期跟进')
+        short.get_by_text('第 1 / 2 页',exact=True).wait_for()
+        assert page.evaluate('scanCount')==2
+        page.click('#toolClose')
+        page.evaluate('''() => {
+          csvCircleToday=()=> '2030-03-06';
+          csvCircleScan=async (...args)=>{
+           window.scanCount++;
+           const data=await window.captureScan(...args);
+           csvCircleToday=()=> '2030-03-07';
+           return data;
+          };
+        }''')
+        press('先看近期跟进')
+        page.get_by_text('日期或本批文件已变化。请关闭后重新打开近期跟进。',exact=True).wait_for()
+        assert page.evaluate('!deskCircles.has(sheetDesk) && scanCount===3')
+        assert not short.count()
+        page.click('#toolClose')
+        press('先看近期跟进')
+        short.get_by_text('第 1 / 2 页',exact=True).wait_for()
+        assert page.evaluate('scanCount')==4
+        page.click('#toolClose')
+        page.evaluate('''() => {
+          const f=sheetDesk.files.get('人物').file;
+          f.slice=()=>{throw Error('synthetic only')};
+        }''')
+        for attempt in range(2):
+            press('先看近期跟进')
+            page.get_by_text('无法重新核对这批文件。请断开后重新连接同批四表。',exact=True).wait_for()
+            assert page.evaluate('!deskCircles.has(sheetDesk) && scanCount===4')
+            assert not short.count()
+            page.click('#toolClose')
+        page.evaluate("delete sheetDesk.files.get('人物').file.slice")
+        page.evaluate('() => {csvCircleToday=actualDay;csvCircleScan=captureScan;}')
         page.locator('.deskTabs button').nth(2).click()
         page.locator('.deskGrid button').filter(has_text='承诺复查').click()
         press('查看第 12 行及后续')

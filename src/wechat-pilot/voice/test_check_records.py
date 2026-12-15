@@ -80,10 +80,10 @@ class RecordChecks(unittest.TestCase):
         self.assert_redacted(json.dumps(doc, ensure_ascii=False))
         self.assertEqual((code, doc['exitCode']), (expected, expected), doc)
         self.assertEqual(doc['schema'], 'WX-RECORD-CHECK/1')
-        self.assertEqual(doc['version'], '0.373')
+        self.assertEqual(doc['version'], '0.374')
         self.assertEqual(doc['state'], {0: 'checked', 3: 'review', 1: 'stopped'}[expected])
         if expected == 1:
-            self.assertTrue(set(doc).isdisjoint((*RESULT_FIELDS, 'linkIssues', 'searchableRows')))
+            self.assertTrue(set(doc).isdisjoint((*RESULT_FIELDS, 'linkIssues', 'searchableRows', 'coverage')))
             self.assertIn(doc['reason'], ('arguments', 'layout', 'missing', 'empty', 'header',
                                           'encoding', 'rows', 'file', 'access', 'link'))
             for issue in doc['issues']:
@@ -132,13 +132,63 @@ class RecordChecks(unittest.TestCase):
         self.assertEqual(doc['queries'], ['已核对'] * 5)
         self.assertEqual((doc['passed'], doc['route']), (5, 'linked'))
         self.assertEqual(doc['linkIssues'], [])
+        self.assertEqual(doc['coverage'], dict(privateRows=4, privateMatched=4, groupRows=2,
+                                               groupMatched=2, unclassified=0, full=4, text=0,
+                                               summary=0, media=2, filteredOrBlank=0))
         self.assertTrue(all(doc[k] == 0 for k in RESULT_FIELDS[4:]))
         code, summary = self.command(*args)
         self.assertEqual(code, 0)
         self.assertIn('5/5', summary)
+        self.assertIn('未识别到可用的语音转写列', summary)
+        self.assertNotIn('可查转写 0 行', summary)
         for stage in ('月报', '跟进', '找人', '来源回查', '群分类'):
             self.assertIn(stage, summary)
         self.assertEqual(self.snapshot(), before)
+
+    @NEEDS_NODE
+    def test_voice_column_empty_and_partially_merged_are_distinct_from_absent(self):
+        args = ['--folder', str(self.folder)]
+        for transcript, count in (('', 0), ('只在本机查看', 1)):
+            with self.subTest(count=count):
+                rows = [HEADER.strip() + ',voice_transcript']
+                for row in RECORDS.splitlines():
+                    # A value outside a voice marker, or an unsafe value, does not count.
+                    value = ''
+                    if transcript:
+                        value = {'M5': transcript, 'M6': '=Fixture'}.get(row.rsplit(',', 1)[1], '合成记录')
+                    rows.append(row + ',' + value)
+                (self.folder / EVIDENCE).write_text('\n'.join(rows), encoding='utf-8-sig')
+                before = self.snapshot()
+                doc = self.receipt(*args, '--receipt', expected=0)
+                self.assertEqual(doc['coverage'], dict(privateRows=4, privateMatched=4, groupRows=2,
+                                                       groupMatched=2, unclassified=0, full=4, text=0,
+                                                       summary=0, media=2, filteredOrBlank=0,
+                                                       voiceMarkers=2, voiceTranscripts=count))
+                self.assertEqual(doc['searchableRows'], 4)
+                code, text = self.command(*args)
+                self.assertEqual(code, 0)
+                for value in ('媒体占位 2 行', '含语音占位', '语音占位 2 行', f'可查转写 {count} 行',
+                              '不能证明转写准确'):
+                    self.assertIn(value, text)
+                self.assertNotIn('未识别到可用的语音转写列', text)
+                self.assertEqual(self.snapshot(), before)
+
+    @NEEDS_NODE
+    def test_corrupt_coverage_stops_without_releasing_any_partial_counts(self):
+        import check_records as checker
+        raw = checker.read_queries(self.folder, diagnose=True)
+        raw['coverage'].update(voiceMarkers=1, voiceTranscripts=2, SyntheticField='只在本机查看')
+        for options in (['--receipt'], []):
+            with (self.subTest(options=options), patch.object(checker, 'read_queries', return_value=raw),
+                  patch('sys.stdout', new_callable=io.StringIO) as log):
+                self.assertEqual(checker.main(['--folder', str(self.folder), *options]), 1)
+                output = log.getvalue()
+                self.assert_redacted(output)
+                self.assertNotIn('可查转写', output)
+                if options:
+                    doc = json.loads(output)
+                    self.assertEqual(doc['reason'], 'receipt')
+                    self.assertTrue(set(doc).isdisjoint((*RESULT_FIELDS, 'linkIssues', 'coverage', 'searchableRows')))
 
     @NEEDS_NODE
     def test_folder_switch_five_samples_still_leave_three_kinds_of_gaps(self):
@@ -156,12 +206,15 @@ class RecordChecks(unittest.TestCase):
         self.assertEqual((doc['privateUnlinked'], doc['groupUnlinked'], doc['unclassified']),
                          (2, 1, 3))
         self.assertEqual((doc['unlinkedRows'], doc['differentMonths']), (6, 0))
+        self.assertEqual(doc['coverage'], dict(privateRows=6, privateMatched=4, groupRows=3,
+                                               groupMatched=2, unclassified=3, full=10, text=0,
+                                               summary=0, media=2, filteredOrBlank=0))
         self.assertEqual(doc['linkIssues'], [
             {'code': 'unknown', 'count': 3}, {'code': 'missing', 'count': 2},
             {'code': 'groupMissing', 'count': 1}])
         code, summary = self.command('--folder', str(other))
         self.assertEqual(code, 3)
-        for label in ('5/5', '私聊', '群聊', '未关联'):
+        for label in ('5/5', '私聊 6 行，已关联档案 4 行', '群聊 3 行，已关联分类 2 行', '未关联'):
             self.assertIn(label, summary)
         clean = self.receipt('--folder', str(self.folder), '--receipt', expected=0)
         self.assertEqual(clean['rows']['evidence'], 6)

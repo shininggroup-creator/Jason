@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.373',downloads=[];let lastNote='';
+const deviceVersion='V0.374',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -579,6 +579,11 @@ async function runSchema(){
   let touched=0;
   disk.slice=(start,end)=>{touched+=end-start;return Blob.prototype.slice.call(disk,start,end)};
   assert.equal((await csvVoiceProfile(files,rows[0],ok)).line,2);
+  assert.equal(await csvVoiceReopen(files,rows[0],ok),'合成语句0');
+  assert.equal(await csvVoiceReopen(files,rows[4],ok),'合成语句4');
+  assert.equal(await csvVoiceReopen(files,rows[1],()=>false),null);
+  await assert.rejects(csvVoiceReopen(files,{...rows[0]},ok),SheetFault);
+  await assert.rejects(csvVoiceReopen(files,unlinked,ok),SheetFault);
   assert(touched>0&&touched<disk.size);
   delete disk.slice;
   const previous=people.file,pending=csvVoiceProfile(files,rows[0],ok);
@@ -588,6 +593,53 @@ async function runSchema(){
   await joinLocalSheets(files,ok,noop);
   await assert.rejects(csvVoiceProfile(files,rows[1],ok),SheetFault);
   console.log('PASS voice sources: exact kind, shared IDs, absent, conflicting or duplicate keys, masked label, stale batches');
+ }
+ {
+  const people=await info('人物','conv_id,person_id,称呼,extra\nCA,PA,同名样例,甲\nCA,PB,同名样例,乙\nCB,PC,重复,丙\nCB,PC,重复,丁');
+  const source=await info('证据','conv_id,person_id,时间,is_me,chat_type,原文,msg_id,extra,voice_transcript\r\n'+[
+   'CA,PA,2025-10-01,1,private,[语音],A1,"甲\r\n乙",小盒蓝色样品',
+   'CA,PB,2025-10-01,1,private,[语音],A2,丙,小盒蓝色另人',
+   'CA,PA,2025-10-02,0,group,[语音],A3,丁,小盒蓝色群聊',
+   'CA,PA,2025-10-02,0,private,小盒蓝色文字,A4,乙,小盒蓝色旁注',
+   'CA,PA,2025-10-02,0,unknown,[语音],A5,丙,小盒蓝色不明',
+   'CA,PA,2025-10-02,0,private,[语音],A6,丁,小盒蓝色确认',
+   'CA,PA,2025-10-02,0,private,[语音],A7,丁,小盒蓝色验证码',
+   'CA,PA,2025-10-02,0,private,[语音],A8,丁,小盒红色',
+   'CB,PC,2025-10-02,0,private,[语音],A9,丁,小盒蓝色重复'].join('\r\n'));
+  const files=map([source,people,await info('群分类','conv_id,群名\nCA,同名样例'),await info('月度','月份,数量\n2025-10,9')]);
+  await joinLocalSheets(files,ok,noop);
+  const find=async(t,col,word,scope)=>{
+   const out=[];
+   for await(const page of csvPages(t,col,word,scope,ok,noop,16))out.push(...page.batch);
+   return out;
+  };
+  const [a,b]=await find(people,String(people.roles['称呼']),'同名');
+  const scope=csvVoiceScope(files,people,a);
+  const duplicateRef=csvRecapBinding(people,source,a.keys);
+  const repeatedLines=[];
+  assert.deepEqual(await csvCircleNames(source,people,[duplicateRef,duplicateRef],ok,noop,repeatedLines),['同名样例','同名样例']);
+  assert.deepEqual(repeatedLines,[2,2]);
+  assert(scope&&await csvVoiceScopeCheck(files,scope,ok));
+  assert.equal(csvVoiceScope(files,people,{...a}),null);
+  assert.equal(csvVoiceScope(files,people,(await find(people,String(people.roles['称呼']),'重复'))[0]),null);
+  const hits=await find(source,'voiceOnly','小盒 蓝色',scope);
+  assert.deepEqual(hits.map(h=>[h.line,h.value]),[[2,'小盒蓝色样品'],[8,'小盒蓝色确认']]);
+  assert.deepEqual((await find(source,'voiceOnly','蓝色',csvVoiceScope(files,people,b))).map(h=>h.line),[4]);
+  for(const input of [null,scope.slice(),csvBind(people,source,a.keys)])
+   await assert.rejects(find(source,'voiceOnly','小盒',input),SheetFault);
+  await assert.rejects(find(source,'voiceOnly',' ',scope),SheetFault);
+  const raw=source.file,other=make('证据',(await raw.text()).replace('甲','己'));
+  raw.slice=(...v)=>other.slice(...v);
+  await assert.rejects(csvVoiceReopen(files,hits[0],ok),SheetFault);
+  delete raw.slice;
+  assert.equal(await csvVoiceReopen(files,hits[0],ok),'小盒蓝色样品');
+  const names=people.file,edited=make('人物',(await names.text()).replace('甲','戊'));
+  names.slice=(...v)=>edited.slice(...v);
+  await assert.rejects(csvVoiceScopeCheck(files,scope,ok),SheetFault);
+  delete names.slice;
+  await joinLocalSheets(files,ok,noop);
+  await assert.rejects(csvVoiceScopeCheck(files,scope,ok),SheetFault);
+  console.log('PASS voice scope, same name and room, changed hidden column, keyword filtering and stale connections');
  }
  {
   // The follow-up is a pointer to two exact physical records. A transcript
@@ -1857,7 +1909,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.373 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.374 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1941,7 +1993,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.373 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.374 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -2267,6 +2319,31 @@ def check_voice_sources(page):
     assert not any(s in local.text_content() for s in ('重复甲','起草跟进提醒','先看包装','请核对样件','示例小雨'))
     press('停止并清空')
     assert not cards.count() and '检查附件' not in local.text_content()
+    page.click('#toolClose')
+    page.locator('.deskFind input').fill('示例小雨')
+    press('查人')
+    person=local.locator('summary').filter(has_text='示例小雨').first
+    person.click()
+    press('查这位的语音')
+    word=local.get_by_label('本机检索词')
+    assert word.input_value()=='' and word.evaluate('e=>e===document.activeElement')
+    press('搜索')
+    assert '请输入语音关键词' in local.inner_text() and not cards.count()
+    word.fill('蓝盒')
+    word.press('Enter')
+    cards.first.wait_for()
+    assert cards.count()==1 and '请核对样件' not in local.text_content()
+    cards.first.locator('summary').click()
+    cards.first.get_by_text('蓝盒请核对样件',exact=True).wait_for()
+    assert all(text not in local.text_content() for text in ('先看包装','检查附件','查看说明','备选方案'))
+    press('查看来源档案')
+    cards.first.locator('canvas[data-photo=true]').wait_for()
+    press('返回原检索')
+    cards.first.get_by_text('蓝盒请核对样件',exact=True).wait_for()
+    press('返回上次查询')
+    person.wait_for()
+    assert person.evaluate('el=>!el.parentElement.open && el===document.activeElement')
+    assert word.input_value()=='示例小雨' and not cards.count()
     page.click('#toolClose')
     press('断开并返回')
     assert page.evaluate("!sheetDesk && !document.querySelector('#localDesk').textContent")
@@ -3733,6 +3810,15 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert cards.count()==1 and '对方' in cards.first.locator('strong').inner_text()
         assert short.locator('.sourceLine.mine').count()==0
         assert '我改到明天发货' not in short.inner_text()
+        press('留到稍后看')
+        assert not cards.count()
+        press('稍后看 · 1')
+        assert short.locator('.circlePerson').count()==1
+        press('核对第 3 行及后续')
+        short.get_by_text('单号 Q2 有库存吗？',exact=True).wait_for()
+        press('移出稍后看')
+        assert not cards.count() and '稍后看 ·' not in short.inner_text()
+        assert short.locator('.circlePerson').count()==3 and page.evaluate('scanCount')==1
         press('下一页档案')
         assert short.locator('.circlePerson').count()==1 and '样例同名' not in short.inner_text()
         press('等对方 · 1')

@@ -14,7 +14,7 @@ class LinkIssueTests(unittest.TestCase):
     def fixture(private=3, groups=2, unclear=1):
         n = private + groups + unclear
         return dict(
-            schema="WX-LOCAL-001/1", version="0.373", channel="命令行", phase="checked", diagnostics=[],
+            schema="WX-LOCAL-001/1", version="0.374", channel="命令行", phase="checked", diagnostics=[],
             months=dict(compared=1, equal=1, different=0, lowerMonths=0, lowerRows=0, higherMonths=0,
                         higherRows=0, onlyEvidence=0, onlyEvidenceRows=0, onlyMonthly=0, onlyMonthlyRows=0,
                         explicitZero=0, invalidMonths=0, repeatedMonths=0, dayRows=0, invalidCountRows=0,
@@ -29,6 +29,45 @@ class LinkIssueTests(unittest.TestCase):
             linkIssues=[dict(code="missing", count=3), dict(code="groupConflict", count=2),
                         dict(code="unknown", count=1)],
         )
+
+    def test_coverage_copies_only_fixed_counts_and_preserves_zero_voice(self):
+        raw = self.fixture()
+        raw["coverage"].update(full=1, text=1, summary=1, media=2, filteredOrBlank=1,
+                               voiceMarkers=0, voiceTranscripts=0, accidental="synthetic-private",
+                               examples=[123], dynamicCount=8)
+        report = build(raw)
+        self.assertEqual(report["coverage"], dict(
+            privateRows=3, groupRows=2, unclassified=1, privateMatched=0, groupMatched=0,
+            full=1, text=1, summary=1, media=2, filteredOrBlank=1, voiceMarkers=0, voiceTranscripts=0))
+        self.assertEqual(report["searchableRows"], 2)
+        raw["coverage"]["media"] = 88
+        text = summarize(report)
+        for fragment in ("正文 1 行", "通用文本 1 行", "摘要 1 行", "媒体占位 2 行",
+                         "过滤或空白 1 行", "语音占位 0 行", "可查转写 0 行"):
+            self.assertIn(fragment, text)
+        self.assertNotIn("synthetic-private", text + json.dumps(report))
+
+    def test_coverage_conservation_and_safe_types_at_both_boundaries(self):
+        raw = self.fixture()
+        raw["coverage"].update(full=4, media=2, voiceMarkers=2, voiceTranscripts=1)
+        report = build(raw)
+        cases = [dict(full=3), dict(text=1), dict(privateMatched=1), dict(groupMatched=1),
+                 dict(unclassified=0), dict(voiceMarkers=3), dict(voiceTranscripts=3),
+                 dict(voiceTranscripts=-1), dict(voiceMarkers=2.0), dict(voiceTranscripts=True),
+                 dict(filteredOrBlank=2**53), dict(groupRows="synthetic-private")]
+        for func, doc in ((build, raw), (summarize, report)):
+            for change in cases:
+                with self.subTest(func=func.__name__, change=change):
+                    with self.assertRaises(ValueError) as err:
+                        func(dict(doc, coverage=dict(doc["coverage"], **change)))
+                    self.assertNotIn("synthetic-private", str(err.exception))
+            for missing in ("privateRows", "voiceMarkers", "voiceTranscripts"):
+                with self.assertRaises(ValueError):
+                    func(dict(doc, coverage={k: v for k, v in doc["coverage"].items() if k != missing}))
+        for change in (dict(searchableRows=6), dict(missingDateOrSide=1),
+                       dict(coverage=dict(report["coverage"], privateRows=2, groupRows=3))):
+            with self.assertRaises(ValueError):
+                summarize(dict(report, **change))
 
     def test_all_codes_render_as_fixed_labels_with_a_priority_action(self):
         cases = [

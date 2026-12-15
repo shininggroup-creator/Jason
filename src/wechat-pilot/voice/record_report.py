@@ -3,6 +3,9 @@ from check_copy import ROUTES, STAGES, STATES, number, require
 
 
 _TABLES = ("monthly", "people", "groups", "evidence")
+_COVERAGE = ("privateRows", "groupRows", "privateMatched", "groupMatched", "unclassified",
+             "full", "text", "summary", "media", "filteredOrBlank")
+_VOICE = ("voiceMarkers", "voiceTranscripts")
 _MONTHS = ("compared equal different lowerMonths lowerRows higherMonths higherRows "
            "onlyEvidence onlyEvidenceRows onlyMonthly onlyMonthlyRows explicitZero invalidMonths "
            "repeatedMonths dayRows invalidCountRows uncomparable undatedEvidence badMonthRows gaps").split()
@@ -61,8 +64,25 @@ def _months(raw, evidence):
     return m["different"], other
 
 
+def _coverage(raw, evidence, unlinked, missing):
+    """Rebuild known counts only. Absent voice columns have no numeric denominator."""
+    require(type(raw) is dict)
+    c = {key: number(raw[key]) for key in _COVERAGE}
+    if any(key in raw for key in _VOICE):
+        c.update({key: number(raw[key]) for key in _VOICE})
+        require(c["voiceTranscripts"] <= c["voiceMarkers"] <= c["media"])
+    searchable = c["full"] + c["text"]
+    matched = c["privateMatched"] + c["groupMatched"]
+    require(c["privateRows"] + c["groupRows"] + c["unclassified"] == evidence
+            and c["privateMatched"] <= c["privateRows"] and c["groupMatched"] <= c["groupRows"]
+            and matched + unlinked == evidence
+            and searchable + c["summary"] + c["media"] + c["filteredOrBlank"] == evidence
+            and missing <= min(searchable, matched))
+    return c
+
+
 def _build(raw):
-    require(type(raw) is dict and raw["schema"] == "WX-LOCAL-001/1" and raw["version"] == "0.373"
+    require(type(raw) is dict and raw["schema"] == "WX-LOCAL-001/1" and raw["version"] == "0.374"
             and raw["channel"] == "命令行" and raw["phase"] == "checked")
     for field in ("windowsInterface", "iphoneRoundTrip", "completeness"):
         require(raw[field] == "未验证")
@@ -96,21 +116,13 @@ def _build(raw):
             and (queries[3] == "已核对") == (route != "none") == (field != "未回读")
             and followups < evidence and (not followups or source["sameProfile"]))
 
-    coverage = raw["coverage"]
-    c = {key: number(coverage[key]) for key in (
-        "privateRows", "groupRows", "unclassified", "privateMatched", "groupMatched", "notLinked",
-        "full", "text", "summary", "media", "filteredOrBlank", "missingDateOrSide")}
-    if "voiceMarkers" in coverage or "voiceTranscripts" in coverage:
-        require(number(coverage["voiceTranscripts"]) <= number(coverage["voiceMarkers"]) <= c["media"])
+    unlinked = number(raw["coverage"]["notLinked"])
+    missing = number(raw["coverage"]["missingDateOrSide"])
+    c = _coverage(raw["coverage"], evidence, unlinked, missing)
     private = c["privateRows"] - c["privateMatched"]
     groups = c["groupRows"] - c["groupMatched"]
     unclear = c["unclassified"]
     searchable = c["full"] + c["text"]
-    missing = c["missingDateOrSide"]
-    require(c["privateRows"] + c["groupRows"] + unclear == evidence
-            and min(private, groups) >= 0 and private + groups + unclear == c["notLinked"]
-            and searchable + c["summary"] + c["media"] + c["filteredOrBlank"] == evidence
-            and missing <= min(searchable, evidence - c["notLinked"]))
     links = _link_issues(raw["linkIssues"], private, groups, unclear)
     different, other = _months(raw["months"], evidence)
     require((not source["sameProfile"] or c["privateMatched"] > 0)
@@ -121,10 +133,10 @@ def _build(raw):
     other = other or action == "empty"
     generic = field == "通用文本列"
     ok = (passed == 5 and route == "linked" and not generic and c["full"] > 0 and
-          not (issues or c["notLinked"] or missing or different or other))
+          not (issues or unlinked or missing or different or other))
     return dict(state="checked" if ok else "review", exitCode=0 if ok else 3,
                 passed=passed, queries=queries, route=route, rows=rows, columnIssues=len(issues),
-                unlinkedRows=c["notLinked"], linkIssues=links, privateUnlinked=private, groupUnlinked=groups,
+                coverage=c, unlinkedRows=unlinked, linkIssues=links, privateUnlinked=private, groupUnlinked=groups,
                 unclassified=unclear, missingDateOrSide=missing, differentMonths=different,
                 otherMonthIssues=other, searchableRows=searchable, genericSource=generic)
 
@@ -148,6 +160,12 @@ def summarize(report):
         for key in ("passed", "columnIssues", "unlinkedRows", "privateUnlinked", "groupUnlinked",
                     "unclassified", "missingDateOrSide", "differentMonths", "searchableRows"):
             number(report[key])
+        c = _coverage(report["coverage"], rows["evidence"], report["unlinkedRows"],
+                      report["missingDateOrSide"])
+        require(c["privateRows"] - c["privateMatched"] == report["privateUnlinked"]
+                and c["groupRows"] - c["groupMatched"] == report["groupUnlinked"]
+                and c["unclassified"] == report["unclassified"]
+                and c["full"] + c["text"] == report["searchableRows"])
         links = _link_issues(report["linkIssues"], report["privateUnlinked"],
                              report["groupUnlinked"], report["unclassified"])
         require(sum(item["count"] for item in links) == report["unlinkedRows"] <= rows["evidence"]
@@ -164,6 +182,11 @@ def summarize(report):
     lines = [
         "本机四表盘点 · " + ("抽查通过" if report["state"] == "checked" else "待核对"),
         f"月度 {rows['monthly']} 行，人物 {rows['people']} 行，群分类 {rows['groups']} 行，证据 {rows['evidence']} 行。",
+        f"私聊 {c['privateRows']} 行，已关联档案 {c['privateMatched']} 行。群聊 {c['groupRows']} 行，已关联分类 {c['groupMatched']} 行。",
+        f"正文 {c['full']} 行，通用文本 {c['text']} 行，摘要 {c['summary']} 行。",
+        f"媒体占位 {c['media']} 行（含语音占位），过滤或空白 {c['filteredOrBlank']} 行。",
+        (f"语音占位 {c['voiceMarkers']} 行，其中可查转写 {c['voiceTranscripts']} 行。合并行数不能证明转写准确，请对照原录音。"
+         if "voiceMarkers" in c else "未识别到可用的语音转写列，未单独统计语音占位和可查转写行数。"),
         f"可查正文或文本 {report['searchableRows']} 行，列提示 {report['columnIssues']} 项。",
         f"未关联 {report['unlinkedRows']} 行，其中私聊 {report['privateUnlinked']} 行、群聊 {report['groupUnlinked']} 行、类型不明 {report['unclassified']} 行。",
         *[f"  {_LINKS[item['code']][1]} {item['count']} 行" for item in links],

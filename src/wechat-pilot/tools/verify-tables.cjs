@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = '1c29c45e259e3045ada38e6bc745036d7a3ef8822f8de3237358e0ee6c4f048b';
+const expected = '213ae3d9b636bdb5b1ea6ce5f691a2f93f4b5a4ce555130785a8169c14315ea2';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -121,7 +121,7 @@ async function verifyFolder(folder,notify=()=>{}) {
 async function reportFolder(folder,mode,emit) {
   if (!['--summary','--verify-flow',''].includes(mode)) throw new Error('mode');
   const compact=mode==='--summary';
-  if (!compact) emit('V0.356 · Windows 本机四表核对');
+  if (!compact) emit('V0.357 · Windows 本机四表核对');
   let result;
   try {result=await inspectFolder(folder,msg=>{if (!compact) emit(msg);},!!mode);}
   catch (error) {

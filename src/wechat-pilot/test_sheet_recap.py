@@ -52,6 +52,56 @@ async function run(){
  assert.deepEqual(data.focus,{mine:1,theirs:1,minePromised:1,theyPromised:1,changed:1});
  assert(!/合成甲|C1|P1|T1|M1|验证码|原文|AUD|跨行/.test(JSON.stringify(data)));
  const {history}=data;
+ assert.deepEqual(data.orders.map(g=>[g.asks,g.pledges,g.total,g.changed,g.pending]),[
+  [0,1,2,false,0],[1,0,2,false,1],[1,1,4,true,1]]);
+ const same=data.orders.at(-1);
+ const proof=(group=same,scope=bound,page=0,live=yes)=>csvContactOrderRows(t,scope,group,page,live);
+ const checked=await proof();
+ assert.deepEqual(checked.map(x=>x.line),[4,5,3,2]);
+ assert.equal(checked[1].kind,'承诺');
+ assert.equal(checked[2].value,'单号 T1 报价 AUD 20');
+ assert.equal(csvOrderReview(t,bound,same,data.asks).rows[0],data.asks.rows[1]);
+ assert.equal(csvOrderReview(t,bound,same,data.pledges).rows[0],data.pledges.rows[1]);
+ assert.equal(await proof(same,bound,0,()=>false),null);
+ for(const page of [-1,1,0.5,NaN])await assert.rejects(proof(same,bound,page),SheetFault);
+ await assert.rejects(proof({...same}),SheetFault);
+ await assert.rejects(proof(same,[[0,'C10'],[1,'P1']]),SheetFault);
+ await assert.rejects(proof(same,[[0,'C1'],[1,'P10']]),SheetFault);
+ const racing=proof();t.file=file('changed');await assert.rejects(racing,SheetFault);t.file=source;
+ const bundle=[header,
+ 'C1,P1,2025-01-01,1,private,单号 W7 报价多少？,S1',
+ 'C1,P1,2025-01-02,0,private,单号 w7 我会发报价,S2',
+ 'C1,P1,2025-01-03,0,private,单号 W7 报价 AUD 40,S3',
+ 'C1,P1,2025-01-04,0,private,单号 W7 订单取消了,S4',
+ 'C1,P1,2025-01-05,0,private,单号 W7 我会发图纸,S5',
+ 'C1,P1,2025-01-06,1,private,单号 W7 有现货吗？,S6',
+ 'C1,P1,2025-01-07,0,private,单号 W7 有现货,S7',
+ 'C1,P1,2025-01-07,0,private,单号 W7 报价 AUD 50,S8',
+ 'C1,P1,2025-01-08,1,,单号 W7 有现货吗？,S9',
+ 'C1,P1,2025-01-09,1,group,单号 W7 有现货吗？,S10',
+ 'C1,P1,2025-01-10,1,private,单号 Z9 有现货,S11',
+ 'C1,P1,2025-01-11,1,private,有现货吗？,S12'].join('\r\n');
+ let current=new Blob([bundle]);
+ const backed=await csvInspect({name:localSheetNames.证据,size:current.size,slice:(a,b)=>current.slice(a,b)});
+ const many=await csvContactScan(backed,bound,yes,nop);
+ assert.equal(many.orders.length,2);
+ assert(many.orders.every(g=>g.variant&&g.manual));
+ assert(!/W7|w7|AUD/.test(JSON.stringify(many.orders)));
+ const [big,small]=many.orders;
+ assert.equal(big.total,7);assert(big.changed&&big.conflict);
+ const view=(g,n)=>csvContactOrderRows(backed,bound,g,n,yes);
+ assert.deepEqual((await view(small,0)).map(x=>x.line),[3]);
+ assert.equal((await view(big,0)).length,6);
+ assert.deepEqual((await view(big,1)).map(x=>x.line),[2]);
+ for(const [before,after] of [['AUD 40','AUD 42'],['S3','SX'],['W7 报价 AUD','w7 报价 AUD'],['01-03,0','01-03,1']]){
+  current=new Blob([bundle.replace(before,after)]);
+  await assert.rejects(view(big,0),SheetFault);
+ }
+ current=new Blob([bundle]);
+ deskLinks.set(backed,{person:()=>2});
+ await assert.rejects(view(big,0),SheetFault);
+ assert.equal((await csvContactScan(backed,bound,yes,nop)).orders.length,0);
+ deskLinks.delete(backed);
  const scopeTimeline=(await csvContactScan(t,bound,yes,nop,'2026-12-01')).timeline;
  assert.deepEqual(scopeTimeline.map(m=>[m.month,m.status,m.mine,m.theirs,m.unclear]),[
   ['2026-04','日期或方向待核',0,0,1],['2025-02','日期或方向待核',2,0,1],
@@ -82,6 +132,13 @@ async function run(){
  }
  for(const bytes of [new TextEncoder().encode(wideText),wide(true),wide(false)]){
   const tab=await csvInspect(file(bytes)),log=await csvContactScan(tab,bound,yes,nop);
+  const coded=typeof bytes[2]==='number'&&bytes[0]===255?true:bytes[0]===254?false:null;
+  if(coded!==null){
+   const input='\ufeff'+bundle,ar=new Uint8Array(input.length*2),v=new DataView(ar.buffer);
+   for(let i=0;i<input.length;i++)v.setUint16(i*2,input.charCodeAt(i),coded);
+   const utf=await csvInspect(file(ar)),set=await csvContactScan(utf,bound,yes,nop);
+   assert.equal((await csvContactOrderRows(utf,bound,set.orders[0],1,yes))[0].line,2);
+  }
   const first=await csvContactSample(tab,bound,log.timeline[0],'mine',yes,nop);
   const second=await csvContactSample(tab,bound,log.timeline[0],'theirs',yes,nop);
   assert.equal(first.line,2);assert.equal(first.value,'跨行\n内容');
@@ -175,6 +232,25 @@ async function ui(){
  assert(has('联系前回顾 · 可查 10 行')&&findEl('canvas').photo==='synthetic-photo');
  assert(!has('合成甲')&&!has('我改到明天发货'));
  assert(has('有记录 8 天')&&has('改期或取消 · 1'));
+ await click('按订单核对 · 3 组');
+ assert(!has('T1')&&!has('我改到明天发货'));
+ await click('改期或取消 · 1 组');
+ const loading=click('查看同单原句');
+ await click('所有订单 · 3 组');await loading;
+ assert(!has('单号 T1 报价 AUD 20'));
+ const lookup=all(content).find(e=>e['aria-label']==='在此人记录中查单号');
+ lookup.value='T';lookup.oninput();assert(has('没有完全相同的单号'));
+ lookup.value='t1';lookup.oninput();assert(has('没有完全相同的单号'));
+ lookup.value='Ｔ１';lookup.oninput();
+ await click('查看同单原句');
+ assert(has('单号 T1 报价 AUD 20')&&has('单号 T1 我改到明天发货')&&!has('我查一下'));
+ await click('收起同单原句');assert(!has('我改到明天发货'));
+ await click('改期或取消 · 1 组');await click('提问 · 1');
+ assert(has('只看所选单号')&&has('还需核实 · 交期')&&!has('还需核实 · 库存'));
+ await click('返回上次查询');
+ assert.equal(findEl('button','改期或取消 · 1 组')['aria-pressed'],'true');
+ await click('承诺 · 1');assert(has('只看所选单号')&&has('当前 1 条'));
+ await click('返回上次查询');await click('收起订单核对');
  await click('跨年核对发言方向');
  await click('双方发言 · 2 个月');
  const reveal=title=>tagged(title).onclick();
@@ -285,7 +361,7 @@ async function ui(){
  assert(has('还需核实 · 库存'));await click('返回联系前回顾');
  window.dispatchEvent(new Event('secretarypause'));assert(!tool.open&&!has('可查 8 行'));
 }
-run().then(()=>console.log('PASS single-scan contact recap, years, gap provenance, cutoffs, attribution, timeline, scope, avatar, privacy and return navigation')).catch(e=>{console.error(e);process.exitCode=1});
+run().then(()=>console.log('PASS single-scan contact recap, exact orders, source slices, years, gap provenance, cutoffs, attribution, timeline, scope, avatar, privacy and return navigation')).catch(e=>{console.error(e);process.exitCode=1});
 """
 env['run_checks'](checks,adapter)
 
@@ -319,6 +395,12 @@ const assert=require('node:assert/strict');
  assert.equal(last.line,1999997);assert.equal(last.later.at(-1).line,2000000);
  assert(recap.asks.rows.every(r=>r.later.length===3&&csvReplyState(r)==='部分有同题表述'&&csvUnmatched(r)[0]==='交期'));
  console.log('PASS recap',read,'bytes in one pass',Math.round(performance.now()-t0),'ms');
+ read=0;
+ assert.equal(recap.orders.length,2000);
+ const order=await csvContactOrderRows(t,scope,recap.orders.at(-1),0,()=>true);
+ assert.deepEqual(order.map(x=>x.line).sort((a,b)=>a-b),[1999997,1999998,1999999,2000000,2000001]);
+ assert(read>0&&read<500);
+ console.log('PASS 2000 orders, 5 distinct source rows',read,'bytes');
  read=0;
  const slice=await csvContactSample(t,scope,recap.timeline.find(x=>x.month==='2025-10'),'mine',()=>true,()=>{});
  assert.equal(slice.line,1999997);assert(read>0&&read<160);

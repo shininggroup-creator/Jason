@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.356',downloads=[];let lastNote='';
+const deviceVersion='V0.357',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1264,7 +1264,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.356 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.357 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1310,7 +1310,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.356 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.357 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1661,6 +1661,73 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert page.evaluate("oldRoster.read('direct-none',0)===null")
         print('PASS roster metrics and local line pairs, narrow paging and release on disconnect')
+        # Keep same-code follow-ups in one profile only. Mixed case,
+        # same-name profiles and a group must never enter the same card.
+        page.click('#deskStart')
+        rows=['conv_id,person_id,时间,is_me,chat_type,原文,msg_id',
+              'C1,P1,2024-03-01,1,private,单号 T1 报价多少？什么时候发货？,M1',
+              'C1,P1,2024-03-02,0,private,单号 T1 报价 AUD 29,M2',
+              'C1,P1,2024-03-03,0,private,单号 T1 我明天发货,M3',
+              'C1,P1,2024-03-04,0,private,单号 T1 我改到明天发货,M4',
+              'C1,P1,2024-03-05,1,private,单号 T1 有现货吗？,M5',
+              'C1,P1,2024-03-06,0,private,单号 T1 我查一下,M6',
+              'C1,P1,2024-03-07,0,private,单号 T1 有现货,M7',
+              'C1,P1,2024-03-08,1,private,单号 t1 样品寄出了吗？,M8',
+              'C2,P2,2024-03-09,0,private,单号 T1 报价 AUD 60,M9',
+              'G1,P1,2024-03-10,0,group,单号 T1 报价 AUD 90,M10']
+        rows+=['C1,P1,2024-03-%d,1,private,单号 U%d 我会发图纸,M%d'%(i,i,i) for i in range(11,16)]
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-03,15'),sample('群分类','conv_id,群名\nG1,合成群'),
+            sample('人物','conv_id,person_id,称呼\nC1,P1,合成甲\nC2,P2,合成甲'),sample('证据','\n'.join(rows))])
+        page.locator('.deskGrid').wait_for()
+        press('按月核对记录')
+        page.locator('.qualityRow').filter(has_text='2024-03').get_by_role('button',name='私聊正文',exact=True).click()
+        press('核对联系人');press('查看提问与承诺')
+        press('按订单核对 · 7 组')
+        area=page.locator('.orderBook')
+        assert area.locator('.orderCard').count()==4 and 'T1' not in area.inner_text()
+        press('下一页订单')
+        assert area.locator('.orderCard').count()==3 and '仅大小写不同' in area.inner_text()
+        search=page.get_by_label('在此人记录中查单号',exact=True)
+        search.fill('T')
+        assert '没有完全相同' in area.inner_text()
+        search.fill('T1')
+        press('显示单号')
+        assert 'T1' in area.inner_text() and '单号 T1 报价' not in area.inner_text()
+        press('隐藏单号')
+        assert 'T1' not in area.inner_text()
+        press('查看同单原句')
+        area.get_by_text('单号 T1 报价 AUD 29',exact=True).wait_for()
+        assert area.locator('article').count()==6 and '改期' in area.inner_text()
+        assert all(w not in area.inner_text() for w in ['单号 t1','AUD 60','AUD 90'])
+        for width in (320,390,920):
+            page.set_viewport_size({'width':width,'height':825})
+            assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        page.set_viewport_size({'width':375,'height':812})
+        press('更早同单记录')
+        area.get_by_text('单号 T1 报价多少？什么时候发货？',exact=True).wait_for()
+        assert area.locator('article').count()==1 and '证据表第 2 行' in area.inner_text()
+        search.fill('t1')
+        assert not area.locator('article').count()
+        press('查看同单原句')
+        area.get_by_text('单号 t1 样品寄出了吗？',exact=True).wait_for()
+        assert '单号 T1' not in area.inner_text()
+        press('改期或取消 · 1 组')
+        assert area.locator('.orderTools').evaluate('''el=>{
+          const active=el.querySelector('[aria-pressed=true]'),other=el.querySelector('[aria-pressed=false]');
+          return getComputedStyle(active).backgroundColor!==getComputedStyle(other).backgroundColor;
+        }''')
+        assert not search.input_value() and not area.locator('article').count()
+        press('承诺 · 1')
+        assert '只看所选单号' in page.inner_text('#toolBody')
+        press('返回上次查询')
+        assert area.locator('.orderCard').count()==1 and not area.locator('article').count()
+        press('返回原月份')
+        assert '单号 T1' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
+        assert not errors and not requests
+        print('PASS exact-order cards, six-row pages, isolated profiles, scoped review and private return')
         # Empty interior months are unknown. Explicit zero, group-only, and
         # repeated monthly rows must remain distinguishable on every screen.
         page.click('#deskStart')

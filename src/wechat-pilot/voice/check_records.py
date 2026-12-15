@@ -88,7 +88,7 @@ def decode(raw):
             raise CheckFault('receipt') from None
     # A failed parse can contain private data in arbitrary fields. Rebuild
     # from known role and code pairs only, with no messages or partial totals.
-    if (raw.get('schema') != 'WX-LOCAL-001/1' or raw.get('version') != '0.376'
+    if (raw.get('schema') != 'WX-LOCAL-001/1' or raw.get('version') != '0.377'
             or type(raw.get('diagnostics')) is not list or not 1 <= len(raw['diagnostics']) <= 4):
         raise CheckFault('receipt')
     issues = []
@@ -137,7 +137,7 @@ def main(argv=None):
         report = stopped(error.code)
     except (Exception, KeyboardInterrupt):
         report = stopped('failure')
-    report.update(schema='WX-RECORD-CHECK/1', version='0.376',
+    report.update(schema='WX-RECORD-CHECK/1', version='0.377',
                   windowsInterface='未验证', iphoneRoundTrip='未验证', completeness='未验证')
     if quiet:
         print(json.dumps(report, ensure_ascii=True))

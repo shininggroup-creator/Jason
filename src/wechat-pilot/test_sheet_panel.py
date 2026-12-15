@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.376',downloads=[];let lastNote='';
+const deviceVersion='V0.377',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1794,6 +1794,29 @@ async function runSchema(){
  {
   const scope=validRows.map(x=>x.file);
   const f=body=>Object.assign(new Blob([body]),{name:localSheetNames['证据']});
+  // Same public filenames, different sources. An unmarked month is not identity.
+  const legacy=Object.entries(deskExampleContents).map(([k,v])=>Object.assign(new Blob([v]),{name:localSheetNames[k]}));
+  const labeled=Object.entries(deskExampleContents).map(([k,v])=>Object.assign(new Blob([
+    v.split('\n').map((row,i)=>row+(i?',1':',WX_DEMO_377')).join('\r\n')]),{name:localSheetNames[k]}));
+  for(const [samples,version] of [[legacy,376],[labeled,377]]){
+   await assert.rejects(csvBatchHeaders(samples,ok),/仅供体验/);
+   const set=await csvBatchHeaders(samples,ok,noop,true);
+   assert.equal(set.size,4);
+   for(const entry of set.values()){
+    assert.equal(entry.exampleVersion,version);
+    assert(!entry.columns.some(i=>entry.headers[i]==='WX_DEMO_377'));
+   }
+   const trial=await joinLocalSheets(set,ok,noop);
+   assert.equal(trial.counts['证据'],11);
+   assert.equal(trial.totals.voiceTranscripts,1);
+  }
+  const replace=(alternate,key)=>scope.map(item=>item.name===localSheetNames[key]?
+      alternate.find(f=>f.name===item.name):item);
+  for(const role of Object.keys(localSheetNames))
+   await assert.rejects(csvBatchHeaders(replace(labeled,role),ok,noop,true),/混选/);
+  for(const role of ['人物','证据'])
+   await assert.rejects(csvBatchHeaders(replace(legacy,role),ok,noop,true),/混选/);
+  assert.equal((await csvBatchHeaders(replace(legacy,'月度'),ok)).size,4);
   const opened=await csvBatchHeaders(scope,ok);
   assert.equal(opened.size,4);
   const cases=[['','empty'],['a,b,b','sameHeading'],['bad','delimiter'],['a,b;c','delimiter'],
@@ -1987,7 +2010,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.376 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.377 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2071,7 +2094,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.376 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.377 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -3872,6 +3895,24 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             assert not any(x in page.locator('#localDesk').text_content() for x in
                            ('样例同名','虚拟三','虚拟五','Q2','Q3','Q4','有库存吗','我明天发货','报价多少'))
             assert lanes.evaluate('e=>e.scrollWidth<=e.clientWidth')
+
+        page.click('#deskStart')
+        assert page.locator('.deskPlace code').inner_text()==r'%LOCALAPPDATA%\WeChatSecretary'
+        press('用虚构示例体验')
+        page.locator('.deskBar.deskExample').wait_for()
+        assert '虚构示例' in page.inner_text('.deskBar')
+        assert page.evaluate('sheetDesk.example && !refreshSheetAgenda')
+        press('查看核对结果')
+        press('抽查本批查询')
+        page.locator('.deskChecks>div').last.wait_for()
+        assert page.evaluate("sheetDesk.review.passed===5&&!sheetDesk.handoff")
+        assert page.locator('#deskExampleHelp').is_visible()
+        for forbidden in ['登记真机验收','保存无原文摘要','复制交接摘要','下载交接摘要']:
+            assert not page.get_by_role('button',name=forbidden,exact=True).count()
+        page.click('#toolClose')
+        press('断开并返回')
+        assert page.evaluate('!sheetDesk&&document.querySelector("#deskExampleHelp").hidden')
+        print('PASS interactive examples isolated from real device checks and clipboard receipts')
         counts={'我这边':4,'等对方':1,'无单号':1}
         page.evaluate('''() => {
           window.scanCount=0;window.captureScan=csvCircleScan;

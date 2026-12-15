@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-rhaLNl6riEq1C6QppJplRFALAd3lUFs+q/uvgG6SlUY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-umLHSVRJaYyPTAySySQmVYwV9L7hp1evYEnV06Xawss='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 四表检查</title>
 <style>
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ summary{min-height:44px;padding:10px 0}h2{font-size:22px;margin-top:0}
 #counts>p{color:#145097;font-weight:600}
 </style>
 <main>
-<header><b>微信秘书</b><span>本机检查 · V0.376</span></header>
+<header><b>微信秘书</b><span>本机检查 · V0.377</span></header>
 <section><h1>四份表，哪些能用？</h1>
 <p>先选证据表就能检查月报。还想按人或群查找，可同时选择同一批次的其他表。</p>
 <label for="files">选择一至四份 CSV</label>
@@ -128,6 +128,20 @@ function csvRow(raw,sep,line){
  if(quoted)throw new CsvDataFault('unclosed',line);
  push();return cells;
 }
+// Version 376 shipped four tiny, unmarked examples. Match complete
+// decoded text only, and never classify by a month, a count or a filename.
+const deskExampleContents=Object.freeze({
+ "月度": "月份,数量\n2025-02,11",
+ "人物": "conv_id,person_id,称呼\nC2,P2,合成同名\nC3,P3,合成同名\nC4,P4,合成同名\nC5,P5,合成同名\nC6,P6,合成同名\nC7,P7,合成同名\nC8,P8,合成同名\nC9,P9,合成同名",
+ "群分类": "conv_id,群名\nG1,合成同名",
+ "证据": "conv_id,person_id,时间,is_me,chat_type,原文,msg_id,voice_transcript\nC2,P2,2025-02-02,0,private,单号 Q2 报价多少？,M2,\nC3,P3,2025-02-03,0,private,单号 Q3 报价多少？,M3,\nC4,P4,2025-02-04,1,private,单号 Q4 报价多少？,M4,\nC5,P5,2025-02-05,1,private,单号 Q5 报价多少？,M5,\nC6,P6,2025-02-06,1,private,单号 Q6 报价多少？,M6,\nC7,P7,2025-02-07,1,private,单号 Q7 报价多少？,M7,\nC8,P8,2025-02-08,1,private,我明天发货,M8,\nC9,P9,2025-02-09,1,private,单号 M8 我明天寄样品,M9,\nC9,P9,2025-02-10,0,private,[语音消息],M10,蓝色样品暂缓寄出，确认后再联系。\nC3,P3,2025-02-19,0,private,截止日标记,M11,\nG1,P9,2025-02-20,0,group,同名群里的另一个订单。,M12,"
+});
+function deskExamples(){
+ return Object.entries(deskExampleContents).map(([key,text])=>{
+  const raw=text.split('\n').map((row,i)=>row+(i?',1':',WX_DEMO_377')).join('\r\n');
+  return new File(['\ufeff',raw],localSheetNames[key],{type:'text/csv'});
+ });
+}
 async function csvInspect(file,headerOnly=false){
  const name=Object.keys(localSheetNames).find(key=>localSheetNames[key]===file.name);
  if(!name||!file.size)throw new SheetFault('请选择四种约定文件名的非空 CSV。');
@@ -174,7 +188,10 @@ async function csvInspect(file,headerOnly=false){
  if(new Set(labels).size!==best.length)throw new CsvDataFault('sameHeading');
  // Reserve the transcript on every sheet, including manual column mapping.
  const voiceIndex=labels.indexOf('voicetranscript');
- const columns=best.map((h,i)=>i).filter(i=>i!==voiceIndex&&!csvPrivateHeader(best[i])&&!csvPrivateCell(best[i]));
+ const demoIndex=labels.indexOf('wxdemo377');
+ const exampleVersion=demoIndex!==-1?377:!headerOnly&&file.size<=4096&&
+  sample.replace(/\r\n?/g,'\n').replace(/\n$/,'')===deskExampleContents[name]?376:0;
+ const columns=best.map((h,i)=>i).filter(i=>i!==demoIndex&&i!==voiceIndex&&!csvPrivateHeader(best[i])&&!csvPrivateCell(best[i]));
  if(!columns.length)throw new CsvDataFault('noColumns');
  const roles={};
  let voice=name==='证据'&&best[voiceIndex]==='voice_transcript';
@@ -183,7 +200,7 @@ async function csvInspect(file,headerOnly=false){
   if(ids.length===1)roles[role]=ids[0];
   if(ids.length>1&&csvTextRoles.includes(role))voice=false;
  }
- return {file,name,encoding,sep,headers:best,columns,roles,...(voice?{voiceIndex}:{})};
+ return {file,name,encoding,sep,headers:best,columns,roles,...(exampleVersion?{exampleVersion}:{}),...(voice?{voiceIndex}:{})};
 }
 function csvIdentityColumns(t,key){
  const accepted=localSheetAliases[key].split(' ').map(csvHeading);

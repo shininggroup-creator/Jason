@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.349',downloads=[];let lastNote='';
+const deviceVersion='V0.350',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -673,6 +673,10 @@ async function runSchema(){
  assert(handoff.includes('查询 5/5')&&handoff.includes('证据 4')&&handoff.includes('媒体占位 1'));
  assert(handoff.includes('私聊 3/3')&&handoff.includes('群聊 1/1')&&handoff.includes('未关联合计 0'));
  assert(handoff.includes('未验证历史完整性')&&!handoff.includes('第 2 行'));
+ assert(handoff.includes('私聊档案 · 已关联 2 份 · 有正文 2 · 仅通用文本 0 · 无可查文字 0'));
+ for(const change of [{matched:1},{full:0},{text:-1},{unlabeled:1},{none:'不可传递'},{full:1.5}]){
+  assert.throws(()=>csvHandoff({...checkedBatch,roster:{...checkedBatch.roster,direct:{...checkedBatch.roster.direct,...change}}},exercise,'命令行'),SheetFault);
+ }
  const altered={...exercise,steps:exercise.steps.map(x=>({...x,note:'原文不得导出'}))};
  assert.equal(csvHandoff({...checkedBatch,note:'不公开'},altered,'本机页面'),handoff);
  assert.throws(()=>csvHandoff(checkedBatch,exercise,'其他地址'),SheetFault);
@@ -797,9 +801,12 @@ async function runSchema(){
  }
  const noGroupText=await inspectGroups(mixedRows);
  assert.equal(noGroupText.step.state,'无样本');
+ assert.deepEqual(noGroupText.data.roster.direct,{matched:1,full:1,text:0,none:0,unlabeled:0});
+ assert.deepEqual(noGroupText.data.roster.group,{matched:4,full:1,text:0,none:3,unlabeled:1});
  assert(noGroupText.step.note.includes('群名'));
  const reachCheck=await inspectGroups([...mixedRows,'G4,2024-02-02,我,群聊,,实际抽查,']);
  assert.equal(reachCheck.step.state,'已核对');
+ assert.deepEqual(reachCheck.data.roster.group,{matched:4,full:1,text:1,none:2,unlabeled:1});
  const split=reachCheck.data.reach;
  assert.deepEqual(split.direct,{full:2,text:1,summary:0,media:0,held:0,blank:1,linkedFull:1,linkedText:0});
  assert.deepEqual(split.group,{full:2,text:1,summary:2,media:2,held:1,blank:0,linkedFull:1,linkedText:1});
@@ -808,6 +815,45 @@ async function runSchema(){
  const badJoin=await inspectGroups(mixedRows,'group_id,分类\nG0,样品');
  assert.equal(badJoin.step.state,'缺条件');
  assert(csvReachLines(badJoin.data).join('').includes('群聊编号列未对齐'));
+ assert.equal(badJoin.data.roster.group,null);
+ assert(csvRosterLines(badJoin.data).join('').includes('群聊分类 · 共同编号列未对齐'));
+ // Physical lines survive multiline fields. Count a profile once when a
+ // text-only match is upgraded, and keep private and group namespaces apart.
+ {
+  const profiles=await info('人物','conv_id,称呼,其他\r\nA,同名,"跨\r\n行"\r\nB,同名,\r\nC,,\r\nD,待核,\r\nE,无记录,\r\nF,重复,\r\nF,重复,');
+  const groups=await info('群分类','conv_id,群名\nA,\nB,有名字\nC,临时群\nD,无记录\nF,重复\nF,重复');
+  const history=await info('证据',['conv_id,日期,方向,会话类型,原文,文本,摘要',
+    'B,2024-02-01,我,私聊,,,"多行\n概要"',
+    'A,2024-02-01,我,私聊,[图片],不回退,',
+    'A,2024-02-01,我,私聊,,文本待核,',
+    'D,2024-02-01,我,私聊,验证码,不回退,',
+    'A,2024-02-02,我,私聊,私聊内容,,',
+    'A,2024-02-03,我,私聊,,后续内容,',
+    'A,2024-02-02,我,群聊,,群文本,',
+    'B,2024-02-02,我,群聊,群内容,,',
+    'C,2024-02-02,我,群聊,[文件],,',
+    'C,2024-02-02,我,私聊,,称呼待核,',
+    'F,2024-02-02,我,私聊,重复过滤,,',
+    'F,2024-02-02,我,群聊,重复过滤,,',
+    'D,2024-02-02,我,其他,无效,,',
+    'B,2024-02-02,我,群聊,,补充内容,'].join('\r\n'));
+  const batch=map([profiles,groups,history,await info('月度','月份,数量\n2024-02,14')]);
+  const result=await joinLocalSheets(batch,ok,noop,true);
+  assert.deepEqual(result.roster,{direct:{matched:4,full:1,text:1,none:2,unlabeled:1},group:{matched:3,full:1,text:1,none:1,unlabeled:1}});
+  const positions=deskLinks.get(history).rosterPages;
+  assert.deepEqual(positions.read('direct-full',0).rows,[{line:2,related:[7]}]);
+  assert.deepEqual(positions.read('direct-text',0).rows,[{line:5,related:[12]}]);
+  assert.deepEqual(positions.read('direct-none',0).rows,[{line:4,related:[2]},{line:6,related:[6]}]);
+  assert.deepEqual(positions.read('direct-unlabeled',0).rows,[{line:5,related:[12]}]);
+  assert.deepEqual(positions.read('group-none',0).rows,[{line:4,related:[11]}]);
+  assert.deepEqual(positions.read('group-unlabeled',0).rows,[{line:2,related:[9]}]);
+  const summary=csvHandoff(result,await csvCheckFlow(batch,result,ok,noop),'命令行');
+  assert(summary.includes('无可查文字 2')&&summary.includes('缺少可用称呼的有 1 份')&&summary.includes('缺少可用群名或分类的有 1 个'));
+  assert(!/同名|有名字|多行|临时群|私聊内容|2024|后续内容|第 \d+ 行/.test(summary));
+  positions.clear();
+  assert.equal(positions.read('direct-full',0),null);
+  console.log('PASS roster coverage, upgrade, same IDs, absent labels, holds, duplicates, redaction and local positions');
+ }
  const dualRows=['conv_id,时间,方向,会话类型,原文,evidence_id',
   'GR,2024-02-01,我,群聊,错误的复合关联,B1','GA,2024-02-01,我,群聊,可查记录,A1'];
  const dualTest=await inspectGroups(dualRows,'conv_id,分类,evidence_id\nGR,一组,B2\nGA,二组,A1');
@@ -1096,8 +1142,10 @@ assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
+assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
+assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.349 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.350 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1143,7 +1191,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.349 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.350 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1260,6 +1308,11 @@ const assert=require('node:assert/strict');
  assert.equal(data.profiles.people.linked,4000);
  assert.deepEqual(data.profiles.names,{usable:4000,shared:4000,sets:1,unavailable:0});
  assert.equal(data.totals.uniqueGroups,2000);
+ assert.deepEqual(data.roster.direct,{matched:4000,full:4000,text:0,none:0,unlabeled:0});
+ assert.deepEqual(data.roster.group,{matched:2000,full:1,text:0,none:1999,unlabeled:0});
+ const samplesIndex=deskLinks.get(files.get('证据')).rosterPages;
+ assert.equal(samplesIndex.read('group-none',249).rows.at(-1).line,2000);
+ assert.equal(samplesIndex.read('group-full',0).rows[0].related[0],2000001);
  console.log('PASS single evidence pass, 2000000 rows, 4000 profiles and 2000 groups',Math.round(performance.now()-start),'ms');
  bytes=0;
  const tail=await csvMonthPeek(files.get('证据'),data.report.records[0],'group-full',ok);
@@ -1419,9 +1472,41 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert not requests and not errors
         print('PASS private failure summary, download, second batch, retry and 5/5 in narrow Chromium')
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,12'),
+            sample('人物','conv_id,称呼\n'+''.join('C%d,档案示例\n'%i for i in range(10))),
+            sample('群分类','conv_id,群名\nC0,群档案'),
+            sample('证据','conv_id,时间,is_me,chat_type,原文,文本\n'+''.join('C%d,2024-02-01,1,private,[图片],\n'%i for i in reversed(range(10)))+
+                'C0,2024-02-02,1,private,跨月示例,\nC0,2024-02-04,0,group,,仅有文本')])
+        coverage=page.locator('#localDesk .deskRoster')
+        coverage.locator('summary').click()
+        assert '私聊档案 1 / 10 · 群聊 1 / 1' in coverage.inner_text()
+        coverage.get_by_role('button',name='私聊档案 · 无可查文字 9').click()
+        assert coverage.locator('.rosterLine').count()==8
+        coverage.get_by_role('button',name='下一页',exact=True).click()
+        assert coverage.locator('.rosterLine').count()==1
+        assert '人物表第 11 行' in coverage.inner_text() and '证据表第 2 行' in coverage.inner_text()
+        assert not any(w in coverage.inner_text() for w in ('跨月示例','群档案','档案示例','C0','仅有文本'))
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.evaluate("window.oldRoster=deskLinks.get(sheetDesk.files.get('证据')).rosterPages")
+        press('断开并返回')
+        assert page.evaluate("oldRoster.read('direct-none',0)===null")
+        print('PASS roster metrics and local line pairs, narrow paging and release on disconnect')
         connect_check()
         checked(5)
         assert '确认通用文本' in page.inner_text('.deskGuide')
+        coverage=page.locator('.deskAudit .deskRoster')
+        coverage.locator('summary').click()
+        assert '私聊档案 1 / 1 · 群聊 1 / 1' in coverage.inner_text()
+        coverage.get_by_role('button',name='私聊档案 · 仅通用文本 1').click()
+        assert '人物表第 2 行' in coverage.inner_text() and '证据表第 3 行' in coverage.inner_text()
+        coverage.get_by_role('button',name='群聊 · 仅通用文本 1').click()
+        assert '人物表第' not in coverage.inner_text() and '群分类表第 2 行' in coverage.inner_text()
+        assert '证据表第 4 行' in coverage.inner_text()
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        coverage.locator('summary').click()
+        page.locator('.deskAudit .rosterLine').first.wait_for(state='detached')
         page.get_by_text('查看交接摘要',exact=True).click()
         expected=page.get_by_label('四表交接摘要',exact=True).input_value()
         with page.expect_download() as output:press('下载交接摘要')

@@ -177,7 +177,7 @@ def status_report(path, items=None):
 
 
 
-def progress_text(report):
+def progress_text(report, *, group_list=False):
     def usd(micro):
         return f'{micro//1_000_000}.{micro%1_000_000:06d}'
     ledger=report['ledger']
@@ -190,6 +190,17 @@ def progress_text(report):
         f"累计预留 {usd(ledger['reserved_micro_usd'])} 美元，可用预算 {usd(ledger['available_micro_usd'])} 美元。",
         '失败或中断也会保留预留额，实际费用以服务商账单为准。'
     ]
+    scan=report.get('scan',{})
+    if scan and (group_list or scan.get('requested_groups')):
+        lines.extend([
+            '',
+            f"已选 {scan['requested_groups']} 个群，按群编号核对。",
+            f"{scan['ready_groups']} 个群有可用录音，{scan['unavailable_groups']} 个群暂无可用录音，"
+            f"{scan['missing_groups']} 个群未在任务表中找到。",
+            '可用录音只表示通过本次盘点，转写结果请看下方清单进度。'
+        ])
+        if scan['private_rows']:
+            lines.append('清单还含可提交的私聊录音。请分开私聊与群聊任务表。')
     if 'batch' in report:
         batch=report['batch']
         lines.extend([
@@ -452,7 +463,7 @@ def main():
             if counts is not None:
                 report['scan']=counts
             if opt.summary:
-                print(progress_text(report))
+                print(progress_text(report, group_list=opt.groups is not None))
             else:
                 announce(report)
             return 0

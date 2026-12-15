@@ -184,11 +184,14 @@ def plan(root: Path, manifest: Path, groups: Path | None = None) -> tuple[list[d
     # the inventory before performing any filesystem operation on audio.
     blocked = set()
     kinds = dict.fromkeys(allowed, "group")
+    present_groups = set()
     candidates = {}
     counts = Counter(rows=0, jobs=0, selected_rows=0, private_rows=0,
                      group_rows=0, skipped_rows=0, ms=0)
     for conv, msg, kind, file, approval in _rows(manifest, _MANIFEST):
         counts["rows"] += 1
+        if conv in allowed:
+            present_groups.add(conv)
         key = (conv, msg)
         if kinds.setdefault(conv, kind) != kind:
             kinds[conv] = None
@@ -226,6 +229,7 @@ def plan(root: Path, manifest: Path, groups: Path | None = None) -> tuple[list[d
         blocked.add(_path_key(file))
 
     jobs = {}
+    ready_groups = set()
     for key, kind, file in selected:
         if _path_key(file) in blocked:
             counts["blocked_path"] += 1
@@ -246,8 +250,16 @@ def plan(root: Path, manifest: Path, groups: Path | None = None) -> tuple[list[d
             jobs[digest] = dict(path=path, sha256=digest, ms=ms, refs=[], _relative=file)
             counts["ms"] += ms
         jobs[digest]["refs"].append(key)
+        if kind == "group":
+            ready_groups.add(key[0])
         counts[kind + "_rows"] += 1
         counts["selected_rows"] += 1
+    # One clip can be referenced by multiple groups. Count distinct selected
+    # groups independently of billing, message counts and prior submissions.
+    counts["requested_groups"] = len(allowed)
+    counts["ready_groups"] = len(ready_groups)
+    counts["unavailable_groups"] = len(present_groups - ready_groups)
+    counts["missing_groups"] = len(allowed - present_groups)
     counts["jobs"] = len(jobs)
     counts["skipped_rows"] = counts["rows"] - counts["selected_rows"]
     return list(jobs.values()), dict(counts)

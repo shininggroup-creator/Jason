@@ -118,6 +118,36 @@ class PlanTests(unittest.TestCase):
             self.groups.write_text(value, encoding="utf-8")
             self.assertEqual(plan(self.root, self.manifest, self.groups)[0], [])
 
+    def test_group_totals_count_ids_not_rows_or_uploads(self):
+        self.manifest_for(
+            row("GA", kind="group"), row("GA", "N", "group"), row("GB", kind="group"),
+            row("GC", kind="group", file="absent.wav"),
+            row("GD", kind="group", file="not-approved.wav", approved="no"),
+            row("GE", kind="private", file="wrong-type.wav"),
+            row("GX", kind="group", file="not-selected.wav"))
+        self.groups.write_text("conv_id\nGA\nGB\nGB\nGC\nGD\nGE\nGU\n", encoding="utf-8-sig")
+        jobs, counts = plan(self.root, self.manifest, self.groups)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(counts["group_rows"], 3)
+        self.assertEqual(counts["requested_groups"], 6)
+        self.assertEqual(counts["ready_groups"], 2)
+        self.assertEqual(counts["unavailable_groups"], 3)
+        self.assertEqual(counts["missing_groups"], 1)
+        self.assertEqual(counts["unselected_group"], 1)
+        self.assertTrue(all(type(value) is int for value in counts.values()))
+
+    def test_group_totals_when_nothing_can_be_read(self):
+        self.manifest_for(row("GA", kind="group", approved="no"), row("GX", kind="group"))
+        with patch("voice_plan._read_audio", side_effect=AssertionError):
+            for path, body, expected in (
+                    (None, "", (0, 0, 0, 0)), (self.groups, "conv_id\n", (0, 0, 0, 0)),
+                    (self.groups, "conv_id\nGA\nGU\n", (2, 0, 1, 1))):
+                self.groups.write_text(body, encoding="utf-8")
+                jobs, counts = plan(self.root, self.manifest, path)
+                self.assertEqual(jobs, [])
+                self.assertEqual(tuple(counts[k] for k in ("requested_groups", "ready_groups",
+                                                           "unavailable_groups", "missing_groups")), expected)
+
     def test_ambiguous_identifiers(self):
         invalid = ["", "unknown", "0", "我", "un\u200bknown", " X", "X ", "X\n", "A" * 101,
                    "X@fake", "=X", "password", "0" * 10, "N/A", "null", "a/b", "bank", "passport", "令牌", "账户"]

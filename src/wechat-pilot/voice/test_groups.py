@@ -1,9 +1,11 @@
 """Run with Python and Playwright Chromium. Fixtures only, no network or service."""
 import argparse
+import re
 from pathlib import Path
 import shutil
 
 PAGE = Path(__file__).with_name("Choose-Groups.html").resolve()
+CATALOG = "老C-群分类清单.csv"
 HEADER = "conv_id,name,count\r\n"
 SAMPLE = ("\ufeff" + HEADER + 'G01@chatroom,设计交流,18\r\n'
           'G02@chatroom,设计交流,7\r\nG03,"展会, ""春季""",12\r\n'
@@ -28,12 +30,23 @@ def exercise(page, screenshot):
     summary = page.locator("#summary")
     error = page.get_by_role("alert")
 
-    def load(data):
+    catalog = page.get_by_role("button", name="选择群分类清单")
+    review = page.get_by_role("button", name="只看已选")
+    close = page.get_by_role("button", name="收起已选")
+    next_page = page.get_by_role("button", name="下一页")
+    previous = page.get_by_role("button", name="上一页")
+    notice = page.locator("#notice")
+    info = page.locator("#info")
+    rows = page.locator("#list")
+
+    def load(data, button=choose, name="sample.csv"):
         with page.expect_file_chooser() as pending:
-            choose.click()
-        pending.value.set_files({"name": "sample.csv", "mimeType": "text/csv",
+            button.click()
+        pending.value.set_files({"name": name, "mimeType": "text/csv",
                                  "buffer": data.encode() if isinstance(data, str) else data})
 
+    expect(catalog).to_be_visible()
+    expect(review).to_be_disabled()
     expect(save).to_be_disabled()
     expect(search).to_be_disabled()
     load(SAMPLE)
@@ -53,11 +66,19 @@ def exercise(page, screenshot):
     expect(checks).to_have_count(2)
     expect(checks.first).not_to_be_checked()
     expect(checks.last).to_be_checked()
+    expect(save).to_be_disabled()
+    expect(notice).to_contain_text("1 个已选群")
+    review.click()
+    expect(checks).to_have_count(2)
+    expect(search).to_be_hidden()
     with page.expect_download() as pending:
         save.click()
     download = pending.value
     assert download.suggested_filename == "groups.csv"
     assert download.path().read_bytes() == b"conv_id\r\nG02@chatroom\r\nG03\r\n"
+    close.click()
+    expect(search).to_have_value("设计")
+    expect(save).to_be_disabled()
     checks.last.uncheck()
     expect(summary).to_have_text("已选 1 个群 · 12 条语音")
     reset.click()
@@ -104,6 +125,139 @@ def exercise(page, screenshot):
     checks.first.check()
     page.evaluate("() => finish()")
     expect(summary).to_have_text("已选 1 个群 · 2 条语音")
+    # The classification file must have an unambiguous schema and exact name.
+    data = ("\ufeff分类,消息数,群名,会话编号,count,其他\r\n"
+            '展会,800,设计交流,G01@chatroom,123,"不用,这列"\r\n'
+            '外贸,600,设计交流,001,450,"第二\r\n行"\r\n'
+            '商务,50,"读书会, ""春季""",甲群,9,未知\r\n')
+    for invalid, name in [
+            (data, "老C-群分类清单 (1).csv"), (data, "sample.csv"),
+            ("group_id,群ID,群名\nA,B,甲", CATALOG),
+            ("conv_id,会话编号,群名\nG,G,甲", CATALOG),
+            ("conv_id,chat_id,群名\nG,H,甲", CATALOG),
+            ("conv_id,convId,群名\nG,H,甲", CATALOG),
+            ("conv_id,会话ＩＤ,群名\nG,H,甲", CATALOG),
+            ("conv_id,conversation / id,群名\nG,H,甲", CATALOG),
+            ("conv_id,群名\nG" + "٤" * 10 + ",甲", CATALOG),
+            ("conv_id,群名,群名称\nG,甲,乙", CATALOG),
+            ("conv_id,群名,群名\nG,甲,甲", CATALOG),
+            ("conv_id,群名,语音数,voice_count\nG,甲,3,4", CATALOG),
+            ("群名,其他\n甲,G", CATALOG), ("conv_id,分类\nG,甲", CATALOG),
+            ("conv_id,群名\nG,甲\nJ,\"未完成", CATALOG)]:
+        load(invalid, catalog, name)
+        expect(error).to_be_visible()
+        expect(save).to_be_disabled()
+        expect(checks).to_have_count(0)
+
+    for alias in ("group_id", "room_id", "群ID", "会话ID", "群代号", "会话代号",
+                  "chat_id", "conversation_id", "thread_id", "session_id", "talker_id", "会话ＩＤ"):
+        load(f"{alias},群名\nG,甲", catalog, CATALOG)
+        expect(checks).to_have_count(1)
+        expect(rows).to_contain_text("待盘点")
+    page.set_viewport_size({"width": 320, "height": 640})
+    load(data, catalog, CATALOG)
+    expect(checks).to_have_count(3)
+    expect(page.locator(":checked")).to_have_count(0)
+    expect(rows).to_contain_text("外贸")
+    expect(rows).to_contain_text("待盘点")
+    for value in ("800", "450", "不用", "第二"):
+        expect(rows).not_to_contain_text(value)
+    checks.nth(1).check()
+    checks.last.check()
+    expect(summary).to_contain_text("待盘点")
+    expect(summary).not_to_contain_text("0 条语音")
+    expect(save).to_be_enabled()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    search.fill("外贸")
+    expect(checks).to_have_count(1)
+    expect(checks.first).to_be_checked()
+    expect(save).to_be_disabled()
+    if screenshot:
+        page.screenshot(path=screenshot.with_name(screenshot.stem + "-320.png"), full_page=True)
+    review.click()
+    expect(checks).to_have_count(2)
+    expect(rows).to_contain_text("001")
+    if screenshot:
+        page.screenshot(path=screenshot.with_name(screenshot.stem + "-review.png"), full_page=True)
+    checks.last.click()
+    expect(checks).to_have_count(1)
+    close.click()
+    expect(search).to_have_value("外贸")
+    expect(save).to_be_enabled()
+    with page.expect_download() as pending:
+        save.click()
+    assert pending.value.path().read_bytes() == b"conv_id\r\n001\r\n"
+    reset.click()
+    expect(review).to_be_disabled()
+
+    # Exclude every copy of a repeated key, even when one row has a bad name or width.
+    mixed = ("conv_id,群名,语音条数\nA,甲,4\nB,乙,1\nA,丙,3\nB,,2\nC,丁,-1\n"
+             "D,戊,7\nE,己,\n=F,庚,4\n G,辛,0\nH,壬,4\nH,癸\n")
+    load(mixed, catalog, CATALOG)
+    expect(checks).to_have_count(2)
+    expect(info).to_contain_text("排除 9 行")
+    expect(rows).to_contain_text("待盘点")
+    checks.first.check()
+    expect(summary).to_have_text("已选 1 个群 · 7 条语音")
+    checks.last.check()
+    expect(summary).to_contain_text("待盘点")
+    review.click()
+    load("conv_id,群名\nA,甲\nA,乙", catalog, CATALOG)
+    expect(error).to_be_visible()
+    expect(info).to_contain_text("排除 2 行")
+    expect(checks).to_have_count(0)
+    expect(save).to_be_disabled()
+    expect(review).to_be_disabled()
+
+    # Every source row stays reachable. Hidden choices cannot be downloaded silently.
+    large = "conv_id,群名\n" + "".join(f"G{i},测试群{i}\n" for i in range(2003))
+    load(large, catalog, CATALOG)
+    expect(info).to_contain_text("2003")
+    expect(checks).to_have_count(50)
+    expect(previous).to_be_disabled()
+    checks.first.check()
+    next_page.click()
+    expect(save).to_be_disabled()
+    expect(rows).to_contain_text("测试群50")
+    checks.first.check()
+    previous.click()
+    expect(checks.first).to_be_checked()
+    for pos in range(1, 41):
+        next_page.click()
+        expect(checks.first).to_have_accessible_name(re.compile(f"测试群{pos * 50}\\b"))
+    expect(next_page).to_be_disabled()
+    expect(checks).to_have_count(3)
+    checks.last.check()
+    review.click()
+    expect(checks).to_have_count(3)
+    with page.expect_download() as pending:
+        save.click()
+    assert pending.value.path().read_bytes() == b"conv_id\r\nG0\r\nG50\r\nG2002\r\n"
+    close.click()
+    expect(checks).to_have_count(3)
+    expect(save).to_be_disabled()
+    reset.click()
+    search.fill("测试群2002")
+    expect(checks).to_have_count(1)
+    expect(checks.first).not_to_be_checked()
+    search.fill("")
+    for index in range(50):
+        checks.nth(index).check()
+    next_page.click()
+    checks.first.check()
+    review.click()
+    expect(save).to_be_disabled()
+    next_page.click()
+    expect(save).to_be_enabled()
+    close.click()
+    expect(save).to_be_disabled()
+    review.click()
+    reset.click()
+    expect(review).to_be_disabled()
+    expect(save).to_be_disabled()
+    load(SAMPLE)
+    expect(checks).to_have_count(4)
+    expect(page.locator(":checked")).to_have_count(0)
     assert not page.context.cookies()
     page.goto("about:blank")
     page.set_content(html)
@@ -130,7 +284,7 @@ def main():
         exercise(page, args.screenshot)
         browser.close()
     assert not issues, issues
-    print("PASS: group picker, CSV validation, offline export and 390px layout")
+    print("PASS: group picker, CSV validation, offline export and 320/390px layouts, classification, pagination and review")
 
 
 if __name__ == "__main__":

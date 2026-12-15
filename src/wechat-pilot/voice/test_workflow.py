@@ -163,6 +163,42 @@ class Workflow(unittest.TestCase):
             self.assertIn('review_pilot', log.getvalue())
             self.assertEqual(self.sent, [25])
 
+    def test_status_with_group_selection_reports_coverage_without_names(self):
+        lines = self.manifest.read_text(encoding='utf-8-sig').splitlines()
+        group = self.root / 'selected-group-tasks.csv'
+        group.write_text('\n'.join([lines[0], lines[-3], lines[-2][:-3] + 'no', lines[-1]]),
+                         encoding='utf-8-sig')
+        self.groups.write_text('conv_id\nG1@chatroom\nG2@chatroom\nG4@chatroom\n')
+        (self.root / 'owner.lock').write_bytes(b'VOICE1')
+        db = sqlite3.connect(self.root / 'voice.sqlite')
+        runner.initialize(db)
+        db.close()
+        args = ['voice_run', '--root', str(self.root), '--manifest', str(group),
+                '--groups', str(self.groups), '--mode', 'status', '--summary']
+        with patch('sys.argv', args), patch.object(runner, 'STATE', self.root), \
+             patch.object(runner, 'transcribe') as api, patch.object(runner, 'locked_state') as lock, \
+             patch('sys.stdout', new_callable=io.StringIO) as log:
+            self.assertEqual(runner.main(), 0)
+            api.assert_not_called()
+            lock.assert_not_called()
+            output = log.getvalue()
+            self.assertIn('已选 3 个群', output)
+            self.assertIn('1 个群有可用录音', output)
+            self.assertIn('1 个群暂无可用录音', output)
+            self.assertIn('1 个群未在任务表中找到', output)
+            self.assertNotIn('chatroom', output)
+            self.assertNotIn(str(self.root), output)
+            # An explicit empty selection must not look like a private batch.
+            self.groups.write_text('conv_id\n')
+            args[args.index('--manifest') + 1] = str(self.manifest)
+            log.seek(0)
+            log.truncate()
+            self.assertEqual(runner.main(), 0)
+            self.assertIn('已选 0 个群', log.getvalue())
+            self.assertIn('私聊录音', log.getvalue())
+            lock.assert_not_called()
+            api.assert_not_called()
+
     def test_no_permission_or_key_access_during_default_check(self):
         argv=['test','--root',str(self.root),'--manifest',str(self.manifest)]
         with patch('sys.argv',argv), patch.object(runner,'locked_state') as locks, \

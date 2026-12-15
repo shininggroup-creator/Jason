@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.341',downloads=[];let lastNote='';
+const deviceVersion='V0.342',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -849,7 +849,7 @@ assert.equal(await reportFolder(dir,'--verify-flow',line=>verbose.push(line)),0)
 assert.deepEqual(compact,[result.summary]);
 assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.341 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.342 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -883,6 +883,72 @@ if __name__=='__main__':
     check_local_reader()
     run_checks(checks,adapter)
     run_checks(adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
+
+if __name__=='__main__':
+    run_checks('',r"""
+const assert=require('node:assert/strict');
+if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
+const localStamp=d=>d.toISOString().slice(0,16);
+(async()=>{
+ const yes=()=>true,nop=()=>{},instant=Date.UTC(2026,0,5,11,20);
+ const body=['conv_id,person_id,时间,is_me,chat_type,原文,msg_id',
+ 'CX,PX,2024-02-01,0,private,单号 Q1 有库存吗？,M1',
+ 'CX,PX,2024-02-02,1,private,单号 Q2 我明天发货,M2',
+ 'CX,PX,2024-02-03,1,private,单号 Q3 我明天寄样品,M3',
+ 'CX,PX,2024-02-04,0,private,单号 Q4 我明天发货,M4',
+ 'CX,PX,2024-02-05,1,private,单号 Q5 报价多少？,M5',
+ 'CX,PX,2024-02-06,1,private,单号 Q6 我明天发货,M6',
+ 'CX,PX,2024-02-07,0,private,单号 Q7 我明天发货,M7',
+ 'CX,PX,2024-02-08,1,private,单号 Q8 运费多少？,M8',
+ 'CX,PX,2024-02-09,1,private,单号 Q2 我改到明天发货,M9',
+ 'CX,PX,2024-02-10,1,private,单号 Q3 我已寄样品,M10',
+ 'CX,PX,2024-02-11,1,private,单号 Q4 订单取消了,M11',
+ 'CX,PX,2024-02-12,0,private,单号 Q5 报价 AUD 30,M12',
+ 'CX,PX,2024-02-13,1,group,单号 Q1 有库存,M13',
+ 'CX,PA,2024-02-14,1,private,单号 Q1 有库存,M14',
+ 'CX,PX,2024-02-15,0,private,单号 Q8 运费 AUD 18,M15'];
+ let read=0,total=0;
+ const files=new Map();
+ for(const [role,value] of [['证据',body.join('\n')],['人物','conv_id,person_id,称呼\nCX,PX,合成人物'],['群分类','conv_id,群名\nCX,虚构群'],['月度','月份,数量\n2024-02,15']]){
+  const blob=new Blob([value]);
+  const obj={name:localSheetNames[role],size:blob.size,slice(a,b){const part=blob.slice(a,b);if(role==='证据')read+=part.size;return part}};
+  if(role==='证据')total=obj.size;
+  files.set(role,await csvInspect(obj));
+ }
+ await joinLocalSheets(files,yes,nop);
+ const t=files.get('证据'),items=[],fields=csvReviewFields(t,false);
+ for(let i=1;i<=8;i++){
+  const found=csvOriginCandidate(t,fields,body[i].split(','),i+1);
+  items.push({time:instant+60000*i,link:await csvSealCandidate(found),task:'私人自填标题'});
+ }
+ const batch=await csvBatchVerify(t,items,yes,nop);
+ const copy=JSON.stringify(items);
+ read=0;
+ const slots=await csvPocketCheck(t,batch,items,yes,nop);
+ assert.equal(read,total);
+ assert.deepEqual(slots.map(x=>!!x.title),[true,false,false,false,false,true,true,false]);
+ const selected=slots.filter(s=>s.title),rows=csvPocketRows(selected,items);
+ assert.deepEqual(rows.map(row=>row[2]),['核对待回复问题 · 库存','核对我的承诺 · 发货','确认对方进展 · 发货']);
+ assert(rows.every(row=>row.length===3));
+ assert(!/CX|PX|单号|Q\d|M\d|自填|姓名|合成人物|2024|csv1|有库存吗/.test(JSON.stringify(rows)));
+ assert.equal(JSON.stringify(items),copy);
+ assert.equal(csvPocketRows([slots[1]],items),null);
+ assert.equal(csvPocketRows([selected[0],selected[0]],items),null);
+ assert.equal(csvPocketRows(selected,items.concat({...items[0]})),null);
+ for(const field of [{paused:true},{done:true},{link:items[1].link},{time:instant}]){
+  const prior={...items[0]};Object.assign(items[0],field);
+  assert.equal(csvPocketRows(selected,items),null);Object.assign(items[0],prior);
+  delete items[0].paused;delete items[0].done;
+ }
+ const ref=items[0].link;items[0].link=ref.slice(0,-1)+(ref.endsWith('0')?'1':'0');
+ assert(!(await csvPocketCheck(t,batch,items,yes,nop))[0].title);items[0].link=ref;
+ assert.equal(await csvPocketCheck(t,batch,items,()=>false,nop),null);
+ await assert.rejects(csvPocketCheck(t,batch.concat(batch[0]),items,yes,nop),SheetFault);
+ deskLinks.delete(t);
+ await assert.rejects(csvPocketCheck(t,batch,items,yes,nop),SheetFault);
+ console.log('PASS one scan for pocket, reminder changes, cancellation, cross-chat isolation, duplicates and privacy');
+})().catch(e=>{console.error(e);process.exitCode=1})
+""")
 
 if __name__=='__main__' and '--scale' in sys.argv:
     scale=r"""
@@ -939,6 +1005,18 @@ const assert=require('node:assert/strict');
  assert.equal(picks.get('等对方')[0].line,2000000);
  assert.equal(bytes,size);
  console.log('PASS recent follow-up, 2M rows, one pass across all lanes');
+ // Prove that preparing a reminder at the end of a large export needs
+ // just one more pass including subsequent events, not a scan per reminder.
+ if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
+ const candidate=csvOriginCandidate(evidence,csvReviewFields(evidence,false),
+  ['C0','2025-02-04','我','私聊','单号 S1 报价多少？'],2000000);
+ const alerts=[{link:await csvSealCandidate(candidate),time:Date.UTC(2026,0,1,0,1)}];
+ const verified=await csvBatchVerify(evidence,alerts,ok,nop);
+ bytes=0;
+ const handoff=await csvPocketCheck(evidence,verified,alerts,ok,nop);
+ assert.equal(bytes,size);
+ assert.equal(handoff[0].title,'核对对方答复 · 报价');
+ console.log('PASS pocket source and later events in one pass, 2M rows');
  // Exercise the worst index width on a separate synthetic full-size batch.
  const positions=csvIssueIndex();
  for(let i=0;i<2000000;i++)positions.add('repeated',2+i*2,3,6);
@@ -1170,6 +1248,99 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.get_by_text('同单后续 1 条 · 仅简短回应',exact=False).wait_for()
         assert '单号 G9' not in page.inner_text('#toolBody') and '样例店' not in page.inner_text('#toolBody')
         assert page.evaluate("tool.scrollWidth<=tool.clientWidth && !reminders[0].done")
+        if '--local-browser' in sys.argv:
+            # Simulate the phone in an independent browser context with no
+            # access to the desktop storage. No profile or source ID leaves it.
+            import secrets
+            secret=secrets.token_hex(16)
+            press('准备本页手机简报')
+            pick=page.locator('.sheetPocket')
+            pick.get_by_text('可选 1 项 · 暂缓 0 项',exact=True).wait_for()
+            assert '单号 G9' not in pick.inner_text() and '样例店' not in pick.inner_text()
+            toggle=pick.locator('input[type=checkbox]')
+            assert not toggle.is_checked() and not pick.locator('.singleTransfer').count()
+            toggle.check()
+            assert not any(w in pick.inner_text() for w in ['准备系统分享','准备复制密文'])
+            assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+            def store_file(device,area,label):
+                area.get_by_label('导出交接口令',exact=True).fill(secret)
+                area.get_by_label('重复交接口令',exact=True).fill(secret)
+                with device.expect_download() as saved:
+                    area.get_by_role('button',name=label,exact=True).click()
+                return saved.value.path().read_bytes()
+            def open_file(device,raw,reply=False):
+                area=device.locator('#toolBody .singleTransfer[open]').filter(has=device.locator('input[type=file]'))
+                area.get_by_label('核对回执文件' if reply else '简报文件',exact=True).set_input_files(
+                    dict(name='r.jwr' if reply else 'p.jwb',mimeType='application/octet-stream',buffer=raw))
+                area.get_by_label('接收交接口令',exact=True).fill(secret)
+                area.get_by_role('button',name='校验核对回执' if reply else '解密查看简报',exact=True).click()
+            page.evaluate("reminders[0].paused=true")
+            pick.get_by_role('button',name='下载加密简报').click()
+            assert '提醒已变化' in pick.inner_text() and page.evaluate('!sheetDesk.lastPocket')
+            page.evaluate("reminders[0].paused=false")
+            toggle.uncheck()
+            assert not pick.locator('.singleTransfer').count()
+            toggle.check()
+            raw=store_file(page,pick,'下载加密简报')
+            assert raw.startswith(b'JWB1') and '库存'.encode() not in raw
+            assert page.evaluate('sheetDesk.lastPocket.selected.length===1&&!reminders[0].done')
+            phone=browser.new_page(viewport={'width':375,'height':812},timezone_id='Australia/Brisbane')
+            phone.set_default_timeout(5000)
+            phone.on('pageerror',lambda e:errors.append(str(e)))
+            phone.goto(url+'mobile/')
+            phone.on('request',lambda req:requests.append(req.url))
+            phone.click('#readPocket')
+            open_file(phone,raw)
+            phone.locator('#toolBody input[type=checkbox]').first.check()
+            body=phone.inner_text('#toolBody')
+            assert '核对待回复问题 · 库存' in body
+            assert not any(w in body for w in ['样例店','AQ','G9','T1','第 2 行','有库存吗','我查一下','csv1'])
+            phone.get_by_text('导出核对回执',exact=True).click()
+            receipt=store_file(phone,phone.locator('#toolBody .singleTransfer[open]').filter(has_text='导出核对回执'),'下载加密回执')
+            assert receipt.startswith(b'JWR1')
+            # The latest matching brief displays source positions only on
+            # the PC. A changed reminder loses the locator even mid-review.
+            page.click('#toolClose')
+            press('核对手机回执')
+            open_file(page,raw)
+            page.get_by_text('本机对应证据表第 2 行',exact=False).wait_for()
+            open_file(page,receipt,True)
+            page.get_by_text('已核对 1 项 · 未核对 0 项',exact=True).wait_for()
+            assert '本机对应证据表第 2 行' in page.inner_text('#toolBody')
+            page.evaluate('reminders[0].paused=true')
+            press('合并并继续核对')
+            page.get_by_text('对应提醒已变化或暂停',exact=False).wait_for()
+            assert '本机对应证据表' not in page.inner_text('#toolBody')
+            assert '关联提醒已变化，未合并' in page.inner_text('#toolBody')
+            assert page.get_by_role('button',name='合并并继续核对',exact=True).is_disabled()
+            assert page.evaluate('!reminders[0].done&&reminders[0].paused')
+            page.evaluate('reminders[0].paused=false;tick()')
+            page.click('#toolClose')
+            press('往日逾期 · 1 项')
+            press('准备本页手机简报')
+            toggle.check()
+            phone.close()
+            other=store_file(page,pick,'下载加密简报')
+            assert other!=raw
+            page.click('#toolClose')
+            press('核对手机回执')
+            open_file(page,other)
+            page.get_by_text('本机对应证据表第 2 行',exact=False).wait_for()
+            open_file(page,receipt,True)
+            page.locator('#toolBody').filter(has_text='无法匹配').wait_for()
+            page.click('#toolClose')
+            press('核对手机回执')
+            open_file(page,raw)
+            page.get_by_text('没有本次连接的对应位置',exact=False).wait_for()
+            assert '本机对应证据表' not in page.inner_text('#toolBody')
+            open_file(page,receipt,True)
+            page.get_by_text('已核对 1 项 · 未核对 0 项',exact=True).wait_for()
+            press('合并并继续核对')
+            page.get_by_text('已核对 1 / 1',exact=True).wait_for()
+            assert page.evaluate('!reminders[0].done&&!reminders[0].paused&&reminders.length===1')
+            page.click('#toolClose')
+            press('往日逾期 · 1 项')
+            print('PASS two isolated Chromium contexts, JWB1/JWR1, stale state, wrong pair, manual merge and unchanged reminder')
         press('定位这条提醒')
         assert page.evaluate("document.querySelector('#planner').open && !tool.open")
         page.evaluate("reminders[0].time=new Date().setHours(0,0,0,0);tick()")
@@ -1178,7 +1349,12 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert not page.locator('.deskAgenda').is_visible()
         page.evaluate('reminders[0].paused=false;reminders[0].time=window.savedTime;tick()')
         page.set_viewport_size({'width':375,'height':812})
+        if '--local-browser' in sys.argv:
+            assert page.evaluate('window.priorDeskSnapshot=sheetDesk;!!sheetDesk.lastPocket')
         press('断开并返回')
+        if '--local-browser' in sys.argv:
+            assert page.evaluate('!window.priorDeskSnapshot.lastPocket')
+            page.evaluate('delete window.priorDeskSnapshot')
         assert page.evaluate('!refreshSheetAgenda && !sheetDesk')
         press('核对来源 · 第 2 行')
         assert page.locator('.localSheet input[type=file]').count()==1

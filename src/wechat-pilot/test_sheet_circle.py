@@ -102,6 +102,35 @@ async function run(){
  assert.throws(()=>filter('需回看',1),SheetFault);
  assert.throws(()=>filter('任意'),SheetFault);
  assert(!/虚构问候|同名|P1|M1|S2|A1|验证码|库存/.test(JSON.stringify(data)));
+ const todo=list[0].p,late=list[1].p;
+ const preview=await csvCircleRead(t,data,todo,'需回看',yes,nop);
+ assert.equal(preview.label,'我可能要回');
+ assert.deepEqual(preview.hits.map(x=>x.line),[3,2]);
+ assert.deepEqual(preview.hits.map(x=>x.value),['单号 A1 有库存吗？','单号 A1 我查一下']);
+ assert(!JSON.stringify(data).includes('库存'));
+ const planned=await csvCircleRead(t,data,late,'约期已到',yes,nop);
+ assert.deepEqual(planned.hits.map(x=>x.line),[7,8]);
+ assert.equal(planned.refs[1].kind,'改期');
+ const change=await csvCircleRead(t,data,late,'有改期或取消',yes,nop);
+ assert.deepEqual(change.refs.map(x=>x.kind),['承诺','改期']);
+ const pending=await csvCircleRead(t,data,late,'等对方确认',yes,nop);
+ assert.deepEqual(pending.hits.map(x=>x.line),[6,7,8]);
+ assert.equal(await csvCircleRead(t,data,todo,'需回看',()=>false,nop),null);
+ assert.equal(csvCircleFocus(t,data,late,'久未往来'),null);
+ await assert.rejects(csvCircleRead(t,data,list[2].p,'需回看',yes,nop),SheetFault);
+ const replaced=await csvInspect(source);
+ await assert.rejects(csvCircleRead(replaced,data,todo,'需回看',yes,nop),SheetFault);
+ const oldFile=t.file;
+ t.file=file(rows.join('\r\n').replace('单号 A1 我查一下','单号 A1 稍等一下'));
+ await assert.rejects(csvCircleRead(t,data,todo,'需回看',yes,nop),SheetFault);
+ t.file=oldFile;
+ const many=[header,'M,M1,2026-01-01,0,private,单号 U1 运费多少？,Z0'];
+ for(let i=2;i<=8;i++)many.push('M,M1,2026-01-0'+i+',1,private,单号 U1 我查一下,Z'+i);
+ const manyTable=await csvInspect(file(many.join('\n')));
+ const manyScan=await scan(manyTable);
+ const recent=await csvCircleRead(manyTable,manyScan,manyScan.entries[0],'我可能要回',yes,nop);
+ assert.equal(recent.more,2);
+ assert.deepEqual(recent.hits.map(e=>e.line),[2,5,6,7,8,9]);
  const maps=list.map(e=>bindings.get(e.p));
  const names=await csvCircleNames(t,p,maps,yes,nop);
  assert.deepEqual(names,['示例同名','示例同名','','']);
@@ -125,6 +154,7 @@ async function run(){
   'B,P2,2026-05-22,0,private,单号 B1 有库存吗？,EQ'].join('\n'))));
  assert.equal(csvCircleList(mixed,90,'我可能要回').list.length,0);
  assert.equal(csvCircleList(mixed,90,'手动核实').list.length,2);
+ assert(!mixed.entries.some(p=>mixed.sources.get(p)?.size));
  const promises=await scan(await csvInspect(file([header,
  'A,P1,2026-01-01,1,private,单号 N1 我明天发货,NA',
  'A,P1,2026-01-02,1,private,单号 N1 我改到后天发货,NB',
@@ -154,6 +184,16 @@ async function ui(){
  const picker=findEl('input');picker.files=[people,source];await picker.onchange();
  assert(!has('示例同名')&&has('最早待核约期 2026-05-23'));
  assert(has('需回看 4 组')&&has('最早待核提问 2026-05-28')&&!has('单号 A1'));
+ await click('核对第 3 行及后续');assert(has('单号 A1 我查一下')&&has('单号 A1 有库存吗？'));
+ assert(!has('单号 S2')&&!findEl('p','单号 A1 有库存'));
+ await click('核对第 7 行及后续');
+ assert(has('单号 S2 我改到明天发货')&&!has('单号 A1'));
+ await click('收起本条原句');assert(!has('单号 S2'));
+ await click('等对方确认');await click('核对第 6 行及后续');
+ assert(has('单号 S2 什么时候发货？')&&has('单号 S2 我明天发货'));
+ await click('需回看');assert(!has('单号 S2'));
+ const lateResult=click('核对第 3 行及后续');
+ await click('收起本条原句');await lateResult;assert(!has('单号 A1'));
  await click('显示本页称呼');assert.equal(all(content).filter(x=>x.textContent==='示例同名').length,2);
  assert(has('称呼待核')&&!has('重复档案')&&!has('验证码'));
  await click('隐藏本页称呼');assert(!has('示例同名'));
@@ -170,6 +210,8 @@ async function ui(){
  const pages=[header];for(let i=0;i<9;i++)pages.push('AC'+i+',P1,2026-05-01,1,private,单号 K5 运费多少？,N'+i);
  picker.files=[file(pages.join('\n'))];await picker.onchange();
  await click('下一页档案');assert(has('档案 9')&&!has('档案 1'));
+ await click('核对第 8 行及后续');assert(has('单号 K5 运费多少？')&&has('第 2 / 2 页'));
+ await click('收起本条原句');assert(has('第 2 / 2 页')&&!has('单号 K5'));
  await click('回顾档案 7');await click('返回上次查询');assert(has('第 2 / 2 页'));
  await click('上一页档案');assert(!has('档案 9'));
  window.dispatchEvent(new Event('secretarypause'));assert(!tool.open&&!has('档案 1'));

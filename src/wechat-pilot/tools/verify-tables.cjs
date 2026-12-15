@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = 'd6d408ba3b3e1e8594d6f6a57fb2c2b1b34f61035e48afdfce2da306f6bb6397';
+const expected = '1820b5ff2b0c65778030be38afc5d7a12ecf927d9242912240ea0bd60730830e';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -128,7 +128,7 @@ if (require.main===module) {
     const flow=process.argv.length===4&&process.argv[3]==='--verify-flow';
     if ((!flow&&process.argv.length!==3)||process.argv[2]!=='--local'||process.platform!=='win32'||
         !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
-    console.log('V0.334 · Windows 本机四表核对');
+    console.log('V0.335 · Windows 本机四表核对');
     const result=await inspectFolder(path.join(root,'WeChatSecretary'),msg=>console.log(msg),flow);
     for (const line of result.lines) console.log(line);
     if (flow&&result.passed!==5) process.exitCode=3;

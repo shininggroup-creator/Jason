@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.334',downloads=[];let lastNote='';
+const deviceVersion='V0.335',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -395,7 +395,7 @@ async function runSchema(){
  assert.deepEqual(exercise.steps.map(x=>x.stage),['月报','跟进','找人','来源回查','群分类']);
  const noLeak=csvFlowReceipt(exercise).join('\n')+JSON.stringify([exercise,ticks]);
  assert(!/2024|Q1|A1|M1|P1|样例档案|报价|测试群|另一个同名人|仅群有的词|conv_id|第 \d+ 行/.test(noLeak));
- assert(noLeak.includes('私聊提问')&&noLeak.includes('5/5'));
+ assert(noLeak.includes('从跟进名单核对 1 条私聊提问')&&noLeak.includes('5/5'));
  let activeFlow=true;
  const stopped=await csvCheckFlow(flowSheets,checkedBatch,()=>activeFlow,(stage)=>{if(stage==='找人')activeFlow=false});
  assert.equal(stopped,null);
@@ -884,6 +884,16 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.get_by_text('本批查询抽查 · 已核对 4/5 项',exact=True).wait_for()
         page.click('#toolClose')
         page.locator('.deskTabs button').nth(2).click()
+        page.locator('.deskGrid button').first.click()
+        page.get_by_role('button',name='核对第 3 行及后续',exact=True).wait_for()
+        assert '报价多少' not in page.inner_text('#toolBody')
+        press('核对第 3 行及后续')
+        page.locator('.circleSource .sheetCell').filter(has_text='报价多少').wait_for()
+        assert '第 2 行有语音占位' in page.inner_text('#toolBody') and '图片' not in page.locator('.circleSource').inner_text()
+        assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('收起本条原句')
+        assert '报价多少' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
         page.locator('.deskGrid button').nth(1).click()
         press('媒体待核 · 1')
         assert '等对方确认的 · 0' in page.inner_text('#toolBody')

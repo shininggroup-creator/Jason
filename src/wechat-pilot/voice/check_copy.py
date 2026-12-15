@@ -12,7 +12,7 @@ if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(HERE))
 from copy_integrity import CopyFault, checked_copy
 
-ENGINE = '5d7b2b3e7768c5677021a74a5ac457d46da717592917c93fe2d24978e830efb4'
+ENGINE = '1ef08a8ccb3054e344d3a94d0bb150c219598faeefc717832276c7db9c82375a'
 STAGES = ('月报', '跟进', '找人', '来源回查', '群分类')
 STATES = ('已核对', '无样本', '缺条件', '超出范围')
 TABLES = {'monthly':'月度表', 'people':'人物表', 'groups':'群分类表', 'evidence':'证据表', 'folder':'四表'}
@@ -115,7 +115,7 @@ def number(value):
 
 def combine(counts, receipt):
     """Rebuild from an allowlist. Do not forward a path, sample, header or free text."""
-    require(receipt['schema']=='WX-LOCAL-001/1' and receipt['version']=='0.384'
+    require(receipt['schema']=='WX-LOCAL-001/1' and receipt['version']=='0.385'
             and receipt['phase']=='checked' and receipt['channel']=='命令行')
     raw = {k:number(counts[k]) for k in ('rows','voice_rows','matched_rows')}
     require(raw['rows']>0 and raw['rows']>=raw['voice_rows']>=raw['matched_rows'])
@@ -240,7 +240,7 @@ def main(argv=None):
     if quiet:
         args.remove('--receipt')
     report = stopped('arguments') if quiet and '--pick' in args else run(args,quiet)
-    report.update(schema='WX-VOICE-COPY/1', version='0.384',
+    report.update(schema='WX-VOICE-COPY/1', version='0.385',
                   windowsInterface='未验证', iphoneRoundTrip='未验证')
     print(json.dumps(report,ensure_ascii=True) if quiet else summarize(report))
     return report['exitCode']

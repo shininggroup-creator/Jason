@@ -1,11 +1,15 @@
 """Optional second precision in clipboard imports and archives."""
 import json
 import shutil
+from datetime import datetime
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=shutil.which('chromium'))
-    p=b.new_page(viewport={'width':320,'height':800})
+    p=b.new_page(viewport={'width':320,'height':800},timezone_id='Australia/Brisbane')
+    # Block headers reject future times. The 09:00 fixture must be in the past
+    # even if CI runs shortly after midnight.
+    p.clock.set_fixed_time(datetime.fromisoformat('2026-12-16T12:00:00+10:00'))
     p.set_default_timeout(4000)
     url='https://pilot.test/'
     errors=[]
@@ -40,6 +44,10 @@ with sync_playwright() as pw:
     click('粘贴对话')
     p.check('#blockMode')
     today=p.input_value('#baseDate')
+    assert today=='2026-12-16'
+    preview(f'南店 {today} 12:01:16\n确认')
+    assert '不能晚于本机当前时间' in p.inner_text('#sampleRows')
+    assert p.is_disabled('#acceptText') and not p.is_visible('#precise')
     preview(f'南店 {today} 09:00:16\n确认\n南店 {today} 09:00:21\n发货')
     p.check('#precise')
     assert '暂不导入 1 条' in p.inner_text('#notice') and '新增 1 条' in p.inner_text('#notice')

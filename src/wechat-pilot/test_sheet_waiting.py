@@ -46,7 +46,7 @@ async function run(){
   ['单号 T1 我查一下','待核'],['单号 T1 样品已寄出','样品'],['单号 T1 运费 AUD 6.50','运费'],['单号 T1 已开票','发票'],
   ['单号 T1 订单取消了','订单'],['单号 T1 运费多少？报价多少？','运费、报价']])assert.equal(csvReplyParse(text)?.topic,topic,text);
  const t=await csvInspect(data),{rows,stats}=await scan(t);
- assert.equal(rows.length,8);assert.equal(stats.manual,1);assert.equal(stats.linked,5);
+ assert.equal(rows.length,8);assert.equal(stats.manual,2);assert.equal(stats.linked,5);
  assert.equal(stats.unknown,1);assert.equal(stats.undated,1);assert.equal(stats.groups,1);
  const row=n=>rows.find(r=>r.line===n);
  assert.deepEqual(row(2).later.map(r=>r.line),[4,3]);
@@ -56,7 +56,11 @@ async function run(){
  assert.equal(csvReplyState(row(15)),'有再次提问');assert(!row(15).later);
  assert.equal(csvReplyState(row(16)),'各项有同题表述');assert.equal(row(16).later[0].line,17);
  assert.equal(csvReplyState(row(18)),'需手动核对');
- assert.equal(csvReplyState(row(19)),'未匹配答复');
+ assert.equal(csvReplyState(row(19)),'需手动核对');
+ assert.deepEqual(row(19).checkLines,[{line:21,reason:'方向待核'},{line:22,reason:'日期待核'}]);
+ assert(!csvStillOpen(row(19))&&!csvReminderPlan(row(19),true));
+ const simple=await csvReviewSources(t,null,[row(19)],yes,nop,true);
+ assert(!csvGapReading.has(simple[0]));
  assert.equal(csvReplyState(row(25)),'各项有同题表述');
  assert.deepEqual(row(25).matched,['报价','运费']);assert.equal(row(25).later.length,1);
  assert.equal(row(25).later[0].side,'本人');
@@ -94,6 +98,59 @@ async function run(){
  // order, same-day ambiguity and an intervening group must not invent a reply.
  const msg='X,P,2025-01-02,0,private,[语音消息],V1';
  const mediaTable=async rowList=>csvInspect(file([head,...rowList].join('\r\n')));
+ // Missing direction or date creates a review clue, never an automatic answer.
+ const uncertain=answer.replace(',0,',',?,');
+ const undecided=answer.replace('2025-01-02','');
+ const scope2=[[0,'X'],[1,'P']];
+ for(const record of [uncertain,undecided,uncertain.replace('2025-01-02','not-a-date'),
+    uncertain.replace('单价 USD 20','这单取消了'),undecided.replace('单价 USD 20','好的')]){
+  const tab=await mediaTable([record,ask]),[pending]=(await scan(tab)).rows;
+  assert(!pending.later&&!csvStillOpen(pending)&&pending.checkLines[0].line===2);
+  assert(!JSON.stringify(pending).includes('Q1'));
+  const recap=await csvContactScan(tab,scope2,yes,nop);
+  assert.equal(recap.focus.theirs,0);assert.equal(recap.asks.stats.manual,1);
+  const circle=await csvCircleScan(tab,null,yes,nop,'2025-01-06');
+  assert.equal(circle.entries[0].theyPending,0);
+  const hit=await csvCircleRead(tab,circle,circle.entries[0],'手动核实',yes,nop,true);
+  assert.equal(csvGapReading.get(hit.hits[0])[0].line,2);
+  assert(!JSON.stringify(hit).includes('USD'));
+ }
+ for(const off of [uncertain.replace('X,P','Y,P'),uncertain.replace('X,P','X,F'),
+   uncertain.replace('private','group'),uncertain.replace('private',''),uncertain.replace('Q1','Q11'),
+   uncertain.replace('单价 USD 20','包邮'),uncertain.replace('单价 USD 20','验证码'),
+   uncertain.replace('2025-01-02','2024-12-31'),undecided.replace(',0,',',1,'),
+   undecided.replace('X,P,,','X,P,2024-12,')]){
+  const [r]=await trial([ask,off]);assert(csvStillOpen(r)&&!r.checkLines,off);
+ }
+ const timedAsk=ask.replace('01-01','01-01 08:45:00');
+ for(const time of ['08:44:59','08:45','08:45:00','08:45:01']){
+  const [r]=await trial([uncertain.replace('01-02','01-01 '+time),timedAsk]);
+  assert.equal(csvStillOpen(r),time==='08:44:59',time);
+ }
+ const [noDay]=await trial([ask,undecided,undecided.replace('X,P,,','X,P,2024-01,')]);
+ assert.equal(noDay.checkLines[0].line,3);
+ const [solved]=await trial([ask,uncertain,answer]);
+ assert.equal(csvReplyState(solved),'各项有同题表述');assert(!solved.checkLines);
+ const changedFile=await mediaTable([ask,uncertain]),[held]=(await scan(changedFile)).rows;
+ const stale=await mediaTable([ask,uncertain.replace('USD','AUD')]);
+ const oldFile=changedFile.file;
+ changedFile.file=stale.file;
+ await assert.rejects(csvReviewSources(changedFile,null,[held],yes,nop,true,true),SheetFault);
+ changedFile.file=oldFile;
+ for(const side of ['0','1']){
+  const pledge='X,P,2025-01-01,'+side+',private,单号 Z1 我明天发货,Z1';
+  for(const line of ['X,P,2025-01-03,?,private,单号 Z1 我已发货,Z2',
+    'X,P,,'+side+',private,单号 Z1 我改到后天发货,Z2',
+    'X,P,2025-01-03,?,private,单号 Z1 订单取消了,Z2']){
+   const tab=await mediaTable([pledge,line]);
+   const [r]=(await csvScanPledges(tab,null,yes,nop)).rows;
+   assert(!csvReminderPlan(r,false)&&r.checkLines[0].line===3,line);
+   assert.equal(csvCircleDue(r,'2025-01-05'),'');
+   assert.equal(csvPocketSubject(r),'');
+   const hits=await csvReviewSources(tab,null,[r],yes,nop,false,true);
+   assert.equal(csvGapReading.get(hits[0])[0].value,line.split(',')[5]);
+  }
+ }
  const mediaInput=await mediaTable([msg,ask]);
  const check=await scan(mediaInput),candidate=check.rows[0];
  assert.deepEqual(candidate.mediaHint,{line:2,date:'2025-01-02',kind:'语音'});
@@ -136,6 +193,28 @@ async function run(){
  assert(cancelled.cancel&&!cancelled.mediaHint);
  const [leapMedia]=await trial([ask.replace('2025-01-01','2024-02-29'),msg.replace('2025-01-02','2024-03-01')]);
  assert.equal(leapMedia.mediaHint.date,'2024-03-01');
+ // Simulate a previously linked reminder and a newly arrived, incomplete
+ // response. The reminder stays intact but cannot be sent to pocket review.
+ if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
+ const pendingTable=await mediaTable([ask]);
+ const profile=await csvInspect(Object.assign(new Blob(['conv_id,person_id,称呼\nX,P,演示档案']),{name:localSheetNames.人物}));
+ const month=await csvInspect(Object.assign(new Blob(['月份,数量\n2025-01,1']),{name:localSheetNames.月度}));
+ const group=await csvInspect(Object.assign(new Blob(['conv_id,群名\nG,演示群']),{name:localSheetNames.群分类}));
+ await joinLocalSheets(new Map([pendingTable,profile,month,group].map(v=>[v.name,v])),yes,nop);
+ const [previous]=(await scan(pendingTable)).rows;
+ const [original]=await csvReviewSources(pendingTable,null,[previous],yes,nop,true);
+ const proof=await csvReminderHistory(pendingTable,original,yes,nop,previous);
+ const reminders=[{link:proof.link,time:Date.UTC(2025,0,2,10,20)}];
+ const serial=JSON.stringify(reminders);
+ const visible=await csvBatchVerify(pendingTable,reminders,yes,nop);
+ const handoff=()=>csvPocketCheck(pendingTable,visible,reminders,yes,nop);
+ assert((await handoff())[0].title);
+ pendingTable.file=file([head,ask,uncertain].join('\r\n'));
+ await assert.rejects(csvReminderHistory(pendingTable,original,yes,nop,previous),SheetFault);
+ const note=await csvReminderHistory(pendingTable,original,yes,nop,null,proof.link);
+ assert.equal(note.note,'需手动核对 · 同单记录方向待核');
+ assert(!JSON.stringify(note).includes('USD'));
+ assert(!((await handoff())[0].title));assert.equal(JSON.stringify(reminders),serial);
  const exact=await mediaTable([ask,msg]);
  const tiedProfiles=await csvInspect(Object.assign(new Blob(['conv_id,person_id,称呼\nX,P,重复名\nX,P,重复名']),{name:localSheetNames.人物}));
  const m=await csvInspect(Object.assign(new Blob(['月份,数量\n2025-01,2']),{name:localSheetNames.月度}));
@@ -158,7 +237,12 @@ async function ui(){
  field.value='运费';await click('等谁回复');assert(has('先清空关键词'));
  field.value='';await click('等谁回复');
  assert(has('提问候选 8 条')&&has('关联档案 · 人物')&&findEl('canvas')&&!has('报价 AUD 40'));
- await click('我可能要回的 · 2');assert(has('当前 2 条')&&has('较早的问题在前'));
+ await click('日期或方向待核 · 1');
+ assert(has('当前 1 条')&&has('待核位置 · 证据表第 21、22 行'));
+ await click('查看第 19 行及后续');assert(has('查看待核原句')&&!has('单号 T5 明天发货'));
+ await click('查看待核原句');assert(has('单号 T5 明天发货')&&has('证据表第 21 行 · 方向待核')&&has('证据表第 22 行 · 日期待核'));
+ await click('收起待核原句');assert(!has('单号 T5 明天发货'));
+ await click('我可能要回的 · 1');assert(has('当前 1 条')&&has('较早的问题在前'));
  assert.equal(all(content).filter(e=>e.tag==='button'&&e.textContent.startsWith('查看第 '))[0].textContent,'查看第 10 行及后续');
  await click('等对方确认的 · 1');assert(has('当前 1 条')&&has('还需核实 · 交期'));
  await click('部分有同题表述 1');assert(has('当前 1 条')&&has('还需核实 · 交期'));

@@ -1,26 +1,26 @@
 'use strict';
 // Rebuild the trial from the shipped source tree. No shell, network, or data folders.
 const expected = {
-  "Secretary.html": "f5d3896ad586ff7897b301e95b2937c583295965310d043fe6cf57e7bf645181",
+  "Secretary.html": "0561b8096666b8f91097a613e65d3702d69320ca9ae710d372b2b777aa6ae77e",
   "test_sheet_rooms.py": "16f50eb3d627c8c026c41ab7625a710217da182f5c0b95762d5a25f0cc926dc4",
-  "serve.py": "5bf8a59c6885c1977381d5d0cdcea8ffa5811aef776c6fea2c1f1ba0b2562979",
-  "WX1-Check.html": "b15ab01bb921487ff9fbca145ee78e30d2f75a055f0177ad75f8c71bbd8a7490",
-  "tools/Inspect-Local.ps1": "6778415bd7578c8ebd7dd4df52b779f2e3109706ea09b39f03db6266637faad2",
-  "README.md": "9d7b0b7bf06466d2f0ea88b0fefa46a81d2727bfe31c59cdbb3bbfe9d386c115",
-  "docs/Coverage.md": "cb5f2ec4ac2d4d8f51dbc092a2c15310e72cb70d32863247a5a13c898fceae04",
+  "serve.py": "ec77e902f83d5879ad0d9969478ec05971d53c5d80a67f26782063219466e704",
+  "WX1-Check.html": "3febd145d3cb3dd0a00b25edaf90206694cd504e77f3e510bb44ce246218dbee",
+  "tools/Inspect-Local.ps1": "84948f5ae2b7907e290e1a22103ea63b86f7d734c65dd40ee9f56246ce45d55f",
+  "README.md": "c754a2c6a67d09ca9e7b7080049a674d4f1555d717dfbbe4ed6328e517c94fff",
+  "docs/Coverage.md": "da4f1f0bef5be383c3f21435e020414f2de44df096dbdd3977c4c9d118481707",
   "test_pocket_trial.py": "202375e20264cc5a3bfb98d6a007eb9a1e9fb4f0c80bb24e491bfbb6ae709fe1",
   "test_pocket_next.py": "2a4c2ed3d0cd0dda749509ea3126a6b57032d11eb5991a4b39d00ad3d8a7c598",
   "test_sheet_month.py": "457ec3801a18c42ff6151ded415e3ec0548238cab03b1f8301beeb8eb48714dc",
   "test_sheet_cash.py": "4b738a3e13442ba8a9f65eb8d16d8182a1ed17b3db5b97414c456138565aa7c1",
   "test_sheet_recap.py": "a21ca7f41c4c9e4e299052768a287384b13238b4c350837630f6779855602904",
-  "test_sheet_panel.py": "77c28af1e015abd56863bb2db1ca2e9ff6c3b85a53ac23d2e7f4c47ee4837b49",
+  "test_sheet_panel.py": "d842bb51bc42cafac8617e427671583afaf10e0fc3887c1852f181f57210dec7",
   "tools/local_tables.py": "c1c9e297423c2fe07ca96d57d0fa300994c86f5ac0b299f59a4a17f25146875f",
   "test_sheet_identity.py": "baa3b2bbb7ca8c2f7dfd8490221d984533bba374e2cfdfe041073994e0f461cb",
   "test_sheet_circle.py": "d5d9c6586a2d532cbe8ea0f17e8cc9b3b0ac14e7217328aa00229ee2894788a4",
   "Start.cmd": "8ba4047890732bee21a09c9b0f51223fb56a93bb32f2e41e80da4d9fcf40303d",
   "Verify-Local.cmd": "717f436b5e19caaf53fd7e2096b7401fbffa3ece1711cda9d773dff05adcaede",
-  "tools/verify-tables.cjs": "ccebb587c5bd2da3a037c8d9e6bc7545e18086cfd212fb59d9f3304e2427abd5",
-  "Check-Tables.html": "695292afc37634d17c962587fecb591a091fcd59430dd9f29bf484c872b1da87"
+  "tools/verify-tables.cjs": "3f2f85c69ce4efaa09afb90fff5646592f8d1a00b9fc2669a3369e37bf7634f6",
+  "Check-Tables.html": "8e8792c41cd5426faa6cec9cb2fa730f378394a7df02135ae2f4c1cf5acda9cc"
 };
 
 function ensure(ok, what) {
@@ -144,20 +144,20 @@ function build(root, fs, path, digest, encode, checkOnly) {
   ensure(digest(page) === expected['Secretary.html'], 'page hash');
   const zip = assembleZip(entries);
   const packageHash = digest(zip);
-  ensure(packageHash === '6e39b93f1d3b6f3df4ddebea2de1237a09cb7cd017995116e8c3f814782b3bc9', 'archive hash');
-  const out = path.join(root, 'Trial-350');
+  ensure(packageHash === 'd997b0f95ba70a33df9b5166a3f1f656d95d43ee5e1fe4b690c06ef4fa404ace', 'archive hash');
+  const out = path.join(root, 'Trial-351');
   const outputs = [
-    ['Secretary-v0.350.html', page],
-    ['Secretary-v0.350.zip', zip]
+    ['Secretary-v0.351.html', page],
+    ['Secretary-v0.351.zip', zip]
   ];
   if (!checkOnly) {
     if (!fs.existsSync(out)) fs.mkdirSync(out);
-    ensure(fs.lstatSync(resolve('Trial-350')).isDirectory(), 'output directory');
+    ensure(fs.lstatSync(resolve('Trial-351')).isDirectory(), 'output directory');
     const missing = [];
     for (const [name, content] of outputs) {
       const p = path.join(out, name);
       if (fs.existsSync(p)) {
-        const existing = fs.lstatSync(resolve('Trial-350/' + name));
+        const existing = fs.lstatSync(resolve('Trial-351/' + name));
         ensure(existing.isFile() && existing.size === content.length &&
           digest(fs.readFileSync(p)) === digest(content), 'conflicting trial output');
       } else missing.push([p, content]);
@@ -181,10 +181,10 @@ if (require.main === module) {
     const digest = data => crypto.createHash('sha256').update(data).digest('hex');
     const info = build(path.resolve(__dirname, '..'), fs, path, digest,
       s => Buffer.from(s, 'utf8'), argv[0] === '--check');
-    console.log('V0.350 |', info.count, 'files');
+    console.log('V0.351 |', info.count, 'files');
     console.log('HTML SHA-256', info.html);
     console.log('ZIP  SHA-256', info.zip);
-    if (!argv.length) console.log('Ready: Trial-350/Secretary-v0.350.html');
+    if (!argv.length) console.log('Ready: Trial-351/Secretary-v0.351.html');
   } catch (err) {
     if (err.message === 'archive hash') console.error('Program files differ from the verified trial. No new files were written.');
     if (err.message === 'conflicting trial output') console.error('A different trial already exists. Keep it and use another directory.');

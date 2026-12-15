@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.350',downloads=[];let lastNote='';
+const deviceVersion='V0.351',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1145,7 +1145,7 @@ assert(compact[0].includes('来源抽查首条 · 正文列'));
 assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.350 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.351 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1191,7 +1191,7 @@ assert(local.includes('人物表 · 引号未闭合 · 起始行 2'));
 assert(local.includes('证据表 · 列数不符（应有 2 列，读到 3 列） · 起始行 4'));
 assert(brief.includes('人物表 · 引号未闭合')&&brief.includes('证据表 · 列数不符'));
 assert(!/起始行|应有|读到|多列|查询 [0-9]/.test(brief));
-assert(brief.startsWith('WX-LOCAL-001 · V0.350 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.351 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1423,6 +1423,39 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert not errors and not requests
         # Explicit opt-in, ordinary connection, cancellation and stale-result isolation.
         def press(name):page.get_by_role('button',name=name,exact=True).click()
+        # True four-file UI, synthetic inputs. A manual-review case must not
+        # leak the missing-side record into drafts or the active reminder list.
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,4'),
+            sample('人物','conv_id,person_id,称呼\nA1,P1,验证档案'),
+            sample('群分类','conv_id,群名\nA1,群样本'),
+            sample('证据','conv_id,person_id,时间,is_me,chat_type,原文,文本,msg_id\nA1,P1,2024-02-01,0,private,"两行\n内容",,M0\nA1,P1,2024-02-02,1,private,单号 X9 有库存吗？,,M1\nA1,P1,2024-02-03,?,private,,单号 X9 暂无库存,M2\nA1,P1,2024-02-03,0,group,单号 X9 有库存,,M3')])
+        press('查看核对结果')
+        page.click('#toolClose')
+        page.locator('.deskTabs button').nth(2).click()
+        page.locator('.deskGrid button').first.click()
+        press('核对第 4 行及后续')
+        page.get_by_role('button',name='查看待核原句',exact=True).wait_for()
+        assert '暂无库存' not in page.inner_text('#toolBody')
+        press('查看待核原句')
+        assert '证据表第 5 行 · 方向待核' in page.inner_text('#toolBody')
+        assert '单号 X9 暂无库存' in page.inner_text('#toolBody')
+        assert '关联原句起草提醒' not in page.inner_text('#toolBody')
+        press('收起本条原句')
+        assert '暂无库存' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        page.locator('.deskGrid button').nth(1).click()
+        press('日期或方向待核 · 1')
+        assert '等对方确认的 · 0' in page.inner_text('#toolBody')
+        press('查看第 4 行及后续')
+        press('查看待核原句')
+        assert '暂无库存' in page.inner_text('#toolBody')
+        press('收起待核原句')
+        assert '暂无库存' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
+        assert not errors and not requests
         def connect_check(count=3,extra='',check=True,summary_only=False,custom=False):
             page.click('#deskStart')
             control=page.get_by_label('连接后抽查五项查询',exact=True)

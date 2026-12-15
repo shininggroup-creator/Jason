@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const expected = 'ca580bdb5a981ed610333a6d8fc3ae6735c0dd9b2d261cb02114edaeb20eba69';
+const expected = '41d2d21d8742ebc9c8d7f6d503f67a0f2d522ad7a506fc93296bfcfec5a875c6';
 
 function engine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'Secretary.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -82,7 +82,7 @@ if (require.main===module) {
     const root=process.env.LOCALAPPDATA||'';
     if(process.argv.length!==3||process.argv[2]!=='--local'||process.platform!=='win32'||
        !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
-    console.log('V0.327 · Windows 本机四表核对');
+    console.log('V0.328 · Windows 本机四表核对');
     const lines=await verifyFolder(path.join(root,'WeChatSecretary'),msg=>console.log(msg));
     for (const line of lines) console.log(line);
     console.log('四表只读核对结束。请检查未匹配数和待核项，再在秘书页面查询。');

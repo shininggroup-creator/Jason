@@ -1,4 +1,4 @@
-"""Synthetic tests of the actual offline browser CSV code. Add --browser for Chromium."""
+"""Synthetic tests of the actual offline browser CSV code. Add --browser for file mode or --local-browser for loopback Chromium."""
 import json
 import runpy
 import shutil
@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.327',downloads=[];let lastNote='';
+const deviceVersion='V0.328',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -286,6 +286,61 @@ async function runSchema(){
   for await(const pg of csvPages(t,csvDefault(t),term,bound,ok,noop))hits.push(...pg.batch);
   return hits;
  };
+ // Map only previously unrecognised columns. The physical header must
+ // still match the file, and a corrected session has its own routing index.
+ const custom=await info('证据','conv_id,person_id,时间,本人标志,群标志,CUSTOMBODY,摘要,msg_id,密码,发言人编号\nCX,PX,2024-01-02,1,0,"SYNTHROW\nNEXT",,X1,,\nCX,PX,2024-01-03,0,1,OTHER,,X2,,');
+ const customProfile=await info('人物','chat_id,peer_id,CUSTOMNAME\nCX,PX,HIDE');
+ const customRoom=await info('群分类','group_id,分类\nCX,SAME');
+ const customMonth=await info('月度','记账月份,总记录\n2024-01,2');
+ const rawFiles=map([custom,customProfile,customRoom,customMonth]);
+ const edit=(name,role,index,flag=false)=>({name,role,index,flag});
+ const selections=[edit('证据','方向',3,true),edit('证据','会话类型',4,true),edit('证据','文本',5),
+   edit('人物','称呼',2),edit('月度','时间',0),edit('月度','数量',1)];
+ assert.deepEqual(deskChoices(custom),[3,4,5]);
+ for(const index of [0,1,2,6,7,8,9,-1,10,3.5,'4'])assert.throws(()=>deskMapTables(rawFiles,[edit('证据','文本',index)]),SheetFault);
+ for(const role of ['正文','时间','来源行','__proto__','证据编号','会话编号'])assert.throws(()=>deskMapTables(rawFiles,[edit('证据',role,3)],true),SheetFault);
+ assert.throws(()=>deskMapTables(rawFiles,[...selections,edit('证据','文本',4)]),SheetFault);
+ assert.throws(()=>deskMapTables(rawFiles,[edit('证据','方向',3),edit('证据','会话类型',3)]),SheetFault);
+ assert.throws(()=>deskMapTables(rawFiles,[edit('人物','称呼',2,true)]),SheetFault);
+ const pre=deskMapTables(rawFiles,selections);
+ assert(!csvCommon(pre.get('人物'),pre.get('证据')).length);
+ assert.equal(csvHeaderPlan(pre).checks[4].ok,false);
+ const fixed=deskMapTables(rawFiles,selections,true);
+ assert(csvHeaderPlan(fixed).checks.every(item=>item.ok));
+ assert.equal(custom.headers[5],'CUSTOMBODY');
+ assert(!custom.roles['文本']&&!custom.sourceHeaders);
+ const fixedE=fixed.get('证据'),fixedP=fixed.get('人物');
+ assert.equal(fixedE.file,custom.file);
+ assert.deepEqual(fixedE.sourceHeaders,custom.headers);
+ assert.notEqual(fixedE.sourceHeaders,custom.headers);
+ assert.throws(()=>deskMapTables(fixed,selections,true),SheetFault);
+ const joined=await joinLocalSheets(fixed,ok,noop);
+ assert.equal(joined.mapped,9);
+ assert.equal(joined.profiles.evidence.matched,1);
+ assert.equal(joined.totals.groupMatch,1);
+ assert.equal(joined.totals.full,0);
+ assert.equal(joined.totals.text,2);
+ assert.equal(joined.report.records.find(x=>x.month==='2024-01').comparison,'行数相同');
+ const slip=localSheetReceipt(joined).join('\n');
+ assert(slip.includes('人工对齐 9 列')&&!/SYNTHROW|CUSTOM|HIDE|标志|CX|PX|OTHER|总记录/.test(slip+JSON.stringify(joined)));
+ const guard=csvRecapBinding(fixedP,fixedE,{会话编号:'CX',人物编号:'PX'});
+ assert(guard);
+ assert.deepEqual((await rowsFor(fixedE,guard)).map(h=>[h.line,h.side]),[[2,'本人']]);
+ assert.equal(csvRecapBinding(customProfile,fixedE,{会话编号:'CX',人物编号:'PX'}),null);
+ const changed={...fixedE,file:make('证据',(await custom.file.text()).replace('CUSTOMBODY','DIFFERENT'))};
+ await assert.rejects(rowsFor(changed,null,'NEXT'),/源表有变化/);
+ const idOnly=await info('人物','业务代号,person_id,称呼\nCX,PX,HIDE');
+ const ids=map([idOnly,custom,customRoom,customMonth]);
+ assert.throws(()=>deskMapTables(ids,[edit('人物','会话编号',0)]),SheetFault);
+ assert.equal(deskMapTables(ids,[edit('人物','会话编号',0)],true).get('人物').headers[0],'conv_id');
+ const noPrivate=await info('人物','group_id,person_id,称呼');
+ assert(!csvCommon(deskMapTables(map([noPrivate,custom,customRoom,customMonth]),[],true).get('人物'),custom).length);
+ assert(!csvCommon(deskMapTables(map([pair,e,g,m]),[],true).get('人物'),e).length);
+ const restored=deskMapTables(rawFiles);
+ assert.equal((await joinLocalSheets(restored,ok,noop)).mapped,0);
+ assert(!restored.get('证据').roles['文本']);
+ assert.equal(await joinLocalSheets(deskMapTables(rawFiles,selections,true),()=>false,noop),null);
+
  const ky={会话编号:'CY',人物编号:'PX'};
  const privateOnly=csvBind(persons,talks,ky);
  assert(privateOnly);
@@ -383,15 +438,33 @@ if __name__=='__main__':
     run_checks(checks,adapter)
     run_checks(adapter.split('async function setup()')[0],schema+"runSchema().then(()=>console.log('PASS header checks, monthly row quality and isolation')).catch(e=>{console.error(e);process.exitCode=1});")
 
-if __name__=='__main__' and '--browser' in sys.argv:
+if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys.argv):
+    from contextlib import contextmanager
+    from threading import Thread
+
+    @contextmanager
+    def test_url():
+        if '--local-browser' not in sys.argv:
+            yield (root/'Secretary.html').as_uri()
+            return
+        http=runpy.run_path(str(root/'serve.py'))
+        with http['LocalServer'](('127.0.0.1',0),http['Viewer']) as server:
+            thread=Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            try:
+                yield f'http://127.0.0.1:{server.server_port}/'
+            finally:
+                server.shutdown()
+                thread.join()
+
     from playwright.sync_api import sync_playwright
-    with sync_playwright() as pw:
+    with test_url() as url, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
         page=browser.new_page(viewport={'width':1000,'height':820})
         page.set_default_timeout(5000)
         requests=[];errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((root/'Secretary.html').as_uri())
+        page.goto(url)
         page.wait_for_selector('#status:not(:empty)')
         page.on('request',lambda req:requests.append(req.url))
         page.click('#wxLocal')
@@ -424,5 +497,47 @@ if __name__=='__main__' and '--browser' in sys.argv:
         page.wait_for_selector('#task')
         assert page.input_value('#task')=='核对后续进展' and not page.input_value('#when')
         assert not errors and not requests
+        page.set_viewport_size({'width':375,'height':800})
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+            sample('月度','月份,数量\n2024-02,2'),
+            sample('人物','chat_id,称谓列\nC1,样例档案'),
+            sample('群分类','conv_id,分类\nC1,样例分类'),
+            sample('证据','conv_id,时间,本人标志,群标志,自定内容,密码,msg_id\nC1,2024-02-01,0,0,样例私聊,,m1\nC1,2024-02-02,1,1,样例群聊,,m2')])
+        def press(name):page.get_by_role('button',name=name,exact=True).click()
+        def column(label,value):page.get_by_label(label,exact=True).select_option(value)
+        press('对齐列名')
+        form=page.locator('.deskAlign')
+        assert not any(w in form.inner_text() for w in ('样例','密码','msg_id'))
+        column('人物表称呼','1-0')
+        column('证据表方向','2-1')
+        column('证据表会话类型','3-1')
+        column('证据表文本','3-0')
+        assert form.get_by_role('button',name='重新核对四表').is_disabled()
+        assert '每列限用一次' in form.inner_text()
+        column('证据表文本','4-0')
+        form.locator('input[type=checkbox]').check()
+        assert '1 表示群聊，0 表示私聊' in form.inner_text()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth && document.querySelector("#tool").scrollWidth<=document.querySelector("#tool").clientWidth')
+        press('重新核对四表')
+        page.locator('#localDesk').get_by_text('本次人工对齐 5 列',exact=False).wait_for()
+        assert page.evaluate('sheetDesk.data.totals.text===2 && sheetDesk.data.totals.full===0 && sheetDesk.data.profiles.evidence.matched===1 && sheetDesk.data.totals.groupMatch===1')
+        page.locator('.deskTabs button').nth(1).click()
+        page.fill('.deskFind input','样例档案')
+        page.locator('.deskFind button').first.click()
+        page.locator('.localSheet details summary').filter(has_text='样例档案').first.click()
+        press('查证据')
+        page.locator('#toolBody').get_by_text('样例私聊',exact=True).wait_for()
+        assert '样例群聊' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('对齐列名')
+        assert page.get_by_label('证据表文本',exact=True).input_value()=='4-0'
+        press('恢复自动识别')
+        page.locator('#tool').wait_for(state='hidden')
+        assert page.evaluate('sheetDesk.data.mapped===0 && !sheetDesk.data.profiles')
+        press('对齐列名')
+        page.locator('#tool .quickPause').click()
+        assert page.evaluate('!sheetDesk') and not page.inner_text('#localDesk')
+        assert not errors and not requests,(errors,requests)
         browser.close()
-        print('PASS file-only Chromium search and draft')
+        print('PASS local Chromium search, draft, session mapping, scoped source, restore and disconnect')

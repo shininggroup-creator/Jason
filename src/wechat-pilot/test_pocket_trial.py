@@ -91,6 +91,7 @@ function setup(pocketOnly){
 """
 end=r"""
  return {start:pocketTrialStart,has,find,save,load,toggle,checks,click,downloads,begin,
+  oldBrief:()=>messageTransfer(content,pocketTrialRows('V0.331'),null,false,false,true,null,null,null,null,()=>{}),
   guarded:()=>messageTransfer(content,pocketTrialRows(),null,false,false,true,null,null,null,()=>false),
   reset:()=>{content.replaceChildren();pauseEpoch++},
   version:deviceVersion,
@@ -150,6 +151,11 @@ async function test(){
  const stale=setup(false);stale.guarded();await stale.begin('下载加密简报',a);
  assert.equal(stale.downloads.length,0);assert(stale.has('已变化'));
  assert.equal(pending.downloads.length,0);
+ const earlier=setup(false);earlier.oldBrief();
+ const prior=await earlier.save('下载加密简报',a);
+ await phone.load(prior,a);
+ assert(phone.has('测试简报版本不同')&&phone.has('V0.331')&&phone.checks().length===0);
+ assert(!phone.find('下载加密回执')&&!phone.find('下载勾选核对结果'));
  const normal=setup(false);normal.ordinary();
  const file=await normal.save('下载加密简报',a);
  assert.equal(file.name,'Pocket.jwb');await phone.load(file,a);

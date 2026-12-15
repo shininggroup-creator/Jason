@@ -1,4 +1,4 @@
-"""Collect three records separately without mixing versions or losing current records."""
+"""Collect device records and an optional rehearsal separately without mixing versions or losing current records."""
 import shutil
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -61,5 +61,47 @@ with sync_playwright() as pw:
     wait('记录 1/3')
     extra.set_input_files([phone,win])
     wait('记录 3/3')
+    def pocket(**fields):
+        values=dict(format='pocket-trial/1',synthetic=True,items=2,firstAdded=1,repeatedAdded=0,hardwareVerified=False,wechatVerified=False)
+        return file('Pocket-check',**dict(values,**fields))
+    rehearsal=pocket()
+    attach=p.get_by_label('补充勾选排重结果')
+    assert attach.count()==1 and '未附勾选排重记录' in p.inner_text('#devicePair')
+    for bad in [old(rehearsal,'V0.331'),pocket(firstAdded=0),pocket(repeatedAdded=1),
+                pocket(hardwareVerified=True),pocket(wechatVerified=True),pocket(synthetic=False),
+                pocket(items='2'),pocket(extra='secret-sentinel'),pocket(format='pocket-trial/2'),
+                dict(rehearsal,buffer=b'{"hardwareVerified":true,'+rehearsal['buffer'][1:]),
+                dict(rehearsal,name='Pocket-check-V0.303.json'),dict(rehearsal,buffer=b' '*4097)]:
+        attach.set_input_files(bad)
+        wait('本次未加入')
+        text=p.inner_text('#devicePair')
+        assert '记录 3/3' in text and '未附勾选排重记录' in text and 'secret-sentinel' not in text
+    attach.set_input_files(dict(rehearsal,name=rehearsal['name'].replace('.json',' (1).json')))
+    message='勾选排重 · 虚构事项，首次补入 1 项，重复补入 0 项'
+    wait(message)
+    assert not attach.count() and '记录 3/3' in p.inner_text('#devicePair')
+    assert p.evaluate('tool.scrollWidth<=tool.clientWidth')
+    with p.expect_download() as dl:click('下载验收摘要')
+    text=dl.value.path().read_text()
+    assert message in text and '记录 3/3' in text and '未签名' in text
+    picker.set_input_files(rehearsal)
+    wait('记录 0/3')
+    assert not p.get_by_text('填写本地接入回执').count()
+    extra.set_input_files([win,phone,rehearsal])
+    wait('保留原记录')
+    assert '记录 0/3' in p.inner_text('#devicePair') and message in p.inner_text('#devicePair')
+    extra.set_input_files([win,phone,result()])
+    wait('记录 3/3')
+    assert message in p.inner_text('#devicePair')
+    picker.set_input_files([win,phone,result(),rehearsal,rehearsal])
+    wait('一至四份')
+    click('回看旧版记录')
+    for prior in ['V0.302','V0.331']:
+        picker.set_input_files([old(f,prior) for f in (win,phone,result(),rehearsal)])
+        wait(message)
+        assert '记录 3/3' in p.inner_text('#devicePair') and prior in p.inner_text('#devicePair')
+        assert not p.get_by_text('填写本地接入回执').count()
+    picker.set_input_files(old(rehearsal,'V0.301'))
+    wait('格式、版本')
     assert not errors,errors
     b.close()

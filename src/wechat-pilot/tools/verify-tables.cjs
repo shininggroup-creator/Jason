@@ -128,7 +128,7 @@ if (require.main===module) {
     const flow=process.argv.length===4&&process.argv[3]==='--verify-flow';
     if ((!flow&&process.argv.length!==3)||process.argv[2]!=='--local'||process.platform!=='win32'||
         !/^[a-z]:[\\/]/i.test(root)||!path.isAbsolute(root)) throw new Error('local');
-    console.log('V0.331 · Windows 本机四表核对');
+    console.log('V0.332 · Windows 本机四表核对');
     const result=await inspectFolder(path.join(root,'WeChatSecretary'),msg=>console.log(msg),flow);
     for (const line of result.lines) console.log(line);
     if (flow&&result.passed!==5) process.exitCode=3;

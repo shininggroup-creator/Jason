@@ -29,7 +29,9 @@ with sync_playwright() as pw:
         return file('Transfer-check',**dict(dict(encryptedRoundtrip=True,hardwareVerified=False,wechatVerified=False),**fields))
     picker=p.get_by_label('选择验收记录')
     assert Path(__file__).with_name('docs').joinpath('WX-LOCAL-001.md').is_file()
-    picker.set_input_files([win,phone,result()])
+    trial=file('Pocket-check',format='pocket-trial/1',synthetic=True,items=2,firstAdded=1,repeatedAdded=0,
+               hardwareVerified=False,wechatVerified=False)
+    picker.set_input_files([win,phone,result(),trial])
     click('填写本地接入回执')
     assert '手动通过 0/7' in p.inner_text('#toolBody')
     assert '记录 3/3' in p.inner_text('#toolBody')
@@ -39,6 +41,7 @@ with sync_playwright() as pw:
         assert dl.value.suggested_filename=='WX-LOCAL-001-'+version+'.txt'
         return dl.value.path().read_text()
     message=receipt()
+    assert '勾选排重 · 虚构事项，首次补入 1 项，重复补入 0 项' in message
     assert '阶段 · 有阻塞' in message and '无法访问本机' in message and '手动通过 0/7' in message
     p.get_by_label('阻塞原因').select_option('暂无已知阻塞')
     p.get_by_label('重复导入未新增重复记录').select_option('未通过')

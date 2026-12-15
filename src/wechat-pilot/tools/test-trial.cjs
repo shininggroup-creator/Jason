@@ -74,7 +74,7 @@ async function testWeb(html, source, api) {
 
 function testArchive(builder, fs, path, root, digest, encode) {
   const base = builder.build(root, fs, path, digest, encode, true);
-  check(base.count === 326 && base.zip === '9e5c74d29261354032d04f67cd46f4bd212ddb65ad65883bd0add70fd13b4917', 'archive');
+  check(base.count === 326 && base.zip === '0b615b5ac706485f01460ad097ec369ca555d867ce4e19204d5d095a2dc5b049', 'archive');
   const read = fs.readFileSync.bind(fs);
   const windows = Object.create(fs);
   windows.readFileSync = file => encode(read(file).toString('utf8').replace(/\r?\n/g, '\r\n'));
@@ -143,7 +143,7 @@ async function testMonthly(builder, read, digest, run) {
   const changed = builder.readProgram(read, digest);
   const page = changed.get('Secretary.html');
   const panel = changed.get('test_sheet_panel.py');
-  check(digest(panel) === '873a2fb9bd4da476ec381a5485054af127205e8f092a217b68ab1084d94ced11', 'adapter source');
+  check(digest(panel) === 'f9b8847f49bcc7650a3bb7075be7634704b7c2dbdb9035469c092b111aaa6576', 'adapter source');
   function extract(text, before, after) {
     const i = text.indexOf(before), j = text.indexOf(after, i + before.length);
     check(i !== -1 && j !== -1, 'monthly test boundaries');
@@ -182,8 +182,8 @@ async function main() {
     text => Buffer.from(text, 'utf8'));
   const read = name => fs.readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
   const direct = read('Secretary.html');
-  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.331'"), 'direct page');
-  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.331.html"'), 'local server version');
+  check(hash(direct) === info.html && direct.includes("const deviceVersion='V0.332'"), 'direct page');
+  check(read('serve.py').includes('DOWNLOAD = "Secretary-v0.332.html"'), 'local server version');
   check(read('Start.cmd').includes('start "" "%ROOT%Secretary.html"'), 'no-python fallback');
   check(read('tools/build-page.py').includes(info.html), 'python verifier');
   const [base, matrix] = await testReceipts(require('./build-trial.cjs'), read, hash,
@@ -206,10 +206,10 @@ async function main() {
     run: (script, sandbox) => vm.runInNewContext(script, sandbox),
     hash, target: info.html
   });
-  console.log('PASS V0.331 archive, Windows newlines, changed inputs, browser output and cancellation');
+  console.log('PASS V0.332 archive, Windows newlines, changed inputs, browser output and cancellation');
 }
 if (require.main === module) main().catch(error => {
   console.error(error.message);
-  console.error('V0.331 checks failed. Restore an independent, complete trial checkout.');
+  console.error('V0.332 checks failed. Restore an independent, complete trial checkout.');
   process.exitCode = 1;
 });

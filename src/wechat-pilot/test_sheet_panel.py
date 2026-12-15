@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.375',downloads=[];let lastNote='';
+const deviceVersion='V0.376',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -1987,7 +1987,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.375 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.376 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2071,7 +2071,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.375 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.376 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -3857,21 +3857,40 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '可选关联原句' not in page.inner_text('#toolBody')
         page.click('#toolClose')
         press('断开并返回')
+        lanes=page.locator('#localDesk .deskLanes')
+        assert not lanes.count()
+        def lane(name):
+            return lanes.locator(f'button[data-lane="{name}"]')
+        def check_lanes(counts=None):
+            lanes.wait_for()
+            expected={'我这边':None,'等对方':None,'无单号':None} if counts is None else counts
+            assert lanes.locator('button').count()==len(expected)
+            for name,value in expected.items():
+                button=lane(name)
+                assert button.is_visible() and button.is_enabled()
+                assert button.locator('b').all_inner_texts()==([] if value is None else [str(value)])
+            assert not any(x in page.locator('#localDesk').text_content() for x in
+                           ('样例同名','虚拟三','虚拟五','Q2','Q3','Q4','有库存吗','我明天发货','报价多少'))
+            assert lanes.evaluate('e=>e.scrollWidth<=e.clientWidth')
+        counts={'我这边':4,'等对方':1,'无单号':1}
+        page.evaluate('''() => {
+          window.scanCount=0;window.captureScan=csvCircleScan;
+          csvCircleScan=(...args)=>{window.scanCount++;return window.captureScan(...args)};
+        }''')
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[
             sample('月度','月份,数量\n2024-02,10'),
             sample('人物','conv_id,称呼\nA,样例同名\nB,样例同名\nC,虚拟三\nD,虚拟四\nE,虚拟五\nF,虚拟六'),
             sample('群分类','conv_id,群名\nA,样例群'),
             sample('证据','conv_id,时间,is_me,chat_type,原文,msg_id\nA,2018-02-01,0,private,单号 Q1 报价多少？,X0\nA,2024-02-02,0,private,单号 Q2 有库存吗？,X1\nB,2024-02-14,1,private,单号 Q3 我明天发货,X2\nB,2024-02-15,1,private,单号 Q3 我改到明天发货,X3\nC,2024-02-18,1,private,单号 Q4 报价多少？,X4\nD,2024-02-20,0,private,单号 Q5 什么时候发货？,X5\nE,2024-02-21,0,private,单号 Q6 有库存吗？,X6\nF,2024-02-22,1,private,我明天发货,X7\nF,2024-02-23,0,private,请核对进展,X8\nF,2024-02-23,0,group,群聊不应混入,X9\nC,2024-02-10,1,private,单号 U1 我明天发货,X10\nC,2024-02-12,0,private,单号 U1 订单取消了,X11')])
-        page.evaluate('''() => {
-          window.scanCount=0;window.captureScan=csvCircleScan;
-          csvCircleScan=(...args)=>{window.scanCount++;return window.captureScan(...args)};
-        }''')
+        check_lanes()
+        assert page.evaluate('scanCount')==0
         press('查看核对结果')
         press('抽查本批查询')
         page.locator('.deskChecks>div').last.wait_for()
         assert page.evaluate('scanCount')==1
         page.click('#toolClose')
+        check_lanes(counts)
         press('先看近期跟进')
         short=page.locator('.circleBrief')
         short.wait_for()
@@ -3902,6 +3921,13 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '我改到明天发货' not in short.inner_text()
         press('留到稍后看')
         assert not cards.count()
+        page.click('#toolClose')
+        check_lanes({**counts,'稍后看':1})
+        assert '1条' in ''.join(lane('稍后看').inner_text().split())
+        lane('稍后看').click()
+        short.get_by_text('刚才留下的跟进',exact=True).wait_for()
+        assert not cards.count() and '样例同名' not in short.inner_text()
+        assert page.evaluate('scanCount')==1
         press('稍后看 · 1')
         assert short.locator('.circlePerson').count()==1
         press('核对第 3 行及后续')
@@ -3916,6 +3942,22 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '第 2 / 2 页' in short.inner_text()
         press('显示本页称呼')
         short.get_by_text('虚拟五',exact=False).first.wait_for()
+        page.click('#toolClose')
+        check_lanes(counts)
+        lane('无单号').click()
+        short.get_by_text('我的承诺 · 发货',exact=True).wait_for()
+        assert '我明天发货' not in short.inner_text() and page.evaluate('scanCount')==1
+        page.click('#toolClose')
+        lane('等对方').click()
+        short.get_by_text('我问过的 · 报价',exact=False).first.wait_for()
+        assert short.locator('.circlePerson').count()==1 and not short.locator('.sheetCell').count()
+        assert '虚拟三' not in short.inner_text() and '报价多少' not in short.inner_text()
+        assert page.evaluate('scanCount')==1
+        page.click('#toolClose')
+        lane('我这边').click()
+        short.get_by_text('第 2 / 2 页',exact=True).wait_for()
+        assert '虚拟五' not in short.inner_text() and not short.locator('.sheetCell').count()
+        assert page.evaluate('scanCount')==1
         page.click('#toolClose')
         press('先看近期跟进')
         short.get_by_text('第 2 / 2 页',exact=True).wait_for()
@@ -3971,6 +4013,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert page.evaluate('!deskCircles.has(sheetDesk) && scanCount===3')
         assert not short.count()
         page.click('#toolClose')
+        check_lanes()
         press('先看近期跟进')
         short.get_by_text('第 1 / 2 页',exact=True).wait_for()
         assert page.evaluate('scanCount')==4
@@ -3985,6 +4028,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
             assert page.evaluate('!deskCircles.has(sheetDesk) && scanCount===4')
             assert not short.count()
             page.click('#toolClose')
+            assert not lanes.locator('button b').count() and not lane('稍后看').count()
         page.evaluate("delete sheetDesk.files.get('人物').file.slice")
         page.evaluate('() => {csvCircleToday=actualDay;csvCircleScan=captureScan;}')
         page.locator('.deskTabs button').nth(2).click()
@@ -3997,6 +4041,7 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('对齐列名')
         page.locator('#tool .quickPause').click()
         assert page.evaluate('!sheetDesk') and not page.inner_text('#localDesk')
+        assert not lanes.count()
         assert not errors and not requests,(errors,requests)
         browser.close()
         print('PASS local Chromium search, draft, session mapping, scoped source, restore and disconnect')

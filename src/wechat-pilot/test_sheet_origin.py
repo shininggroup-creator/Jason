@@ -98,7 +98,7 @@ async function run(){
 """
 agenda=part('let lastDue=',"const healthMarker=")
 ui=r"""
-let reminders=[],writes=0,failSave=false,saved='',serial=0;
+let sheetDesk=null,reminders=[],writes=0,failSave=false,saved='',serial=0;
 const newId=()=>String(++serial);
 const byRow=new Map();
 function render(){}

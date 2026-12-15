@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.377',downloads=[];let lastNote='';
+const deviceVersion='V0.378',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -2010,7 +2010,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.377 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.378 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -2094,7 +2094,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.377 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.378 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -3898,6 +3898,44 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
 
         page.click('#deskStart')
         assert page.locator('.deskPlace code').inner_text()==r'%LOCALAPPDATA%\WeChatSecretary'
+        # Leave the browser clipboard and native picker untouched. Exercise the
+        # actual folder path with a read-only fake that cannot enumerate files.
+        page.click('#toolClose')
+        page.evaluate("""() => {
+          window.previousFolder=window.showDirectoryPicker;
+          window.probes={round:0,seen:[],opened:[],bad:0};
+          window.showDirectoryPicker=async opts=>{
+            if(opts.mode!=='read')probes.bad++;
+            const files=deskExamples();
+            const round=++probes.round;
+            return {kind:'directory',getFileHandle:async(name,opts)=>{
+              if(opts.create!==false)probes.bad++;
+              const f=files.find(x=>x.name===name);
+              if(!f){probes.bad++;throw Error()}
+              probes.seen.push(name);
+              if(round===1&&[localSheetNames['证据'],localSheetNames['人物']].includes(name))
+                throw new DOMException('not for display','NotFoundError');
+              return {kind:'file',name,getFile:async()=>{probes.opened.push(name);return f}};
+            }};
+          };
+        }""")
+        page.click('#deskStart')
+        press('选择整理文件夹')
+        page.locator('.deskChooseStatus').filter(has_text='缺少').wait_for()
+        decision=page.locator('.deskChooseStatus').inner_text()
+        assert all(api['FILES'][k] in decision for k in ('人物','证据')) and 'not for display' not in decision
+        probes=page.evaluate('probes')
+        assert not probes['opened'] and not probes['bad'] and sorted(probes['seen'])==sorted(api['FILES'].values())
+        press('选择整理文件夹')
+        page.locator('.deskBar.deskExample').wait_for()
+        probes=page.evaluate('probes')
+        assert sorted(probes['opened'])==sorted(api['FILES'].values()) and not probes['bad']
+        press('断开并返回')
+        page.evaluate("window.showDirectoryPicker=undefined")
+        page.click('#deskStart')
+        assert not page.get_by_role('button',name='选择整理文件夹',exact=True).count()
+        assert page.locator('.deskSetup input[type=file]').count()==1
+        page.evaluate("() => { window.showDirectoryPicker=window.previousFolder }")
         press('用虚构示例体验')
         page.locator('.deskBar.deskExample').wait_for()
         assert '虚构示例' in page.inner_text('.deskBar')

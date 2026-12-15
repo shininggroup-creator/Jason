@@ -13,7 +13,16 @@ import shutil
 def check():
     cmd=Path('Welcome.cmd').read_text()
     assert '--open-browser --welcome' in cmd
-    assert cmd.replace(' --welcome','')==Path('Start.cmd').read_text()
+    # The optional login entry must not fall through into the working page.
+    common,missing=cmd.split('\n:fallback\n')
+    start,offline=Path('Start.cmd').read_text().split('\n:fallback\n')
+    assert common.replace(' --welcome','')==start
+    assert missing.splitlines()==[
+        'echo Python unavailable. Open Secretary.html directly for offline use.',
+        'pause','exit /b 1']
+    assert offline.splitlines()==[
+        'if not exist "%ROOT%Secretary.html" goto missing',
+        'start "" "%ROOT%Secretary.html"','exit /b %errorlevel%']
     for arg in ['--wechat','--receive','--check-pc','--pdf','--ocr','--cloud-preview',None]:
         with contextlib.redirect_stderr(io.StringIO()):
             try:

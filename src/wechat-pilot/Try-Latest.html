@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MRgCF/BV7aVma8pkUwEevT7mveCA5vf0r+Ds4pO9bcg='; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bNk0ZucDCZ/AVpquow4o/mefHsqS0Qkq/F408+sQcyY='; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>微信秘书 · 打开本机微信秘书</title>
 <style>
 :root{color-scheme:light dark;--paper:#fff;--ink:#191b20;--dim:#525964;--tint:#0061ca;--bg:#f3f5f8;--line:#dce1e8}
@@ -19,7 +19,7 @@ a:not([hidden]){display:block;text-align:center;margin:14px 0 0}a:focus-visible,
 footer{padding:0 6px}code{overflow-wrap:anywhere}
 </style>
 <main>
-<header>微信秘书 <span>V0.344</span></header>
+<header>微信秘书 <span>V0.345</span></header>
 <section>
 <h1>打开本机微信秘书</h1>
 <p>本目录的 <b>Secretary.html</b> 已是新版。首次体验可打开程序，输入“跟进名单示例”。无需登录或选择私人文件。</p>
@@ -27,7 +27,7 @@ footer{padding:0 6px}code{overflow-wrap:anywhere}
 <label for="base">核对并另存副本（可选）</label>
 <input id="base" type="file" accept=".html,text/html" aria-describedby="status">
 <p id="status" role="status">正在检查浏览器…</p>
-<a id="save" download="Secretary-v0.344.html" hidden>保存 V0.344 单文件版</a>
+<a id="save" download="Secretary-v0.345.html" hidden>保存 V0.345 单文件版</a>
 <aside><b>首次使用，输入「检查四表」</b>
 <p>选择同批整理表，先核对列结构，再选择逐行统计。也可单独打开同目录的 Check-Tables.html 试用。</p></aside>
 <noscript>请直接打开同目录的 Secretary.html。</noscript>
@@ -37,7 +37,7 @@ footer{padding:0 6px}code{overflow-wrap:anywhere}
 <script>'use strict';
 const openApp = document.getElementById('open');
 
-const after = '333ed8e48af89b90a3b504b6035608bcdd679baa855eae6c31dc2462e4f036c2';
+const after = '0134fe64e26505999975b5f39204baeab9f596d5cd7ede678ffefa41345fe813';
 const input = document.getElementById('base');
 const statusLine = document.getElementById('status');
 const download = document.getElementById('save');
@@ -65,8 +65,8 @@ async function generate(file) {
     statusLine.textContent = '请先解压源码，再用新版 Edge 或 Chrome 打开本机的 Try-Latest.html。';
     return;
   }
-  if (!file || !/^Secretary(?:-v0\.344)?\.html$/i.test(file.name) ||
-      file.size < 1399914 || file.size > 1423689) {
+  if (!file || !/^Secretary(?:-v0\.345)?\.html$/i.test(file.name) ||
+      file.size < 1406638 || file.size > 1430520) {
     statusLine.textContent = '请选择同一目录下的 Secretary.html。不要选聊天表格、压缩包或启动脚本。';
     return;
   }

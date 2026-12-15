@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.344',downloads=[];let lastNote='';
+const deviceVersion='V0.345',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -916,7 +916,7 @@ assert.equal(compact[0],verbose.at(-1));
 assert(compact[0].includes('命令行只读抽查')&&compact[0].includes('查询 5/5'));
 assert(compact[0].includes('已关联可查 · 私聊正文 1 · 私聊文本 0 · 群聊正文 1 · 群聊文本 0'));
 assert(compact[0].includes('来源抽查首条 · 正文列'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.344 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.345 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1158,6 +1158,99 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert page.input_value('#task')=='核对后续进展' and not page.input_value('#when')
         page.fill('#task','')
         assert not errors and not requests
+        # Explicit opt-in, ordinary connection, cancellation and stale-result isolation.
+        def press(name):page.get_by_role('button',name=name,exact=True).click()
+        def connect_check(count=3,extra='',check=True,summary_only=False,custom=False):
+            page.click('#deskStart')
+            control=page.get_by_label('连接后抽查五项查询',exact=True)
+            assert not control.is_checked()
+            if check:control.check()
+            role='自定内容' if custom else '摘要' if summary_only else '文本'
+            page.set_input_files('.deskSetup input[type=file]',[
+                sample('月度','月份,数量\n2024-02,'+str(count)),
+                sample('人物','conv_id,person_id,称呼\nA1,P1,验收示例联系人'),
+                sample('群分类','conv_id,群名\nG1,演练群'),
+                sample('证据','conv_id,person_id,时间,is_me,chat_type,'+role+',msg_id\nA1,P1,2024-02-03,0,private,[语音消息],V1\nA1,P1,2024-02-02,1,private,单号 Q1 报价多少？,M1\nG1,,2024-02-03,0,group,求购十箱产品,V2'+extra)])
+        def checked(n):
+            page.get_by_text('本批查询抽查 · 已核对 '+str(n)+'/5 项',exact=True).wait_for()
+            assert page.locator('.deskChecks>div').count()==5
+            assert page.locator('.deskChecks>div[data-checked=yes]').count()==n
+            assert not any(v in page.inner_text('#toolBody') for v in ('求购十箱产品','报价多少','验收示例联系人','演练群'))
+            assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        page.set_viewport_size({'width':320,'height':780})
+        connect_check()
+        checked(5)
+        assert '确认通用文本' in page.inner_text('.deskGuide')
+        page.get_by_text('查看交接摘要',exact=True).click()
+        expected=page.get_by_label('四表交接摘要',exact=True).input_value()
+        with page.expect_download() as output:press('下载交接摘要')
+        assert output.value.suggested_filename=='Tables-check-'+page.evaluate('deviceVersion')+'.txt'
+        assert output.value.path().read_text()==expected and '查询 5/5' in expected and '来源抽查首条 · 通用文本列' in expected
+        assert not any(v in expected for v in ('报价','求购','演练','示例联系人','V1','2024','Q1','A1','csv'))
+        press('登记真机验收')
+        assert '本次四表只读抽查 5/5' in page.inner_text('#toolBody')
+        assert page.evaluate('Array.from(toolBody.querySelectorAll("select")).length===8 && Array.from(toolBody.querySelectorAll("select")).every(x=>x.selectedIndex===0)')
+        page.click('#toolClose')
+        page.locator('.deskVerified').filter(has_text='本次抽查 · 5/5').wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        press('看抽查详情')
+        press('去找人核对')
+        assert page.locator('.deskFind input').evaluate('(el)=>el===document.activeElement')
+        page.locator('.deskTabs button').first.click()
+        press('断开并返回')
+        connect_check(count=8)
+        checked(5)
+        press('查看月份差异')
+        assert '数量待核' in page.locator('.deskAudit').locator('..').locator('button[aria-pressed=true]').first.inner_text()
+        page.click('#toolClose')
+        press('断开并返回')
+        connect_check(count=4,extra='\nZ1,P2,2024-02-04,0,private,未归档示例,V3')
+        checked(5)
+        press('核对未关联行')
+        assert '私聊没有对应档案' in page.inner_text('#toolBody') and '未归档示例' not in page.inner_text('#toolBody')
+        page.click('#toolClose')
+        press('断开并返回')
+        connect_check(summary_only=True)
+        checked(0)
+        press('核对列名')
+        page.locator('.deskAlign').wait_for()
+        page.click('#toolClose')
+        press('断开并返回')
+        connect_check(custom=True)
+        checked(0)
+        press('核对列名')
+        page.get_by_label('证据表文本',exact=True).select_option('5-0')
+        press('重新核对四表')
+        checked(5)
+        page.get_by_text('查看交接摘要',exact=True).click()
+        assert '手动对齐 1 列' in page.get_by_label('四表交接摘要',exact=True).input_value()
+        page.click('#toolClose')
+        press('断开并返回')
+        page.evaluate('''() => {
+          window.actualFlow=csvCheckFlow;
+          window.canResolve=null;
+          csvCheckFlow=async(...args)=>{
+           const ready=await actualFlow(...args);
+           document.querySelector('.deskAudit').dataset.testPending='yes';
+           return new Promise(resolve=>{window.canResolve=()=>resolve(ready)});
+          };
+        }''')
+        connect_check()
+        page.locator('.deskAudit[data-test-pending=yes]').wait_for()
+        assert page.locator('.deskAudit progress').is_visible()
+        assert not page.locator('.deskHandoff textarea').count()
+        assert page.get_by_role('button',name='保存无原文摘要').is_disabled()
+        page.click('#toolClose')
+        page.evaluate('() => {csvCheckFlow=actualFlow}')
+        press('断开并返回')
+        connect_check(check=False)
+        page.locator('.deskGrid').wait_for()
+        page.evaluate('canResolve()')
+        assert page.evaluate('!tool.open && !sheetDesk.review && !sheetDesk.handoff')
+        assert not page.locator('.deskVerified button').count()
+        press('断开并返回')
+        assert not requests and not errors,(requests,errors)
+        print('PASS one selection, five queries, next steps, download, no auto-attestation and cancellation')
         page.set_viewport_size({'width':375,'height':800})
         page.click('#deskStart')
         page.set_input_files('.deskSetup input[type=file]',[
@@ -1199,7 +1292,9 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         assert '手动对齐 5 列' in slim and '查询 2/5' in slim and '媒体占位 1' in slim
         assert not any(raw in slim for raw in ('样例私聊','样例群聊','C1','2024','样例档案','群标志','起始行'))
         assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
-        assert '月报 · 无样本 · 没有能按日回顾的本人文字' in page.inner_text('#toolBody')
+        first=page.locator('.deskChecks>div').first
+        assert first.locator('strong').inner_text()=='月报' and first.locator('span').inner_text()=='无样本'
+        assert '没有能按日回顾的本人文字' in first.locator('small').inner_text()
         assert '样例档案' not in page.inner_text('#toolBody')
         press('含媒体占位 · 1')
         assert '证据表起始行示例 4' in page.inner_text('#toolBody')
@@ -1503,7 +1598,8 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         }""")
         press('抽查本批查询')
         page.get_by_text('本批查询抽查 · 已核对 4/5 项',exact=True).wait_for()
-        assert '群分类 · 无样本' in page.inner_text('#toolBody')
+        final=page.locator('.deskChecks>div').last
+        assert final.locator('strong').inner_text()=='群分类' and final.locator('span').inner_text()=='无样本'
         page.get_by_text('查看交接摘要',exact=True).click()
         compact=page.get_by_label('四表交接摘要',exact=True)
         clipped=compact.input_value()

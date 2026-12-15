@@ -136,7 +136,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.326',downloads=[];let lastNote='';
+const deviceVersion='V0.327',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -274,6 +274,65 @@ async function runSchema(){
   await info('证据','conv_id,person_id,时间,is_me,chat_type,原文\nCX,PX,2024-01-02,1,private,"SECRETROW\nNEXT"\n\nCX,PX,2024-01-03,0,private,HIDE'),
   await info('月度','月份,数量\n2024-01,2'),
   await info('群分类','conv_id,分类\nGX,SECRETGROUP')];
+ // Reuse the cross-type collision already in talks (CY/PX is both a group and a private conversation).
+ const rooms=await info('群分类','conv_id,分类\nCY,SECRETGROUP');
+ const checked=await joinLocalSheets(map([persons,talks,validRows[2],rooms]),ok,noop);
+ assert.equal(checked.profiles.evidence.matched,3);
+ assert.equal(checked.totals.groupMatch,1);
+ assert.equal(checked.totals.unclear,1);
+ assert(!/SAME|OTHER|PX|CX|CY|HIDE|NEXT|NONE|SECRETGROUP/.test(JSON.stringify(checked)+localSheetReceipt(checked).join('')));
+ const rowsFor=async(t,bound=null,term='')=>{
+  const hits=[];
+  for await(const pg of csvPages(t,csvDefault(t),term,bound,ok,noop))hits.push(...pg.batch);
+  return hits;
+ };
+ const ky={会话编号:'CY',人物编号:'PX'};
+ const privateOnly=csvBind(persons,talks,ky);
+ assert(privateOnly);
+ const privateHits=await rowsFor(talks,privateOnly);
+ assert.deepEqual(privateHits.map(h=>h.line),[4]);
+ assert.equal(csvBind(talks,rooms,privateHits[0].keys),null);
+ assert.deepEqual((await rowsFor(persons,csvBind(talks,persons,privateHits[0].keys))).map(h=>h.line),[3]);
+ const groupOnly=csvBind(rooms,talks,{会话编号:'CY'});
+ assert(groupOnly);
+ const roomHits=await rowsFor(talks,groupOnly);
+ assert.deepEqual(roomHits.map(h=>h.line),[8]);
+ assert.equal(csvBind(talks,persons,roomHits[0].keys),null);
+ assert.equal(csvCardIdentity(talks,roomHits[0].keys,new Map()).photoKey,'');
+ const duplicate={会话编号:'CX',人物编号:'PZ'};
+ assert.equal(csvBind(persons,talks,duplicate),null);
+ assert.equal(csvCardIdentity(persons,duplicate,new Map()).photoKey,'');
+ const allHits=await rowsFor(talks,null,'HIDE');
+ for(const hit of allHits.filter(h=>[5,6,7,9].includes(h.line))){
+  assert(!deskMatch(talks,hit.keys).ok);
+  assert.equal(csvBind(talks,persons,hit.keys),null);
+  assert.equal(csvBind(talks,rooms,hit.keys),null);
+ }
+ const twice=await info('群分类','conv_id,分类\nCY,SECRETGROUP\nCY,SECRETGROUP');
+ const second=await joinLocalSheets(map([persons,talks,validRows[2],twice]),ok,noop);
+ assert.deepEqual(second.groupIssues,{missing:[],repeated:[2,3],ambiguous:[8]});
+ assert.equal(csvBind(twice,talks,{会话编号:'CY'}),null);
+ assert.equal(csvBind(rooms,talks,{会话编号:'CY'}),null);
+ assert(!/SAME|HIDE|SECRETGROUP|PX|CY/.test(localSheetReceipt(second).join('')));
+ const firstConnection=await joinLocalSheets(map(validRows),ok,noop);
+ assert.equal(firstConnection.profiles.people.linked,1);
+ const keysOk={会话编号:'CX',人物编号:'PX'};
+ const recap=csvRecapBinding(validRows[0],validRows[1],keysOk);
+ assert(recap&&boundKinds.get(recap)==='direct');
+ assert.deepEqual((await rowsFor(validRows[1],recap)).map(h=>h.line),[5]); // Protected first row is excluded.
+ const mixed=await info('证据','conv_id,person_id,时间,is_me,chat_type,原文\nCX,PX,2024-01-01,1,private,HIDE\nCX,PX,2024-01-02,1,group,HIDE\nCX,PX,2024-01-03,0,,HIDE');
+ await joinLocalSheets(map([validRows[0],mixed,validRows[2],validRows[3]]),ok,noop);
+ const found=await rowsFor(mixed,null,'HIDE');
+ assert.equal(found.length,3);
+ const history=await csvTrack(mixed,found[0],ok,noop);
+ assert.equal(history.total,1);
+ assert.equal(boundKinds.get(history.scope),'direct');
+ assert.equal(csvTrackKeys(mixed,found[1]),null);
+ assert.equal(csvTrackKeys(mixed,found[2]),null);
+ assert.equal(csvRecapBinding(mixed,mixed,found[2].keys),null);
+ assert.equal(await joinLocalSheets(map(validRows),()=>false,noop),null);
+ await assert.rejects(joinLocalSheets(map([validRows[0],invalid,validRows[2],validRows[3]]),ok,noop),SheetFault);
+
  const scan=await csvReadThrough(map(validRows),ok,noop);
  assert.deepEqual([scan.read,scan.empty,scan.supported],[4,0,6]);
  assert.deepEqual(scan.lines.map(x=>x.records),[1,1,1,2]);

@@ -375,7 +375,11 @@ assert.equal(menu.kids.length,14);
 assert(menu.kids.every(o=>!phoneExamples.has(o.value)&&!o.textContent.includes('示例')));
 assert.deepEqual([...phoneExamples].sort(),[...phoneRoutes].filter(([,v])=>v[0].includes('示例')).map(([k])=>k).sort());
 menu.value='voice';menu.onchange();assert.equal(findEl('input').value,'https://example.invalid/#jason/voice');
-tool.close();location.hash='#jason/month?data=hidden';phoneFragment();assert(!tool.open);
+let sheetDesk={};
+tool.close();location.hash='#jason/month';phoneFragment();
+assert(!tool.open&&!location.hash);
+sheetDesk=null;
+location.hash='#jason/month?data=hidden';phoneFragment();assert(!tool.open);
 location.hash='#jason/month';phoneFragment();
 setTimeout(()=>{
  assert(tool.open&&all(content).some(e=>String(e.textContent).includes('虚构演示')));

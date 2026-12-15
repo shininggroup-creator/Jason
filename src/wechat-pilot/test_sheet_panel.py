@@ -145,7 +145,7 @@ def run_checks(code,ui):
     subprocess.run([node,'-'],input=panel+code.replace('__GB__','正文;编号\n补充;1'.encode('gb18030').hex())+ui,encoding='utf-8',check=True)
 
 schema=r"""
-const deviceVersion='V0.361',downloads=[];let lastNote='';
+const deviceVersion='V0.363',downloads=[];let lastNote='';
 function downloadText(...args){downloads.push(args)}
 function localReceipt(record,summary){lastNote=summary;openTool()}
 async function runSchema(){
@@ -227,6 +227,30 @@ async function runSchema(){
  assert.deepEqual(csvSpan(even.report),{months:4,full:1,text:1,empty:2,unknown:1,unread:0,
   both:4,lower:1,higher:1,onlyEvidence:0,onlyMonthly:0,invalid:0,zero:1,notCompared:0,diff:2});
  assert(!/图片另注|示例|不可回退|仅有摘要|验证码/.test(JSON.stringify(even)));
+ const balanced=csvMonthBalance(even.report);
+ assert.equal(balanced.lowerRows,1);assert.equal(balanced.higherRows,1);
+ assert.equal(balanced.equal,2);assert.equal(balanced.different,2);
+ assert.equal(balanced.explicitZero,1);assert.equal(balanced.gaps,1);
+ assert(balanced.oppositeDifferences&&csvMonthWarnings(balanced)[0].includes('各月仍有差异'));
+ const separate=csvMonthBalance(q.report);
+ assert.equal(separate.onlyMonthlyRows,3);assert.equal(separate.onlyEvidenceRows,2);
+ assert.equal(separate.repeatedMonths,1);assert.equal(separate.badMonthRows,1);
+ assert.deepEqual(csvMonthlyPositions.get(q.report).months.get('2024-03').lines,[4,5]);
+ assert(!/2024|DEMO|HIDE|起始行/.test(JSON.stringify(separate)));
+ const malformed=await csvQualityScan(source,await info('月度',
+  '月份,数量,备注\r\n2024-01,5,"折行\r\n不导出"\r\n\r\n2024-01,6,说明\r\n2024-01-02,7,\r\n2024-01,36.3,\r\n2024-03,01,\r\n未知,0,\r\n2024-06,0,'),ok,noop);
+ const mismatch=csvMonthBalance(malformed.report);
+ const pos=csvMonthlyPositions.get(malformed.report);
+ assert.equal(mismatch.repeatedMonths,1);assert.equal(mismatch.invalidCountRows,2);assert.equal(mismatch.dayRows,1);
+ assert.equal(mismatch.invalidMonths,2);assert.equal(mismatch.badMonthRows,1);
+ assert.equal(pos.months.get('2024-01').n,4);
+ assert.deepEqual(pos.months.get('2024-01').lines,[2,5,6]);
+ assert.equal(pos.months.get('2024-01').amountLine,7);
+ assert.equal(pos.months.get('2024-01').dayLine,6);
+ assert.deepEqual(pos.unread,[9]);
+ assert(!/折行|不导出|2024|起始行/.test(JSON.stringify(mismatch)));
+ assert.throws(()=>csvMonthBalance({...even.report,records:even.report.records.concat(even.report.records.find(r=>r.month==='2024-01'))}),SheetFault);
+ console.log('PASS month deltas, opposite differences, gaps, repeated months, exact source starts, invalid date/count overlap and privacy');
  const noDates=await csvQualityScan(await info('证据','时间,文本\n日期缺失,演练'),null,ok,noop);
  assert(!csvSpan(noDates.report).months&&csvSpan(noDates.report).unknown===1);
  assert(csvSpanLines(csvSpan(noDates.report)).join('').includes('没有可比月份'));
@@ -824,6 +848,20 @@ async function runSchema(){
  const orphan=await csvCheckFlow(fallback,unmatched,ok,noop);
  assert.equal(orphan.steps[0].state,'无样本');assert.equal(orphan.route.type,'month');
  assert(!csvCheckDetails(unmatched,orphan,'命令行').receipt.source.sameProfile);
+ {
+  const inconsistent=new Map(flowSheets);
+  inconsistent.set('月度',await info('月度','月份,数量\n2024-01,0\n2024-02,1\n2024-02,2\n2024-04-02,错误\n2024-05,8\n错误,50'));
+  const batch=await joinLocalSheets(inconsistent,ok,noop);
+  const trace=await csvCheckFlow(inconsistent,batch,ok,noop);
+  const receipt=csvCheckDetails(batch,trace,'命令行');
+  const audit=receipt.receipt.months;
+  assert.equal(audit.different,0);assert.equal(audit.invalidMonths,2);
+  assert.equal(audit.badMonthRows,1);assert.equal(audit.explicitZero,1);assert.equal(audit.gaps,1);
+  assert.equal(audit.repeatedMonths,1);assert.equal(audit.invalidCountRows,1);assert.equal(audit.dayRows,1);
+  assert.equal(audit.onlyMonthlyRows,8);assert.equal(audit.onlyEvidenceRows,0);
+  assert(receipt.text.includes('重复月份 1 个'));
+  assert(!/2024|样例档案|月度表起始行|错误|Q1|M1|报价|第 4 行/.test(JSON.stringify(receipt)));
+ }
  await assert.rejects(csvCheckFlow(flowSheets,checkedBatch,ok,noop),SheetFault);
 
  // A blank full-text cell must not hide usable text or a later cancellation.
@@ -1364,6 +1402,8 @@ assert.equal(packed.length,1);
 const receipt=JSON.parse(packed[0]);
 assert.deepEqual(receipt,JSON.parse(JSON.stringify({...result.receipt,exitCode:0})));
 assert.equal(receipt.schema,'WX-LOCAL-001/1');
+assert.equal(receipt.months.equal,1);assert.equal(receipt.months.different,0);
+assert(!receipt.months.oppositeDifferences);assert.equal(receipt.months.undatedEvidence,0);
 assert.equal(receipt.phase,'checked');assert.deepEqual(receipt.diagnostics,[]);
 assert.deepEqual(receipt.rows,{monthly:1,people:1,groups:1,evidence:3});
 assert.equal(receipt.source.route,'manual');assert(receipt.source.sameProfile&&receipt.source.manual);
@@ -1379,7 +1419,7 @@ assert(compact[0].includes('私聊档案 · 已关联 1 份 · 有正文 1'));
 assert(compact[0].includes('双方都有 0 · 仅本人 1 · 仅对方 0 · 方向待核 0 · 日期待核 0'));
 assert(compact[0].includes('群聊分类 · 已关联 1 个 · 有正文 1'));
 assert(compact[0].includes('证据有日期的月份 1 个')&&compact[0].includes('两表可比 1 个月'));
-assert(compact[0].startsWith('WX-LOCAL-001 · V0.361 · '));
+assert(compact[0].startsWith('WX-LOCAL-001 · V0.363 · '));
 assert(!compact[0].includes('%')&&!compact[0].includes(dir)&&!compact[0].includes('第 2 行'));
 await assert.rejects(reportFolder(dir,'--unknown',line=>compact.push(line)),/mode/);
 assert.equal(compact.length,1);
@@ -1463,7 +1503,7 @@ assert.equal(report.phase,'rows');
 assert.deepEqual(report.diagnostics.map(x=>[x.table,x.code]),[['人物','unclosed'],['证据','width']]);
 assert(!report.queries&&!report.rows&&!report.coverage);
 assert(!/未泄露|起始行|应有|读到|多列|第 4 行|A1|测试甲|报价|[.]csv/.test(out[0]));
-assert(brief.startsWith('WX-LOCAL-001 · V0.361 · 逐行检查未通过'));
+assert(brief.startsWith('WX-LOCAL-001 · V0.363 · 逐行检查未通过'));
 """)
         assert state=={p.name:p.read_bytes() for p in base.iterdir()}
         print('PASS local reader, missing files, privacy, no writes and changed source')
@@ -1925,6 +1965,59 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         press('断开并返回')
         assert not errors and not requests
         print('PASS exact-order cards, six-row pages, isolated profiles, scoped review and private return')
+        # Different months can disagree even if the overall number matches.
+        page.click('#deskStart')
+        page.set_input_files('.deskSetup input[type=file]',[
+           sample('月度','月份,数量,附注\r\n2024-01,2,"不显示\r\n附注"\r\n\r\n2024-02,0,\r\n2024-03,1,\r\n2024-03,2,\r\n2024-04-01,无效,\r\n2024-05,7,\r\n未识别,4,'),
+           sample('人物','conv_id,称呼\nC1,私密示例'),
+           sample('群分类','conv_id,群名\nG1,合成群'),
+           sample('证据','conv_id,时间,is_me,chat_type,原文\nC1,2024-01-01,1,private,演示内容一\nC1,2024-02-02,0,private,演示内容二\nC1,2024-07-03,0,private,演示内容三\nC1,日期无效,0,private,演示内容四')])
+        press('按月核对记录')
+        assert '可比月份合计相同，各月仍有差异' in page.inner_text('.monthScope')
+        assert '起始行示例 10' in page.inner_text('.monthScope')
+        press('无法对照 · 1')
+        assert page.locator('.monthRows .qualityRow > strong:first-child').inner_text()=='日期未知'
+        press('数量待核 · 6')
+        scope=page.get_by_label('按月度差异筛选',exact=True)
+        page.set_viewport_size({'width':320,'height':830})
+        # A native select can clip its label without increasing scrollWidth.
+        longest,available=scope.evaluate(r'''el=>{
+          const style=getComputedStyle(el),ctx=document.createElement('canvas').getContext('2d');
+          ctx.font=style.font;
+          const widths=Array.from(el.options,o=>ctx.measureText(o.label.replace(/\d+/,'8888')).width);
+          return [Math.max(...widths),el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-28];
+        }''')
+        assert longest<=available,(longest,available)
+        scope.select_option('按可比差额从大到小')
+        assert scope.locator('option:checked').inner_text()=='差额降序 · 2 个月'
+        assert page.locator('.qualityRow').count()==2
+        scope.select_option('证据偏少')
+        assert '2024-01' in page.inner_text('.qualityRow') and '证据少 1 行' in page.inner_text('.qualityRow')
+        press('私聊正文')
+        page.get_by_text('演示内容一',exact=True).wait_for()
+        scope.select_option('证据偏多')
+        assert '演示内容一' not in page.inner_text('#toolBody')
+        assert '2024-02' in page.inner_text('.qualityRow') and '证据多 1 行' in page.inner_text('.qualityRow')
+        scope.select_option('只在一张表')
+        assert page.locator('.qualityRow').count()==2
+        assert '仅月度表' in page.locator('.qualityRow').last.inner_text()
+        scope.select_option('月度值待核')
+        assert page.locator('.monthClue').count()==2
+        first=page.locator('.monthClue').first.inner_text()
+        assert '月度表第 8 行' in first and '数量格式无效' in first and '是否汇总整月' in first
+        assert '同月有 2 行，不相加' in page.locator('.monthClue').last.inner_text()
+        assert '月度表起始行 6、7' in page.locator('.monthClue').last.inner_text()
+        assert all(x not in page.inner_text('#toolBody') for x in ('附注','不显示','私密示例','演示内容'))
+        for width in (320,390,920):
+            page.set_viewport_size({'width':width,'height':830})
+            assert page.evaluate('tool.scrollWidth<=tool.clientWidth')
+        press('按年选月')
+        press('返回月份列表')
+        assert scope.input_value()=='月度值待核'
+        page.click('#toolClose')
+        press('断开并返回')
+        assert not errors and not requests
+        print('PASS offsetting deltas, filters, local-only source lines, years, privacy and disconnect')
         # Trace one real browser flow through namesakes and a partial answer.
         page.click('#deskStart')
         page.get_by_label('连接后抽查五项查询',exact=True).check()
@@ -2262,7 +2355,9 @@ if __name__=='__main__' and ('--browser' in sys.argv or '--local-browser' in sys
         page.locator('.deskGrid').wait_for()
         press('按月核对记录')
         press('数量待核 · 9')
+        assert page.get_by_role('button',name='下一页月份',exact=True).bounding_box()['height']>=44
         press('下一页月份')
+        assert page.get_by_role('button',name='上一页月份',exact=True).bounding_box()['height']>=44
         press('按年选月')
         year=page.get_by_label('按年核对记录',exact=True)
         assert year.input_value()=='2024'
